@@ -51,9 +51,10 @@ of the owner in this project.
 
 # Fixed key points
 
-* **[E]** Implementation in Rust; web client in "Laravel rust" (owner,
-  2026-12-08). **[U]** "Laravel rust" is read as Loco, the Rails-like Rust
-  framework ([Rust stack](/architecture/stack.md)).
+* **[E]** Implementation in Rust with Laravel for Rust, even though it is
+  beta (owner, 2026-12-08, https://laravel.com/rust/docs/installation). Its
+  default client is Inertia + React + TypeScript
+  ([Rust stack](/architecture/stack.md)).
 * **[E]** MCP interface and a package for AI to drive the web client and
   see the effect in a Playwright browser (owner, 2026-12-08; GRD-14).
 * **[E]** Only available in a test environment (owner, 2026-12-08).

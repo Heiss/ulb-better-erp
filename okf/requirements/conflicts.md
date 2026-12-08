@@ -20,14 +20,19 @@ blocking item is listed in [Open points](/open-points.md).
 * GRD-05 [E]: "komplett in TypeScript für Frontend und Backend".
 * S4 [E] 2026-12-08: Rust; web client in "Laravel rust".
 * **[V]** The newer statement wins: Rust. GRD-05 counts as changed.
-* **[U]** "Laravel rust": Laravel is PHP. The closest Rust framework in the
-  same spirit is Loco (Rails-like, Axum, SeaORM; 1.0.1 of 2026-07-31). Read
-  as Loco.
+* **[E]** "Laravel rust" is Laravel for Rust, used although it is beta
+  (owner, 2026-12-08). Docs version 0.x, breaking changes possible before
+  1.0, Rust 1.99+, built on Axum and Tokio.
+* Consequence: its default client is Inertia + React + TypeScript + Vite.
+  The browser code is TypeScript; "Rust only" holds for the server.
 * Consequence: AUT-06 (automations in JavaScript [E]) stays; the Rust
   server must embed a JavaScript sandbox ([Rust stack](/architecture/stack.md)).
 * Consequence: Playwright has no maintained Rust binding **[U]**; the e2e
-  tests and the AI driver package are TypeScript. "Rust only" therefore
-  holds for the product, not for the tests.
+  tests and the AI driver package are TypeScript as well.
+* Risk **[V]**: a beta framework under the whole product. Bundles use its
+  APIs through the core (router, queue, mail, DB) so a breaking release
+  touches few files; the version is pinned exactly, Renovate opens majors and
+  0.x minors only on the owner's tick, as in nova-imperium.
 
 ## C2 GitLab: data platform vs development platform - blocks: yes (Q1)
 

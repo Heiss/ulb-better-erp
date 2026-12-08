@@ -15,7 +15,9 @@ themselves (its patterns 13 to 16) and by append-only files. Adapted **[V]**:
 2. **Self-registration.** A bundle exports `fn register(&mut Registry)`
    (routes, MCP tools, views, jobs, switches, permissions, reference
    prefixes). The app crate collects them through `inventory` or a
-   generated list (`build.rs`), so no shared file names a bundle.
+   generated list (`build.rs`), so no shared file names a bundle. The
+   Inertia pages of a bundle live in its own folder; the client's page index
+   is generated, like nova-imperium pattern 16.
 3. **Ports in core, adapters in bundles.** GitLab, mail, Nextcloud, ERPNext,
    Grafana, uniGPT are traits in `core`; tests use in-memory fakes, e2e uses
    real containers.

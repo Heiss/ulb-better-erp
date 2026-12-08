@@ -34,7 +34,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 | Migration/upgrade | each migration on generated data; last release → HEAD | PR when migrations change; nightly |
 | E2E (Playwright) | one spec per bundle, every visible acceptance criterion, desktop and phone, axe WCAG 2.1 AA | PR: smoke + touched bundles; nightly: all |
 | Integration stack | GitLab, Stalwart, Nextcloud fakes or containers; mail through real SMTP to Stalwart | nightly; PR when compose changes |
-| Mutation | `cargo-mutants`; floor per file: new 80 %, security-sensitive 90 %, cap 95 % | PR: changed files; nightly: all, sharded |
+| Mutation | `cargo-mutants` (Rust), Stryker (React/TypeScript client); floor per file: new 80 %, security-sensitive 90 %, cap 95 % | PR: changed files; nightly: all, sharded |
+| Client unit | Vitest for client logic (state, forms, board layout), not markup | every PR (touched pages) |
 | Load | `goose`: 2,000 concurrent sessions [V, Q4], mixed read/chat/ticket, p95 targets as budget | nightly; on demand |
 | Concurrency | parallel commands on the same board/ticket; no lost update (optimistic version check) | every PR (affected crates) |
 
