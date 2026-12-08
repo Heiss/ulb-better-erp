@@ -103,15 +103,22 @@ jobs:
               if: needs.changes.outputs.base != ''
               env:
                   BASE: ${{ needs.changes.outputs.base }}
-                  LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
                   QUEUE_REF: ${{ github.event.merge_group.head_ref }}
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  # A merge_group event carries no labels: read them from the
-                  # pull request named in the queue branch (gh-readonly-queue/main/pr-<n>-<sha>).
+                  # Labels are read live: the event payload keeps the labels of
+                  # the moment the run was triggered, so a label added later
+                  # (and a re-run) would not count. A merge_group event names
+                  # the pull request only in the queue branch
+                  # (gh-readonly-queue/main/pr-<n>-<sha>).
+                  number="$PR_NUMBER"
                   if [ -n "$QUEUE_REF" ]; then
                     number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
                     [ -n "$number" ] || { echo "::error::No pull request number in $QUEUE_REF"; exit 1; }
+                  fi
+                  LABELS=""
+                  if [ -n "$number" ]; then
                     LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq 'map(.name) | join(",")')
                   fi
                   changed=$(git diff --name-status "$BASE" HEAD)
