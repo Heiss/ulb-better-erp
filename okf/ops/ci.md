@@ -19,7 +19,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Job | Checks |
 |---|---|
 | Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
-| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`; `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
 | Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate` |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
@@ -153,6 +153,7 @@ refused for it, 2026-12-08). The rules themselves are in
   proves that zone N cannot reach the stores of zone V3. Next to it, an
   xtask check that every model, DocType and field declares its information
   class (V1 to V4), V3 definitions are refused by the N build and V4
-  definitions everywhere. Not built yet: no bundle or model exists.
+  definitions everywhere. Built for models: `cargo xtask check-classes`
+  (#6); the zone jobs and the DocType file check are not built yet.
 * **[U]** CI time budget (reference: about 5 minutes per PR) is not
   measured yet; the Laravel build is the expected long pole.
