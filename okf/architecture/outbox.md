@@ -59,7 +59,7 @@ rollback after the send cannot take the mail back.
   `laravel outbox:failed` lists them (exit 1 if any), `laravel outbox:retry
   <id>` makes one pending again with the full schedule, `laravel
   outbox:run` delivers now. **[D]** Console only until roles (#9) bring an
-  operator right; then REST and MCP commands (follow-up issue).
+  operator right; then REST and MCP commands (#152).
 * **Information class [D]:** rows are V2. An effect of a V3 change is
   recorded in the database of zone V3 ([zones](/architecture/zones.md)), so
   zone N's outbox never holds V3 payloads.
