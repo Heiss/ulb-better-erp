@@ -151,7 +151,7 @@ Decided by Claude under the owner's delegation; overridable.
   otherwise. No setting chooses the zone, so a wrong environment cannot
   turn an N build into V3 or back. Spaces (`spaces::zone()`) and references
   (`references::ZONE`) still read their own constant `N` and move to
-  `zones::ZONE` in their next change [U].
+  `zones::ZONE` with #160 [U].
 * **V3 crates [D]:** a V3-only bundle says `[package.metadata.ulb] zone =
   "v3"` in its manifest and is an optional dependency of the application
   that only `zone-v3` enables. `cargo xtask zone-deps` (CI job "Rust lint
@@ -208,10 +208,11 @@ Decided by Claude under the owner's delegation; overridable.
   `tests/zones.rs`; zone V3 in `tests/zones_v3.rs`, compiled only by the V3
   build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
   both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
-* **Open [U]:** V3's read-only account and token on N's API (needs #89);
-  the V3 image, compose and Helm layout with its own network and the
-  smoke test "N cannot reach V3" (Z5); a Playwright run against a V3
-  build (#122).
+* **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
+  read-only account and token on N's API (#159, after #89); the V3 image,
+  compose and Helm layout with its own network, the smoke test "N cannot
+  reach V3" (Z5), trusted proxies (Z11) and spaces/references reading
+  `zones::ZONE` (#160); a Playwright run against a V3 build (#122).
 
 # Red-team: "barely notice" against "no leak by operating error"
 
