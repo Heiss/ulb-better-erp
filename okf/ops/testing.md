@@ -40,7 +40,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 | Integration stack | GitLab, Stalwart, Nextcloud fakes or containers; mail through real SMTP to Stalwart | nightly; PR when compose changes |
 | Mutation | `cargo-mutants` (Rust), Stryker (React/TypeScript client); floor per file: new 80 %, security-sensitive 90 %, cap 95 % | PR: changed files; nightly: all, sharded |
 | Client unit | Vitest for client logic (state, forms, board layout), not markup | every PR (touched pages) |
-| Load | `goose`: 2,000 concurrent users [E owner 2026-12-08], mixed read/chat/ticket/DocType list, p95 targets [V] as budget | nightly; on demand |
+| Load | `goose`: 2,000 concurrent users [E owner 2026-12-08] on 4 cores and 16 GB (DEP-07), mixed read/chat/ticket/DocType list, 10-30 s think time [U], p95 targets [D] as budget | nightly; on demand |
 | Concurrency | parallel commands on the same board/ticket; no lost update (optimistic version check) | every PR (affected crates) |
 
 # Gates

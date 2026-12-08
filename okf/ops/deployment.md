@@ -25,6 +25,7 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
 | DEP-04 | Our own CLI in the container as the default command. | [E] |
 | DEP-05 | If possible the whole setup starts with `docker compose up`, with all systems, ready to use. | [E] |
 | DEP-06 | A demo instance starts with something like `docker compose up --env demo`. | [E] |
+| DEP-07 | It must be possible to set it up on at most 16 GB RAM and 4 CPU cores: "Es muss aufgesetzt werden können auf max 16gb ram und 4kern cpu." (owner, 17:14 UTC) | [E] |
 
 # Design [D]
 
@@ -60,6 +61,26 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
   `cargo-cyclonedx` and the npm lock, attached to each release; Trivy on
   every image (as in the reference setup); `cargo-deny`, `cargo-audit`,
   gitleaks, CodeQL; image signing with cosign [V].
+
+# Resource budget (DEP-07) [D]
+
+* The budget applies to one host running `docker compose up` with zone N
+  and the V3 profile together; GitLab and Nextcloud profiles are outside it.
+* Memory limits in Compose: PostgreSQL N 5 GB, app N 2 GB, worker N 1 GB,
+  PostgreSQL V3 2 GB, app and worker V3 1.5 GB, mail stand-in 1 GB, proxy
+  0.25 GB; about 3 GB left for the OS and peaks. CPU is shared.
+* The 2,000-user load test (S10) runs against exactly this budget. A
+  GitHub-hosted standard Linux runner for public repositories has 4 vCPUs
+  and 16 GB [U, to verify], so CI measures on the target size.
+* Assumption [U]: "2,000 concurrent users" means signed-in users working
+  with think time, about one request every 10 to 30 seconds each, so 70 to
+  200 requests per second plus chat streams. That fits a Rust server and
+  PostgreSQL on 4 cores if queries are indexed; 2,000 users clicking
+  without pause would not. The load test settles it.
+* Tension with SEC-03: on one host the zones are separated by container
+  networks and separate databases, not by hardware. For real V3 data the
+  V3 profile should run on its own host; the single host is for test and
+  demo [D].
 
 # Red-team
 
