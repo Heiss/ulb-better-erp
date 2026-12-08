@@ -212,7 +212,13 @@ pub fn read_issues(rest: &dyn Rest, repo: &str, owner: &str) -> Result<Vec<Issue
 pub fn ci_gate_of(runs: &[Value]) -> CiGate {
     let gates: Vec<&Value> = runs.iter().filter(|run| text(run, "name") == "CI Gate").collect();
     if gates.is_empty() {
-        return CiGate::None;
+        // The gate job is created only once the jobs it needs have run; any
+        // other run still going means the CI is running, not missing.
+        return if runs.iter().any(|run| text(run, "status") != "completed") {
+            CiGate::Pending
+        } else {
+            CiGate::None
+        };
     }
     if gates.iter().any(|run| text(run, "status") != "completed") {
         return CiGate::Pending;
@@ -566,6 +572,11 @@ mod tests {
     fn the_ci_gate_of_check_runs() {
         let run = |id: u64, name: &str, status: &str, conclusion: &str| json!({"id": id, "name": name, "status": status, "conclusion": conclusion});
         assert_eq!(ci_gate_of(&[run(1, "Other", "completed", "failure")]), CiGate::None);
+        assert_eq!(ci_gate_of(&[]), CiGate::None);
+        assert_eq!(
+            ci_gate_of(&[run(1, "Other", "completed", "success"), run(2, "Rust", "queued", "")]),
+            CiGate::Pending
+        );
         assert_eq!(
             ci_gate_of(&[
                 run(1, "CI Gate", "in_progress", ""),
