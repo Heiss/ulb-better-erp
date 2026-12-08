@@ -7,6 +7,7 @@
 //! edits this file (okf/architecture/patterns/registration-by-directory.md).
 
 mod changes;
+mod classes;
 mod coverage;
 mod culprit;
 mod frontmatter;

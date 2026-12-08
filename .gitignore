@@ -21,3 +21,4 @@ mutants.out*/
 /e2e/test-results/
 /e2e/playwright-report/
 /.loop/
+/e2e/.auth/
