@@ -76,7 +76,11 @@ then own pull requests that need work (draft, conflict, red CI, behind
 `main`, no CI), then new work. At most 6 own pull requests open (**[D]**:
 four build threads plus infrastructure work, from the owner's four parallel
 threads, 2026-12-08), 4 packages, 4 issues per package (reference value
-[V]), 4 builders (owner, 2026-12-08).
+[V]), 4 builders (owner, 2026-12-08). **[D]** An own pull request labelled
+`infrastructure` (CI, tooling, docs) does not count toward the 6, so it never
+takes a build slot; it is still listed and still gets repair packages
+(from the owner's four build threads, 2026-12-08; the reference keeps
+Renovate and design studies out of its count the same way).
 
 # Bundle rules (new against the reference)
 

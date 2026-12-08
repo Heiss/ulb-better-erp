@@ -212,7 +212,13 @@ pub fn read_issues(rest: &dyn Rest, repo: &str, owner: &str) -> Result<Vec<Issue
 pub fn ci_gate_of(runs: &[Value]) -> CiGate {
     let gates: Vec<&Value> = runs.iter().filter(|run| text(run, "name") == "CI Gate").collect();
     if gates.is_empty() {
-        return CiGate::None;
+        // The gate job is created only once the jobs it needs have run; any
+        // other run still going means the CI is running, not missing.
+        return if runs.iter().any(|run| text(run, "status") != "completed") {
+            CiGate::Pending
+        } else {
+            CiGate::None
+        };
     }
     if gates.iter().any(|run| text(run, "status") != "completed") {
         return CiGate::Pending;
@@ -275,6 +281,11 @@ fn read_pull(rest: &dyn Rest, base: &str, number: u64) -> Result<Pull, String> {
         ci_gate: ci_gate_of(&runs),
         state: merge_state_of(&text(&detail, "mergeable_state")),
         closes: closes_of(&text(&detail, "body")),
+        labels: detail
+            .get("labels")
+            .and_then(Value::as_array)
+            .map(|labels| labels.iter().map(|label| text(label, "name")).collect())
+            .unwrap_or_default(),
         branch,
         files,
     })
@@ -561,6 +572,11 @@ mod tests {
     fn the_ci_gate_of_check_runs() {
         let run = |id: u64, name: &str, status: &str, conclusion: &str| json!({"id": id, "name": name, "status": status, "conclusion": conclusion});
         assert_eq!(ci_gate_of(&[run(1, "Other", "completed", "failure")]), CiGate::None);
+        assert_eq!(ci_gate_of(&[]), CiGate::None);
+        assert_eq!(
+            ci_gate_of(&[run(1, "Other", "completed", "success"), run(2, "Rust", "queued", "")]),
+            CiGate::Pending
+        );
         assert_eq!(
             ci_gate_of(&[
                 run(1, "CI Gate", "in_progress", ""),
@@ -604,7 +620,8 @@ mod tests {
     fn reads_pulls_nightly_and_branches() {
         let detail = |number: u64, branch: &str| {
             json!({"number": number, "title": format!("T{number}"), "draft": number == 5, "created_at": "c", "user": {"login": "u"},
-                   "head": {"ref": branch, "sha": format!("s{number}")}, "mergeable_state": "behind", "body": "Closes #7"})
+                   "head": {"ref": branch, "sha": format!("s{number}")}, "mergeable_state": "behind", "body": "Closes #7",
+                   "labels": [{"name": "infrastructure"}]})
         };
         let rest = fake(vec![
             (
@@ -655,6 +672,7 @@ mod tests {
                 vec!["src/a.rs".to_owned()]
             )
         );
+        assert_eq!(own.labels, vec!["infrastructure".to_owned()]);
         assert_eq!(
             (pulls[1].ci_gate, pulls[1].draft, pulls[1].files.len()),
             (CiGate::None, false, 0)

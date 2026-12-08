@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // The app is started by the CI job (or by hand: `cargo run` at the root)
 // before the tests run; BASE_URL points at it.
 const executablePath = process.env.PW_CHROMIUM_PATH;
+export const signedIn = '.auth/signed-in.json';
 
 export default defineConfig({
     testDir: './tests',
@@ -16,8 +17,15 @@ export default defineConfig({
         trace: 'off',
         launchOptions: executablePath ? { executablePath } : {},
     },
+    // The pages need a signed-in account (issue #8): `setup` signs in once
+    // with the e2e account and every project starts with that session.
     projects: [
-        { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-        { name: 'phone', use: { ...devices['Pixel 7'] } },
+        { name: 'setup', testMatch: /.*\.setup\.ts/ },
+        {
+            name: 'desktop',
+            dependencies: ['setup'],
+            use: { ...devices['Desktop Chrome'], storageState: signedIn },
+        },
+        { name: 'phone', dependencies: ['setup'], use: { ...devices['Pixel 7'], storageState: signedIn } },
     ],
 });

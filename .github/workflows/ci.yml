@@ -65,15 +65,19 @@ jobs:
         needs: changes
         runs-on: ubuntu-latest
         timeout-minutes: 30
+        permissions:
+            contents: read
+            pull-requests: read
         steps:
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
                   persist-credentials: false
-            - name: Check fragments and log entries
+            - name: Check fragments, log entries and information classes
               run: |
                   cargo xtask check-changes
                   cargo xtask check-log
+                  cargo xtask check-classes
             - name: Coverage and mutation floors only rise
               if: needs.changes.outputs.base != '' && !contains(github.event.pull_request.labels.*.name, 'owner-review')
               env:
@@ -88,7 +92,16 @@ jobs:
               env:
                   BASE: ${{ needs.changes.outputs.base }}
                   LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+                  QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+                  GH_TOKEN: ${{ github.token }}
               run: |
+                  # A merge_group event carries no labels: read them from the
+                  # pull request named in the queue branch (gh-readonly-queue/main/pr-<n>-<sha>).
+                  if [ -n "$QUEUE_REF" ]; then
+                    number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+                    [ -n "$number" ] || { echo "::error::No pull request number in $QUEUE_REF"; exit 1; }
+                    LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq 'map(.name) | join(",")')
+                  fi
                   changed=$(git diff --name-status "$BASE" HEAD)
                   if echo "$changed" | grep -E '^(M|D|R[0-9]*)\s+okf/log/' ; then
                     echo "::error::okf/log/ entries are never changed or removed; add a new file."; exit 1

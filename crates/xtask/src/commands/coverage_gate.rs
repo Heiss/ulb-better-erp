@@ -22,8 +22,12 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
     };
     let floors = mutation::parse_floors(&read_file(args.get(2).map_or("coverage-floors.txt", String::as_str))?)
         .map_err(|error| vec![error])?;
-    let total = coverage::counted_total(&files, &floors);
+    let exempt = coverage::exempt_files(&files, |path| std::fs::read_to_string(root.join(path)).ok());
+    for path in &exempt {
+        eprintln!("{path}: model-only or thin wrapper, exempt");
+    }
+    let total = coverage::counted_total(&files, &floors, &exempt);
     eprintln!("workspace: {:.1} % of lines", total.percent());
-    let problems = coverage::check(&files, total, &changed, &floors);
+    let problems = coverage::check(&files, total, &changed, &floors, &exempt);
     if problems.is_empty() { Ok(()) } else { Err(problems) }
 }
