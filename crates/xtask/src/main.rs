@@ -14,6 +14,7 @@ mod conflict_markers;
 mod conflicts;
 mod coverage;
 mod frontmatter;
+mod image;
 mod log;
 mod mutation;
 mod mutation_files;

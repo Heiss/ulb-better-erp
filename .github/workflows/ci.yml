@@ -89,8 +89,27 @@ jobs:
               run: |
                   git ls-files > tracked.txt
                   cargo xtask conflict-markers tracked.txt
+            - name: Labels of the pull request, read live
+              id: labels
+              if: github.event_name != 'push'
+              env:
+                  PR: ${{ github.event.pull_request.number }}
+                  QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  # Read live: the event payload keeps the labels of the moment the
+                  # run started (a re-run after adding a label still misses it), and
+                  # a merge_group event carries none. The queue branch names the pull
+                  # request: gh-readonly-queue/main/pr-<n>-<sha>.
+                  number="$PR"
+                  if [ -n "$QUEUE_REF" ]; then
+                    number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+                  fi
+                  [ -n "$number" ] || { echo "::error::No pull request number (queue ref: $QUEUE_REF)"; exit 1; }
+                  names=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq 'map(.name) | join(",")')
+                  echo "names=,$names," >> "$GITHUB_OUTPUT"
             - name: Coverage and mutation floors only rise
-              if: needs.changes.outputs.base != '' && !contains(github.event.pull_request.labels.*.name, 'owner-review')
+              if: needs.changes.outputs.base != '' && !contains(steps.labels.outputs.names, ',owner-review,')
               env:
                   BASE: ${{ needs.changes.outputs.base }}
               run: |
@@ -110,17 +129,8 @@ jobs:
               if: needs.changes.outputs.base != ''
               env:
                   BASE: ${{ needs.changes.outputs.base }}
-                  LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-                  QUEUE_REF: ${{ github.event.merge_group.head_ref }}
-                  GH_TOKEN: ${{ github.token }}
+                  LABELS: ${{ steps.labels.outputs.names }}
               run: |
-                  # A merge_group event carries no labels: read them from the
-                  # pull request named in the queue branch (gh-readonly-queue/main/pr-<n>-<sha>).
-                  if [ -n "$QUEUE_REF" ]; then
-                    number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
-                    [ -n "$number" ] || { echo "::error::No pull request number in $QUEUE_REF"; exit 1; }
-                    LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq 'map(.name) | join(",")')
-                  fi
                   changed=$(git diff --name-status "$BASE" HEAD)
                   if echo "$changed" | grep -E '^(M|D|R[0-9]*)\s+okf/log/' ; then
                     echo "::error::okf/log/ entries are never changed or removed; add a new file."; exit 1
@@ -128,7 +138,7 @@ jobs:
                   if echo "$changed" | awk '{print $NF}' | grep -qE '^(src|resources|database|crates/bundles)/' \
                     && ! echo "$changed" | grep -qE '^A\s+changes/[^/]+\.md$' \
                     && ! git diff --name-only "$BASE" HEAD | grep -qE '^changes/[^/]+\.md$' \
-                    && [[ ",$LABELS," != *",kein-changelog,"* ]]; then
+                    && [[ "$LABELS" != *",kein-changelog,"* ]]; then
                     echo "::error::Add a fragment in changes/ or the label kein-changelog (changes/README.md)."; exit 1
                   fi
 
@@ -272,6 +282,43 @@ jobs:
             issues: write
         uses: ./.github/workflows/mutation.yml
 
+    image:
+        name: Image
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: hadolint
+              run: docker run --rm -i hadolint/hadolint:v2.16.1 hadolint --failure-threshold warning - < Dockerfile
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - name: Build the image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  load: true
+                  push: false
+                  tags: ulb-better-erp:ci
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+            - name: Entry point, user, health check and size budget
+              run: |
+                  docker image inspect ulb-better-erp:ci > inspect.json
+                  jq '.[0].Size' inspect.json
+                  cargo xtask image-check inspect.json budgets.json
+            - name: No shell in the image, the CLI answers
+              run: |
+                  if docker run --rm --entrypoint /bin/sh ulb-better-erp:ci -c true; then
+                    echo "::error::the image contains /bin/sh"; exit 1
+                  fi
+                  docker run --rm ulb-better-erp:ci list | grep -q 'secrets:init'
+                  if docker run --rm ulb-better-erp:ci healthcheck; then
+                    echo "::error::healthcheck passed without a server"; exit 1
+                  fi
+
     security:
         name: Secrets and dependencies
         needs: changes
@@ -320,7 +367,7 @@ jobs:
     gate:
         name: CI Gate
         if: always()
-        needs: [changes, docs, rust, frontend, e2e, mutation, security, conflicts]
+        needs: [changes, docs, rust, frontend, e2e, mutation, image, security, conflicts]
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:

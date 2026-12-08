@@ -24,6 +24,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
 | Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards, then `cargo xtask mutation-gate` on the merged reports |
+| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image ([image](/ops/docker.md)) |
 | Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
@@ -68,7 +69,10 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
   floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`. For `coverage-floors.txt` the ratchet is
+  the label `owner-review`. Labels are read live from the API (step
+  "Labels of the pull request, read live"), never from the event payload:
+  the payload is frozen at the start of a run and a `merge_group` event has
+  none (test `no_workflow_reads_labels_from_the_event_payload`). For `coverage-floors.txt` the ratchet is
   strict [D]: a path without a line has the default floor (80 %), so a
   new line below it is a lowering, and removing a line below it is a
   raise. `mutation-floors.txt` holds measured baselines: there only
