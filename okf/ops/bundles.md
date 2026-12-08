@@ -25,9 +25,9 @@ sources:
 | Path | Content |
 |---|---|
 | `/` (`Cargo.toml` package `ulb-better-erp`, lib `app`) | The Laravel application from the skeleton: `src/app.rs` configures it and registers the bundles' service providers, `database/`, `resources/` (Inertia, React, TypeScript), `tests/` |
-| `crates/core` (`ulb-core`) | Framework-free core: the `Bundle` contract (key, dependencies) and `resolve`, the deterministic start order; fails on duplicate, invalid key, missing dependency, cycle |
+| `crates/core` (`ulb-core`) | Framework-free core: the `Bundle` contract (key, dependencies) and `resolve`, the deterministic start order; fails on duplicate, invalid key, missing dependency, cycle. Information classes V1 to V4 (`InformationClass`, `Zone`, `Classified`, `Definition`) and the V4 flag (`FlagState`), see [zones](/architecture/zones.md) |
 | `crates/bundles/<key>` (`ulb-bundle-<key>`) | One feature bundle = one Laravel package: a library crate with a `ServiceProvider` (config, routes, migrations, commands, views) and an implementation of `ulb_core::Bundle` |
-| `crates/xtask` | Repository checks: `cargo xtask check-changes`, `check-log`, `mutation-gate` |
+| `crates/xtask` | Repository checks: `cargo xtask check-changes`, `check-classes`, `check-log`, `mutation-gate` |
 | `e2e/` | Playwright tests against the running application |
 | `tools/<name>/` | Planned **[V]**: TypeScript packages outside the Rust build, each with its own `package.json` and CI job |
 | `okf/` | Decisions (this bundle) |

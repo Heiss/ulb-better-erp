@@ -28,6 +28,15 @@ export const de = {
         title: 'Mir zugewiesen',
         empty: 'Ihnen ist gerade nichts zugewiesen.',
     },
+    login: {
+        title: 'Anmelden',
+        oidc: 'Mit dem Organisationskonto anmelden',
+        or: 'oder mit einem lokalen Konto',
+        email: 'E-Mail-Adresse',
+        password: 'Passwort',
+        submit: 'Anmelden',
+        none: 'Die Anmeldung ist nicht eingerichtet. Bitte wenden Sie sich an die Administration.',
+    },
     search: {
         title: 'Suche',
         prompt: 'Geben Sie links einen Suchbegriff ein.',

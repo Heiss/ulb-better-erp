@@ -19,7 +19,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Job | Checks |
 |---|---|
 | Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
-| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`; `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
 | Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate` |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
@@ -66,9 +66,32 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   coverage-gate` fails a pull request when a Rust file it adds or changes
   has less than **80 %** of its lines covered (listed exceptions in
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
-  floor. `cargo xtask ratchet` fails when a pull request lowers or removes
+  floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`.
+  the label `owner-review`. For `coverage-floors.txt` the ratchet is
+  strict [D]: a path without a line has the default floor (80 %), so a
+  new line below it is a lowering, and removing a line below it is a
+  raise. `mutation-floors.txt` holds measured baselines: there only
+  existing lines must not drop.
+* **[D]** A file that holds nothing but `#[model]` structs is exempt from
+  the coverage gate and from its `TOTAL`, without a line in
+  `coverage-floors.txt`. llvm-cov counts the macro expansion (closures in
+  the generated `refresh`/`update_values` and the `Model::META` timestamp
+  entries), which no successful call runs: `src/org/models.rs` stayed at
+  8.3 % with a round-trip test of every model. `coverage::is_model_only`
+  verifies the source (only comments, `use`, `#[model]`/`#[default]`/
+  `#[serde]` attributes, `pub struct` headers and `pub` fields), so the
+  exemption cannot cover a file with logic, and a manual exception needs
+  the owner. Each model still needs its round-trip test
+  ([Testing](/ops/testing.md)).
+* **[D]** The same holds for a thin wrapper at a wrapper path (a module
+  in `crates/xtask/src/commands/` or a `shell.rs`; `coverage::is_thin_wrapper`):
+  at most 30 code lines and no `if`, `else`, `match`, `for`, `while`,
+  `loop` or `unsafe`, so only straight calls into tested code. A wrapper
+  that grows a branch loses the exemption by itself; a short handler in
+  `src/` keeps its floor, because straight code can still be wrong. Pattern lines such
+  as `**/shell.rs 0` were rejected: they would also exempt a future file
+  with real logic.
 * **[V]** Red team: line coverage shows that code ran, not that a test
   checks its result; an assertion-free test passes the gate. Mitigations:
   the code-review skill checks assertions in review; the nightly complete mutation
@@ -153,6 +176,7 @@ refused for it, 2026-12-08). The rules themselves are in
   proves that zone N cannot reach the stores of zone V3. Next to it, an
   xtask check that every model, DocType and field declares its information
   class (V1 to V4), V3 definitions are refused by the N build and V4
-  definitions everywhere. Not built yet: no bundle or model exists.
+  definitions everywhere. Built for models: `cargo xtask check-classes`
+  (#6); the zone jobs and the DocType file check are not built yet.
 * **[U]** CI time budget (reference: about 5 minutes per PR) is not
   measured yet; the Laravel build is the expected long pole.
