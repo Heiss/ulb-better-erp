@@ -1,0 +1,14 @@
+.git
+target
+node_modules
+e2e/node_modules
+public/build
+public/hot
+mutants.out*
+storage/logs
+storage/app/*.sqlite
+.env
+.env.*
+!.env.example
+okf
+!.local-ca.crt

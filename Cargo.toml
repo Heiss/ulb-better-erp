@@ -13,6 +13,11 @@ license = "MIT"
 [lib]
 name = "app"
 
+# The command line in the container image: `ulb serve`, `ulb migrate`, `ulb healthcheck`.
+[[bin]]
+name = "ulb"
+path = "src/main.rs"
+
 [dependencies]
 laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
