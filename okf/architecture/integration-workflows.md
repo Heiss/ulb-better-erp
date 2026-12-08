@@ -28,6 +28,9 @@ realisieren."
 | INT-03 | Easy to control through an n8n node. | [E] |
 | INT-04 | Webhooks, so that external systems can run complex flows (with n8n). | [E] |
 | WF-01 | The platform provides its own workflow engine for documents, like Jira. | [E] |
+| INT-05 | n8n is integrated smoothly: "Lässt sich n8n smooth integrieren? Das hätte ich gerne." (owner, 17:07 UTC) | [E] |
+| ARC-01 | Like openDesk: continuous workflows through different views and focuses on a shared data base: "Ähnlich wie Opendesk wäre mir eine Integration von durchgehenden Workflows am liebsten durch verschiedene Sichten und Schwerpunkte anhand einer gemeinsamen Datenbasis." (owner, 17:07 UTC) | [E] |
+| ARC-02 | Build everything ourselves except where reuse is explicit; e.g. no mail program of our own, but mail programs are connected for tickets: "Wir bauen aber alles selbst außer wo explizit nachgenutzt wird. Z.B. bauen wir kein Mail Programm, aber können diese einbinden für Tickets etc." (owner, 17:07 UTC) | [E] |
 
 # Design [D]
 
@@ -58,6 +61,49 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 * **Existing bundles:** `sla-workflows` (TKT-06..08) and `approvals`
   (ANF-04..06) build on `workflows` instead of their own state machines.
 
+# openDesk as the model (ARC-01) [D]
+
+openDesk joins separate products through one identity layer (Keycloak with
+LDAP in Nubus), a portal, a central navigation bar fed by a portal API, and
+an intercom service for silent login between frontends [^opendesk]. Our
+case is simpler: most views are bundles of one platform over one data base
+(per zone). Taken over:
+
+* one OIDC identity provider for the platform and every reused tool;
+* the platform's shell is the portal: one navigation for all bundles, and
+  entries for reused tools (n8n, GitLab, Nextcloud) with the user's rights;
+* reused tools reach the shared data only through our API, never the
+  database.
+
+# Reuse list (ARC-02) [D]
+
+Explicitly reused, not built: GitLab (GRD-01), Nextcloud (GRD-04),
+Exchange and mail programs such as Outlook (connected for tickets, no own
+mail client), n8n (INT-03, INT-05), Penpot (ANF-10), Grafana (KPI-03),
+uniGPT (GRD-14), ERPNext as an import source (Q11). Everything else is
+built, including chat (CHT-01 "nichts nachnutzen").
+
+# n8n, how smooth it can be
+
+* **What works without limits [D]:** n8n runs as a container of the
+  deployment (zone N); our node and trigger node are preinstalled; the
+  platform creates the n8n credential for a user's API token, so a flow
+  acts with that user's rights; the platform's navigation links into n8n;
+  a workflow transition can start an n8n flow and an n8n flow can drive any
+  command (INT-01..04).
+* **Single sign-on into the n8n editor:** the free self-hosted community
+  edition has e-mail and password accounts only; SAML, OIDC and LDAP are in
+  paid plans (third-party comparison, 2026 [^n8nsso]) [U]. Without a paid
+  plan the editor needs its own login. For most users it need not: they
+  start and watch flows from the platform; only the people who build flows
+  open the editor.
+* **Embedding the editor in our pages:** n8n documents an OEM token
+  exchange for embedding [^n8noem]; licence terms not checked [U].
+* **Licence [U]:** n8n's Sustainable Use License allows internal business
+  use; shipping n8n inside a product for other companies (GEN-01) may need
+  a commercial agreement. The platform therefore runs without n8n; n8n is
+  an optional component.
+
 # Red-team
 
 | # | Risk | Answer |
@@ -70,3 +116,6 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 | I6 | Token leakage of API and n8n accounts | Scoped tokens per account and organisation unit, expiry, no V3 scope in zone N |
 
 [^n8n]: n8n nodes starter.
+[^opendesk]: openDesk architecture, docs.opendesk.eu/operations/architecture, read 2026-12-08.
+[^n8nsso]: activepieces.com, "n8n SSO Pricing: Which Plans Include It (2026)", a competitor's page.
+[^n8noem]: docs.n8n.io/hosting/oem-deployment/token-exchange.
