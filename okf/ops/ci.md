@@ -68,7 +68,10 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
   floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`. For `coverage-floors.txt` the ratchet is
+  the label `owner-review`. Labels are read live from the API (step
+  "Labels of the pull request, read live"), never from the event payload:
+  the payload is frozen at the start of a run and a `merge_group` event has
+  none (test `no_workflow_reads_labels_from_the_event_payload`). For `coverage-floors.txt` the ratchet is
   strict [D]: a path without a line has the default floor (80 %), so a
   new line below it is a lowering, and removing a line below it is a
   raise. `mutation-floors.txt` holds measured baselines: there only
