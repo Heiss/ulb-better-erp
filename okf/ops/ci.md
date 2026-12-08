@@ -18,7 +18,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 
 | Job | Checks |
 |---|---|
-| Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
+| Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431); on a pull request the base of every diff is the first parent of the merge commit, not the event's `base.sha`, which is stale when main moved before the checkout |
 | Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
 | Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
@@ -68,7 +68,10 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
   floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`. For `coverage-floors.txt` the ratchet is
+  the label `owner-review`. Labels are read live from the API (step
+  "Labels of the pull request, read live"), never from the event payload:
+  the payload is frozen at the start of a run and a `merge_group` event has
+  none (test `no_workflow_reads_labels_from_the_event_payload`). For `coverage-floors.txt` the ratchet is
   strict [D]: a path without a line has the default floor (80 %), so a
   new line below it is a lowering, and removing a line below it is a
   raise. `mutation-floors.txt` holds measured baselines: there only
