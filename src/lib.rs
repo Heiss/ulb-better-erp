@@ -15,4 +15,7 @@ pub mod testing;
 // Own group, so slices that add a module above do not touch this line.
 pub mod registry;
 
+// Roles (#9), own group like the registry.
+pub mod roles;
+
 pub use app::{configure, create};

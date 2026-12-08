@@ -115,7 +115,7 @@ const ORG_WRITE_LOCK: i64 = 7;
 
 /// Runs a change under one transaction-level lock, so two concurrent writes
 /// can never build a cycle or a duplicate that each check alone would miss.
-async fn locked<T: Send>(change: impl AsyncFnOnce() -> laravel::Result<T> + Send) -> laravel::Result<T> {
+pub async fn locked<T: Send>(change: impl AsyncFnOnce() -> laravel::Result<T> + Send) -> laravel::Result<T> {
     let key = ORG_WRITE_LOCK;
     db::transaction(async |tx| {
         db::query!(tx, "SELECT pg_advisory_xact_lock({key})")
