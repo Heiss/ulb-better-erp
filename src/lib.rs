@@ -12,4 +12,7 @@ pub mod routes;
 pub mod seeders;
 pub mod testing;
 
+// Own group, so slices that add a module above do not touch this line.
+pub mod registry;
+
 pub use app::{configure, create};
