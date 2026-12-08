@@ -12,5 +12,6 @@ pub mod mcp;
 pub mod registry;
 
 mod bundle;
+pub mod org;
 
 pub use bundle::{Bundle, BundleKey, ResolveError, resolve};
