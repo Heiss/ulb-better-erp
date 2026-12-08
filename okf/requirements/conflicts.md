@@ -215,6 +215,23 @@ blocking item is listed in [Open points](/open-points.md).
 * Earlier working decision, now confirmed in its direction: rights and
   DocType overlays scoped to an organisation unit from the start.
 
+## C18 Library tool vs product for any company - blocks: no
+
+* [req] and ORG-01 [E] describe the ULB: German only (UX-06, SVC-08),
+  library terms (Dezernat, Stabsreferat), Flight Levels for its structure.
+* GEN-01 [E] (owner, 2026-12-08 16:44): "Im besten Fall kann die Software
+  für riesige Firmen eingesetzt werden aber auch in Mittelstand
+  Unternehmen."
+* Tension: very large companies usually have far more than 2,000
+  concurrent users; the stated target is 2,000 [E], larger is a later goal
+  **[V]**.
+* **[V]** Keep the ULB as the first configuration, not as code: the
+  organisation tree, its level names and the roles are data; texts go
+  through a translation layer with German as the only shipped language
+  (UX-06 holds); no ULB names in code (also C9).
+* **[V]** Horizontal scaling stays a design rule (stateless app instances,
+  PostgreSQL as the only shared state); the load test runs at 2,000.
+
 # Conflicts inside the requirements file
 
 Taken from [req] section 20, unchanged, with the working decision:
@@ -236,9 +253,9 @@ Not in [req] nor in the new scope, but needed to build:
 * **G2 Accessibility.** [req] section 19 notes BITV NRW / WCAG 2.1 AA as
   likely mandatory; not decided. **[V]** axe in Playwright as in
   nova-imperium.
-* **G3 Non-functional numbers.** "Thousands" and "ohne Ladezeiten" have no
-  numbers. **[V]** load target 2,000 concurrent sessions, p95 < 300 ms for
-  reads, < 1 s for writes, chat delivery < 1 s; to confirm (Q4).
+* **G3 Non-functional numbers.** **[E]** (owner, 2026-12-08 16:44): 2,000
+  concurrent users. **[V]** p95 < 300 ms for reads, < 1 s for writes, chat
+  delivery < 1 s; no latency was named by the owner.
 * **G4 Search.** UX-03 wants search; scope (which artifacts, full text) not
   stated. **[V]** PostgreSQL full text over titles and bodies.
 * **G5 Notifications.** CHT-03 "jeder kriegt es mit", TKT-06, KAD-08: no

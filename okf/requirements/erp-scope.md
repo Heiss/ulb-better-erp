@@ -35,6 +35,8 @@ Source of every **[E]** below: [owner], 2026-12-08, quoted in German.
 
 | ORG-01 | The library manages its internal processes with the system, and also its institutes, as a two-tier library system: "Wir als Bibliothek wollen mit dem System unsere internen Abläufe verwalten und auch unsere Institute, da wir ein zweischichtiges sind." (owner, 2026-12-08 16:39 UTC) | [E] | Model answered at 16:40 [E]: institutes have their own users; data is edited centrally and decentrally. Isolation between institutes [U] |
 
+| GEN-01 | Ideally usable by very large and by mid-sized companies, not only by the library: "Im besten Fall kann die Software für riesige Firmen eingesetzt werden aber auch in Mittelstand Unternehmen." (owner, 2026-12-08 16:44 UTC) | [E] | See C18 |
+
 # Answers to earlier questions
 
 | ID | Answer | Marker |
@@ -43,6 +45,7 @@ Source of every **[E]** below: [owner], 2026-12-08, quoted in German.
 | Q2 | "PostgreSQL ist super." | [E] |
 | Q3 | "Die Plattform spricht selbst Exchange und smtp." No mail server in between. | [E]; direction open, Q7 |
 | Q6 | Superseded by ERP-01 to ERP-07: the "SAP" part is larger than capacity planning. | [E] |
+| Q4 | "Also 2k user gleichzeitig sind denkbar." | [E] |
 
 # What a DocType is in ERPNext
 

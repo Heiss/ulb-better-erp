@@ -14,7 +14,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 | Q1 | GitLab as store of work items (C2) | Decided [E] (owner, 2026-12-08): GitLab is the store; the platform edits through its decisions and actions | settled |
 | Q2 | Database (C3) | Decided [E] (owner, 2026-12-08): PostgreSQL | settled |
 | Q3 | "Wie Stalwart" (C4) | Decided [E] (owner, 2026-12-08): the platform speaks Exchange and SMTP itself; direction in Q7 | settled in part |
-| Q4 | Load target (G3); grows with Q12 | (a) 2,000 concurrent sessions, p95 read < 300 ms, write < 1 s; (b) 5,000; (c) 500; (d) other numbers | (a) |
+| Q4 | Load target (G3) | Decided [E] (owner, 2026-12-08 16:44): 2,000 concurrent users are conceivable; the software should fit very large and mid-sized companies. Latency targets stay [V]: p95 read < 300 ms, write < 1 s, chat < 1 s | settled in part |
 | Q5 | Web client (C1) | Decided [E] (owner, 2026-12-08): Laravel for Rust for backend and client, beta accepted; client Inertia + React + TypeScript as its default [V] | settled |
 | Q6 | "SAP" (S1) | Decided [E] (owner, 2026-12-08): configurable like ERPNext with DocTypes; personnel, training, skills, rooms and buildings, telephony ([ERP scope](/requirements/erp-scope.md)) | settled |
 | Q7 | Exchange direction (C4) | (a) platform is a client of the ULB Exchange (EWS/Graph, SMTP out); (b) platform is a server Outlook connects to | (a) |
