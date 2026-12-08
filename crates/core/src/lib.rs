@@ -11,6 +11,7 @@
 pub mod events;
 pub mod mcp;
 pub mod outbox;
+pub mod reference;
 pub mod registry;
 
 mod bundle;

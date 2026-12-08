@@ -41,4 +41,5 @@ sources:
 |---|---|
 | 4, which work starts | `cargo xtask queue` and its tests ([queue](/ops/queue.md)) |
 | Conflicts between open pull requests | CI job "Merge conflicts", `cargo xtask conflicts` |
+| No conflict markers committed | `cargo xtask conflict-markers` |
 | 4, the start itself | **[U]** no check yet: a thread started outside the queue is not detected |
