@@ -24,7 +24,11 @@ const SERVER: ServerInfo<'static> = ServerInfo {
 /// `GET` and `DELETE` on the endpoint: the stateless revision has neither a
 /// stream nor a session.
 pub async fn not_allowed() -> Response {
-    Response::new(Json(Value::Null)).with_status(405)
+    let mut response = Response::new(()).with_status(405);
+    response
+        .headers_mut()
+        .insert(header::ALLOW, header::HeaderValue::from_static("POST"));
+    response
 }
 
 /// One JSON-RPC message per POST, answered with a single JSON object.
@@ -33,15 +37,10 @@ pub async fn endpoint(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> laravel::Result<Response> {
-    let text_of = |name| {
-        headers
-            .get(name)
-            .and_then(|value: &header::HeaderValue| value.to_str().ok())
-    };
-    if !same_origin(text_of(header::ORIGIN), text_of(header::HOST)) {
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    if !same_origin(text("origin"), text("host")) {
         return Ok(Response::new(Json(Value::Null)).with_status(403));
     }
-    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let headers = Headers {
         protocol_version: text("mcp-protocol-version"),
         method: text("mcp-method"),
@@ -72,8 +71,9 @@ pub async fn endpoint(
     })
 }
 
-/// An `Origin` header, if sent, must name this host (DNS rebinding guard
-/// of the transport); scheme and port are part of the host comparison.
+/// An `Origin` header, if sent, must name this host and port (DNS rebinding
+/// guard of the transport). The scheme is not compared: TLS ends at the
+/// proxy, so the app cannot tell it reliably.
 fn same_origin(origin: Option<&str>, host: Option<&str>) -> bool {
     origin.is_none_or(|origin| {
         let without_scheme = origin.split_once("://").map_or(origin, |(_, rest)| rest);

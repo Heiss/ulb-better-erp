@@ -19,10 +19,11 @@ pub fn mount(route: &mut Router, command: &'static Command) {
             let query = rules::query_input(request.uri().query().unwrap_or_default());
             answer(command, user, &params, query).await
         };
-        match command.method {
-            Method::Delete => route.delete(command.path, handler),
-            _ => route.get(command.path, handler),
-        };
+        if command.method == Method::Delete {
+            route.delete(command.path, handler);
+        } else {
+            route.get(command.path, handler);
+        }
     } else {
         let handler =
             move |Authenticated(user): Authenticated<User>,
@@ -31,7 +32,7 @@ pub fn mount(route: &mut Router, command: &'static Command) {
         match command.method {
             Method::Put => route.put(command.path, handler),
             Method::Patch => route.patch(command.path, handler),
-            _ => route.post(command.path, handler),
+            Method::Post | Method::Get | Method::Delete => route.post(command.path, handler),
         };
     }
 }

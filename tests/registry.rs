@@ -33,10 +33,18 @@ fn note_schema() -> Value {
         "properties": {
             "note": { "type": "integer" },
             "text": { "type": "string" },
-            "space_id": { "type": "integer" },
             "q": { "type": "string" },
         },
         "required": ["note"],
+        "additionalProperties": false,
+    })
+}
+
+fn space_note_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "space_id": { "type": "integer" }, "note": { "type": "integer" } },
+        "required": ["space_id", "note"],
         "additionalProperties": false,
     })
 }
@@ -72,6 +80,13 @@ inventory::submit! {
     }
 }
 inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.space_echo", method: Method::Post,
+        path: "/api/spaces/{space_id}/demo-notes/{note}",
+        status: 201, description: "Echo in a space", input_schema: space_note_schema, run: space_echo,
+    }
+}
+inventory::submit! {
     Views {
         bundle: BUNDLE,
         prefix: "/demo-notes",
@@ -80,6 +95,21 @@ inventory::submit! {
             route.get("/spaces/{space_id}", async || "space notes");
         },
     }
+}
+
+/// The fixture's space command needs its space, as every real one will.
+fn space_echo(call: Call) -> CommandFuture {
+    Box::pin(async move {
+        let _: SpaceNote = call.input()?;
+        echo(call).await
+    })
+}
+
+#[derive(Deserialize)]
+#[allow(dead_code)]
+struct SpaceNote {
+    space_id: u64,
+    note: u64,
 }
 
 #[derive(Deserialize)]
@@ -309,18 +339,25 @@ async fn a_path_that_contradicts_the_body_is_refused(app: Application) {
 }
 
 /// The views of a bundle: every route under its prefix, parameters set to 1.
-fn view_paths(app: &Application, prefix: &str) -> Vec<String> {
+/// The view paths of a bundle with `{space_id}` set to 7 and every other
+/// parameter to 1; `true` marks a view in a space.
+fn view_paths(app: &Application, prefix: &str) -> Vec<(String, bool)> {
     app.routes()
         .iter()
         .filter(|route| route.methods.iter().any(|method| method == "GET"))
         .filter(|route| ulb_core::registry::prefix_contains(prefix, &route.uri))
         .map(|route| {
-            route
+            let path = route
                 .uri
                 .split('/')
-                .map(|segment| if segment.starts_with('{') { "1" } else { segment })
+                .map(|segment| match segment {
+                    "{space_id}" => "7",
+                    _ if segment.starts_with('{') => "1",
+                    _ => segment,
+                })
                 .collect::<Vec<_>>()
-                .join("/")
+                .join("/");
+            (path, route.uri.contains("{space_id}"))
         })
         .collect()
 }
@@ -337,7 +374,7 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             .into_iter()
             .filter(|command| command.bundle == bundle.key)
             .collect();
-        let views: Vec<String> = registry::views()
+        let views: Vec<(String, bool)> = registry::views()
             .into_iter()
             .filter(|views| views.bundle == bundle.key)
             .flat_map(|views| view_paths(&app, views.prefix))
@@ -352,7 +389,7 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
         let refusal = json!({ "status": 403, "message": format!("bundle `{}` is switched off", bundle.key) });
         let listed = tool_names(&app, &user).await;
         for command in &commands {
-            let input = json!({ "note": 1 });
+            let input = generic_input(command);
             let (status, _) = rest(&app, &user, command, &input).await;
             assert_eq!(status, 403, "REST {} while off", command.name);
             assert_eq!(
@@ -367,14 +404,15 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
                 command.name
             );
         }
-        for path in &views {
+        for (path, _) in &views {
             app.get(path).acting_as(&user).await.assert_not_found();
         }
 
         registry::set_switch(bundle.key, 0, true).await.unwrap();
+        assert_space_switch_blocks(&app, &user, bundle.key, &commands, &views).await;
         let listed = tool_names(&app, &user).await;
         for command in &commands {
-            let (status, body) = tool(&app, &user, command, &json!({ "note": 1 })).await;
+            let (status, body) = tool(&app, &user, command, &generic_input(command)).await;
             assert_ne!(
                 (status, body),
                 (403, refusal.clone()),
@@ -383,7 +421,7 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             );
             assert!(listed.contains(&command.name.to_owned()));
         }
-        for path in &views {
+        for (path, _) in &views {
             assert_ne!(
                 app.get(path).acting_as(&user).await.status().as_u16(),
                 404,
@@ -393,11 +431,62 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
     }
 }
 
+/// Input for a generic call: `note` 1, and `space_id` 7 for commands in a
+/// space.
+fn generic_input(command: &Command) -> Value {
+    let mut input = json!({ "note": 1 });
+    if ulb_core::registry::path_params(command.path).contains(&"space_id") {
+        input["space_id"] = json!(7);
+    }
+    input
+}
+
+/// Space 7 switched off: every space-scoped command and view of the bundle
+/// in space 7 is refused, the same in space 8 is not.
+async fn assert_space_switch_blocks(
+    app: &Application,
+    user: &User,
+    bundle: &str,
+    commands: &[&Command],
+    views: &[(String, bool)],
+) {
+    registry::set_switch(bundle, 7, false).await.unwrap();
+    for command in commands.iter().filter(|c| c.path.contains("{space_id}")) {
+        let input = generic_input(command);
+        assert_eq!(
+            tool(app, user, command, &input).await.0,
+            403,
+            "{} in space 7",
+            command.name
+        );
+        assert_eq!(
+            rest(app, user, command, &input).await.0,
+            403,
+            "{} in space 7",
+            command.name
+        );
+        let mut other = input.clone();
+        other["space_id"] = json!(8);
+        assert_ne!(
+            tool(app, user, command, &other).await.0,
+            403,
+            "{} in space 8",
+            command.name
+        );
+    }
+    for (path, _) in views.iter().filter(|(_, in_space)| *in_space) {
+        app.get(path).acting_as(user).await.assert_not_found();
+        let other = path.replacen("/7", "/8", 1);
+        assert_ne!(app.get(&other).acting_as(user).await.status().as_u16(), 404, "{other}");
+    }
+    registry::set_switch(bundle, 7, true).await.unwrap();
+}
+
 #[laravel::test]
 async fn a_space_switch_blocks_only_that_space(app: Application) {
     let user = User::factory().create().await.unwrap();
     registry::set_switch(BUNDLE, 7, false).await.unwrap();
-    let echo = fixture("demo_notes.echo");
+    let echo = fixture("demo_notes.space_echo");
     assert_eq!(
         rest(&app, &user, echo, &json!({ "note": 1, "space_id": 7 })).await.0,
         403
@@ -410,9 +499,16 @@ async fn a_space_switch_blocks_only_that_space(app: Application) {
         rest(&app, &user, echo, &json!({ "note": 1, "space_id": 8 })).await.0,
         201
     );
-    assert_eq!(rest(&app, &user, echo, &json!({ "note": 1 })).await.0, 201);
+    assert_eq!(
+        tool(&app, &user, echo, &json!({ "note": 1 })).await.0,
+        422,
+        "the space cannot be left out"
+    );
+    assert!(!fixture("demo_notes.echo").path.contains("space"));
     assert!(
-        tool_names(&app, &user).await.contains(&"demo_notes.echo".to_owned()),
+        tool_names(&app, &user)
+            .await
+            .contains(&"demo_notes.space_echo".to_owned()),
         "listed: on for the instance"
     );
     app.get("/demo-notes/spaces/7")
@@ -513,8 +609,12 @@ async fn the_endpoint_refuses_other_origins_get_and_delete(app: Application) {
         .json(mcp_request(1, "tools/list", json!({})))
         .await
         .assert_forbidden();
-    app.get("/mcp").acting_as(&user).await.assert_status(405);
-    app.delete("/mcp").acting_as(&user).await.assert_status(405);
+    // No sign-in needed to learn that only POST exists.
+    app.get("/mcp").await.assert_status(405).assert_header("allow", "POST");
+    app.delete("/mcp")
+        .await
+        .assert_status(405)
+        .assert_header("allow", "POST");
     let accepted = app
         .post("/mcp")
         .acting_as(&user)

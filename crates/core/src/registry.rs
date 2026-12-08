@@ -93,8 +93,12 @@ pub enum RegistryError {
     #[error("views of `{0}` and `{1}` overlap")]
     OverlappingPrefix(String, String),
     /// Views name a bundle that is not registered.
-    #[error("views `{0}`: bundle `{1}` is not registered")]
+    #[error("views of `{0}` at `{1}`: bundle is not registered")]
     UnknownViewsBundle(String, String),
+    /// `space_id` is an input field but not a path parameter, so a caller
+    /// could leave it out and pass a space switch.
+    #[error("command `{0}`: `space_id` must be the path parameter {{space_id}}, not a free input field")]
+    SpaceOutsidePath(String),
 }
 
 /// Checks the views entries, given as (bundle, prefix). Every view of a
@@ -118,8 +122,8 @@ pub fn check_views(views: &[(&str, &str)], bundles: &[&str]) -> Vec<RegistryErro
         }
         if *bundle != CORE && !bundles.contains(bundle) {
             errors.push(RegistryError::UnknownViewsBundle(
-                (*prefix).to_owned(),
                 (*bundle).to_owned(),
+                (*prefix).to_owned(),
             ));
         }
         for (other, other_prefix) in &views[..index] {
@@ -190,11 +194,16 @@ fn check_schema(command: &CommandSpec) -> Vec<RegistryError> {
         .filter_map(Value::as_str)
         .collect();
     let properties = schema.get("properties").and_then(Value::as_object);
-    path_params(&command.path)
-        .into_iter()
-        .filter(|param| !required.contains(param) || properties.is_none_or(|props| !props.contains_key(*param)))
-        .map(|param| RegistryError::PathParameterNotInSchema(command.name.clone(), param.to_owned()))
-        .collect()
+    let params = path_params(&command.path);
+    let mut errors: Vec<RegistryError> = params
+        .iter()
+        .filter(|param| !required.contains(param) || properties.is_none_or(|props| !props.contains_key(**param)))
+        .map(|param| RegistryError::PathParameterNotInSchema(command.name.clone(), (*param).to_owned()))
+        .collect();
+    if properties.is_some_and(|props| props.contains_key(SPACE)) && !params.contains(&SPACE) {
+        errors.push(RegistryError::SpaceOutsidePath(command.name.clone()));
+    }
+    errors
 }
 
 fn name_is_valid(name: &str) -> bool {
@@ -314,11 +323,17 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// The field that names a space. A space-scoped command has it as path
+/// parameter `{space_id}` (checked by [`check`]), so it is never optional
+/// and a space switch cannot be passed by leaving it out; the command must
+/// check that the resource it touches lies in that space (else `404`).
+pub const SPACE: &str = "space_id";
+
 /// The space a command or view runs in: the input field `space_id`, if it is
 /// a number. Spaces come with issue #10; until then no command has one.
 #[must_use]
 pub fn space_of(input: &Map<String, Value>) -> Option<u64> {
-    input.get("space_id").and_then(Value::as_u64)
+    input.get(SPACE).and_then(Value::as_u64)
 }
 
 /// REST routes under `/api/` that no command backs: each of them is an

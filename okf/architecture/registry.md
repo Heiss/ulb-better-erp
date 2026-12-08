@@ -59,8 +59,12 @@ Decided by Claude under the owner's delegation; overridable.
   can only switch off. The core (`core`) has no switch. Commands of a
   switched-off bundle answer `403` "bundle `x` is switched off" on both
   doors, also for a call of the unlisted MCP tool (same refusal as REST
-  instead of "unknown tool"). The space is the input field `space_id`
-  (spaces come with #10).
+  instead of "unknown tool"). The space is the path parameter
+  `{space_id}`: a command whose input has `space_id` must take it from the
+  path (start check), so a caller cannot leave it out to pass a space
+  switch; the command checks that its resource lies in that space (else
+  `404`). Spaces come with #10. `tools/list` reflects only instance
+  switches (the endpoint is stateless and knows no current space).
 * **Views:** a bundle registers its pages as `Views { bundle, prefix,
   routes }`; every route lives under its prefix and answers `404` while the
   bundle is off (instance, or the route's `{space_id}`). Prefixes must not
@@ -84,8 +88,10 @@ Decided by Claude under the owner's delegation; overridable.
 * Header checks of 2026-07-28: `MCP-Protocol-Version`, `Mcp-Method`,
   `Mcp-Name` (Base64 sentinel decoded) must match the body, else `400`
   `-32020`; unknown version `400` `-32022` with the supported list;
-  unknown method `404` `-32601` [^mcp-http]. `GET`/`DELETE` answer `405`.
-  An `Origin` header that does not name the request's host is `403`.
+  unknown method `404` `-32601` [^mcp-http]. `GET`/`DELETE` answer `405`
+  with `Allow: POST`, also without sign-in. An `Origin` header that does
+  not name the request's host and port is `403` (scheme not compared: TLS
+  ends at the proxy).
 * `tools/list` is sorted by name, `cacheScope: private`, `ttlMs: 0`
   (switches can change any time) [^mcp-tools].
 * Sign-in: the session of the web group (CSRF check passes for
@@ -100,6 +106,7 @@ Decided by Claude under the owner's delegation; overridable.
 | R1 | A bundle adds a REST route outside the registry, MCP cannot reach it | Parity test over the route table; exceptions need a line with a reason in the test |
 | R2 | A command forgets its rights check | Rights stay in `run`, one place for both doors; tests per command (403/404) run over both doors (`rest_and_mcp_answer_alike`) |
 | R3 | A switch blocks nothing (route added outside `Views` or `execute`) | `every_switch_blocks_every_command_and_view_of_its_bundle` runs over every registered bundle; views outside the prefix are not views of the bundle |
+| R9 | A caller leaves out the space to pass a space switch | `space_id` only as path parameter (start check `SpaceOutsidePath`); generic test switches space 7 off for every bundle |
 | R4 | Tool list leaks commands of switched-off bundles | Not listed; calling them returns the switch refusal |
 | R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
 | R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |

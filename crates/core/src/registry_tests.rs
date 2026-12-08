@@ -314,7 +314,7 @@ fn views_need_own_prefixes() {
     assert_eq!(check_views(&[("tickets", "/apis")], &["tickets"]), []);
     assert_eq!(
         check_views(&[("tickets", "/t")], &[]),
-        [RegistryError::UnknownViewsBundle("/t".into(), "tickets".into())]
+        [RegistryError::UnknownViewsBundle("tickets".into(), "/t".into())]
     );
 }
 
@@ -340,4 +340,22 @@ fn prefixes_contain_paths_below_them() {
     assert!(prefix_contains("/a", "/a/b"));
     assert!(!prefix_contains("/a", "/ab"));
     assert!(!prefix_contains("/a/b", "/a"));
+}
+
+#[test]
+fn a_space_must_be_a_path_parameter() {
+    let mut free = command("tickets.store", "POST", "/api/tickets");
+    free.input_schema = json!({ "type": "object", "properties": { "space_id": { "type": "integer" } } });
+    assert_eq!(
+        check(&[free], &["tickets"]),
+        [RegistryError::SpaceOutsidePath("tickets.store".into())]
+    );
+
+    let mut scoped = command("tickets.store", "POST", "/api/spaces/{space_id}/tickets");
+    scoped.input_schema = json!({
+        "type": "object",
+        "properties": { "space_id": { "type": "integer" } },
+        "required": ["space_id"],
+    });
+    assert_eq!(check(&[scoped], &["tickets"]), []);
 }

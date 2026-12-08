@@ -230,10 +230,10 @@ pub fn check() -> Result<(), String> {
 /// views; called once from `src/routes/web.rs`. Commands and MCP need a
 /// signed-in caller (session; API tokens follow with #89).
 pub fn routes(route: &mut Router) {
+    route.get("/mcp", mcp::not_allowed);
+    route.delete("/mcp", mcp::not_allowed);
     route.middleware(Authenticate).group(|route| {
         route.post("/mcp", mcp::endpoint);
-        route.get("/mcp", mcp::not_allowed);
-        route.delete("/mcp", mcp::not_allowed);
         for command in commands() {
             rest::mount(route, command);
         }
@@ -254,8 +254,12 @@ pub fn routes(route: &mut Router) {
 ///
 /// The refusal, or the command's own error.
 pub async fn execute(command: &'static Command, user: User, input: Map<String, Value>) -> laravel::Result<Value> {
-    let space = rules::space_of(&input);
-    let on = rules::is_on(command.bundle, space, &switches_of(command.bundle).await?);
+    let on = command.bundle == rules::CORE
+        || rules::is_on(
+            command.bundle,
+            rules::space_of(&input),
+            &switches_of(command.bundle).await?,
+        );
     if !on {
         return Err(switched_off(command.bundle));
     }
