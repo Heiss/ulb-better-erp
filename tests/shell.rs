@@ -1,0 +1,61 @@
+use laravel::testing::prelude::*;
+
+// Issue #15: the shell's pages (start, "Mir zugewiesen", search) render through Inertia.
+
+#[laravel::test]
+async fn the_start_page_renders_in_the_shell(app: Application) {
+    app.get("/").await.assert_ok().assert_inertia().component("Home");
+}
+
+#[laravel::test]
+async fn the_page_language_is_german(app: Application) {
+    app.get("/").await.assert_ok().assert_see("<html lang=\"de\"");
+}
+
+#[laravel::test]
+async fn assigned_to_me_renders(app: Application) {
+    app.get("/assigned")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Assigned");
+}
+
+#[laravel::test]
+async fn search_echoes_the_query(app: Application) {
+    app.get("/search?q=Antrag")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Search")
+        .equals("query", "Antrag");
+}
+
+#[laravel::test]
+async fn an_empty_search_has_an_empty_query(app: Application) {
+    app.get("/search?q=")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Search")
+        .equals("query", "");
+}
+
+#[laravel::test]
+async fn an_overlong_search_is_cut_to_200_characters(app: Application) {
+    let long = "a".repeat(500);
+    app.get(&format!("/search?q={long}"))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("query", |query: String| query.chars().count() == 200);
+}
+
+#[laravel::test]
+async fn a_search_without_query_has_an_empty_query(app: Application) {
+    app.get("/search")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("query", "");
+}

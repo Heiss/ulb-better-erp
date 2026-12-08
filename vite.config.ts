@@ -28,6 +28,9 @@ export default defineConfig({
         tailwindcss(),
         wgslVitePlugin(),
     ]),
+    test: {
+        include: ['resources/js/**/*.test.ts'],
+    },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
