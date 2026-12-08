@@ -30,6 +30,7 @@ realisieren."
 | WF-01 | The platform provides its own workflow engine for documents, like Jira. | [E] |
 | INT-05 | n8n is integrated smoothly: "Lässt sich n8n smooth integrieren? Das hätte ich gerne." (owner, 17:07 UTC) | [E] |
 | ARC-01 | Like openDesk: continuous workflows through different views and focuses on a shared data base: "Ähnlich wie Opendesk wäre mir eine Integration von durchgehenden Workflows am liebsten durch verschiedene Sichten und Schwerpunkte anhand einer gemeinsamen Datenbasis." (owner, 17:07 UTC) | [E] |
+| INT-06 | n8n is not reused but built: "Lass uns n8n selbst implementieren. Orientiere dich an deren Bedienkonzept und Komfort." (owner, 17:08 UTC). Supersedes the n8n parts of INT-03 and INT-05. | [E] |
 | ARC-02 | Build everything ourselves except where reuse is explicit; e.g. no mail program of our own, but mail programs are connected for tickets: "Wir bauen aber alles selbst außer wo explizit nachgenutzt wird. Z.B. bauen wir kein Mail Programm, aber können diese einbinden für Tickets etc." (owner, 17:07 UTC) | [E] |
 
 # Design [D]
@@ -40,7 +41,7 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
   (patterns, point 4). The REST API (OpenAPI generated from the routes), the
   MCP tools and the n8n node all call the same commands with the rights of
   the calling account; no door has an action the others lack.
-* **n8n node:** a TypeScript npm package `tools/n8n-node` built from the n8n
+* **n8n node (superseded by INT-06, kept as an option for others' n8n):** a TypeScript npm package `tools/n8n-node` built from the n8n
   node starter [^n8n]; it is generated from the OpenAPI description, plus a
   trigger node that receives the platform's webhooks. Tested against a
   local n8n in CI [V]. Licence of n8n itself (fair-code, not OSI) [U]; the
@@ -79,11 +80,41 @@ case is simpler: most views are bundles of one platform over one data base
 
 Explicitly reused, not built: GitLab (GRD-01), Nextcloud (GRD-04),
 Exchange and mail programs such as Outlook (connected for tickets, no own
-mail client), n8n (INT-03, INT-05), Penpot (ANF-10), Grafana (KPI-03),
+mail client), Penpot (ANF-10), Grafana (KPI-03),
 uniGPT (GRD-14), ERPNext as an import source (Q11). Everything else is
 built, including chat (CHT-01 "nichts nachnutzen").
 
-# n8n, how smooth it can be
+# Own flow designer like n8n (INT-06) [D]
+
+Superseded state below ("n8n, how smooth it can be") is kept for the record.
+
+* **One engine, not two.** The flow designer is the user interface of the
+  automation bundle (AUT-01..12): a flow is a graph of nodes on a canvas,
+  stored as a versioned definition (JSON), executed by the same
+  deterministic runner in the JavaScript sandbox (AUT-05, AUT-07). This
+  answers AUT-08 ("code einsehbar, aber nicht im Vordergrund"): users see
+  nodes; a code node shows the JavaScript to technicians.
+* **Operating concept taken from n8n** (concept only, no code or design
+  assets of n8n): canvas with drag and drop, node panel with search,
+  triggers (webhook, schedule, platform event, workflow transition, mail
+  in), data of each step visible after a test run, pinned test data,
+  expressions referring to earlier nodes, execution list with replay,
+  credentials managed apart from flows.
+* **Nodes are tools (AUT-04):** every node declares its inputs, outputs,
+  reversibility (AUT-11) and information class limits. Built-in first set:
+  platform commands (generated from the command layer, so every bundle
+  brings its nodes), HTTP request, webhook in/out, schedule, mail
+  send/receive via the mail gateway, GitLab, branch/merge/loop, code
+  (JavaScript), AI step with confirmation (AUT-03).
+* **Approval:** a flow changes nothing in production use until the
+  approval role approves it as a merge request (AUT-09); a dry run with
+  dummy tools is required first (prototype assumption, now [D]).
+* **Runs:** stop and ask on deviation (AUT-10), confirm irreversible steps
+  at the start (AUT-12), replay backwards when all steps are reversible.
+* **Zones:** one runner per zone; in V3 no node may reach outside the zone
+  (no HTTP, no webhook out, no external AI).
+
+# n8n, how smooth it can be (superseded by INT-06)
 
 * **What works without limits [D]:** n8n runs as a container of the
   deployment (zone N); our node and trigger node are preinstalled; the
@@ -109,6 +140,8 @@ built, including chat (CHT-01 "nichts nachnutzen").
 | # | Risk | Answer |
 |---|---|---|
 | I1 | Webhooks and n8n send data out of the platform; V3 data must not leave the V3 zone (SEC-02) | Webhooks and the n8n node exist in zone N only; a payload carries only fields of class V1/V2; V3 zone webhooks only to targets inside the zone, off by default |
+| I7 | The flow designer is large (n8n has hundreds of integrations) | Engine, editor and a small node set first; HTTP and code nodes cover the rest; nodes come from bundles, so the set grows without central edits |
+| I8 | Look-alike of n8n | Only the operating concept is followed; no code, icons or names of n8n |
 | I2 | n8n flows are not deterministic and not reviewed (against AUT-05, AUT-09) | n8n acts only through API accounts with their own roles; changes made by n8n are audited as that account; approved deterministic flows stay in the sandbox |
 | I3 | Two engines for the same job (n8n vs AUT flows) | Rule: internal, approved, reversible steps in AUT flows; integration with external systems in n8n |
 | I4 | A workflow edited by a user locks documents in a state with no way out | The editor refuses a workflow with unreachable states or no path to a final state (deterministic check) |

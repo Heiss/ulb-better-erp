@@ -64,7 +64,7 @@ engine is deliberately not in the core (D1 of
 | 11 | sla-workflows | TKT-06, 07, 08 | approvals, workflows | OTRS |
 | 12 | tickets | TKT-01..05, 09, 10, 12, BRD-06 | work-items, mail-gateway, sla-workflows | OTRS, Jira SM |
 | 13 | stakeholder-portal | STK-01..05, ANF-11 | requirements, tickets | - |
-| 14 | automation | AUT-01, 02, 04..12 | approvals, gitlab-sync | - |
+| 14 | automation | AUT-01, 02, 04..12, INT-06 (flow designer like n8n) | approvals, gitlab-sync, workflows | - |
 | 15 | ai-agent | AUT-03, TKT-10, KAD-09 (hints), GRD-14 (in-app) | automation, tickets | - |
 | 16 | capacity | KAP-01..07, SVC-07 | work-items, personnel | SAP (capacity) |
 | 17 | service-catalog | SVC-01..11 | board, approvals, capacity | Confluence template |
@@ -80,7 +80,7 @@ engine is deliberately not in the core (D1 of
 | 27 | facilities | ERP-05 | doctype-engine | - (scope open, C14) |
 | 28 | telephony | ERP-06 | facilities | - (phone directory, Q10) |
 | 29 | workflows | WF-01 | core | Jira workflows |
-| 30 | integrations | INT-01, INT-03, INT-04 | workflows | - (webhooks, n8n node) |
+| 30 | integrations | INT-01, INT-04 | workflows | - (webhooks, API tokens) |
 
 Bundles personnel, skills, training and capacity run only in the shielded
 V3 zone; see [Zones](/architecture/zones.md). Their dependencies on N
@@ -112,6 +112,7 @@ graph TD
   wf --> sla
   wf --> dte
   wf --> integ[integrations]
+  wf --> auto
   core --> mail[mail-gateway]
   gitlab --> wi[work-items]
   wi --> board
