@@ -1,3 +1,5 @@
+pub mod log;
+
 use laravel::event::Event;
 
 #[derive(Event)]
