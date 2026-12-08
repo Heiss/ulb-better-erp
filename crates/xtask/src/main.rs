@@ -8,6 +8,7 @@
 
 mod changes;
 mod classes;
+mod conflict_markers;
 #[path = "commands/conflicts/mod.rs"]
 mod conflicts;
 mod coverage;
