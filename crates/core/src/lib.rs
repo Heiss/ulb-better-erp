@@ -14,6 +14,7 @@ pub mod registry;
 mod bundle;
 mod class;
 pub mod org;
+pub mod space;
 mod v4_flag;
 
 pub use class::{ClassError, Classified, Definition, InformationClass, UnknownClass, Zone};

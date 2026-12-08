@@ -129,8 +129,12 @@ pub async fn units_destroy(Authenticated(user): Authenticated<User>, org_unit: O
             .filter(OrgUnitShare::from_unit_id.eq(id) | OrgUnitShare::to_unit_id.eq(id))
             .count()
             .await?;
-        if children + members + shares > 0 {
-            laravel::abort!(409, "the unit still has sub-units, members or releases");
+        let spaces = crate::spaces::Space::query()
+            .filter(crate::spaces::Space::team_id.eq(id))
+            .count()
+            .await?;
+        if children + members + shares + spaces > 0 {
+            laravel::abort!(409, "the unit still has sub-units, members, releases or a space");
         }
         org_unit.delete().await
     })

@@ -1,0 +1,67 @@
+import { Link } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import { t, type TextKey } from '../../i18n';
+import Page from '../../shell/Page';
+import Shell from '../../shell/Shell';
+
+type SlotKey = 'board' | 'wiki' | 'files' | 'chat';
+
+interface Space {
+    id: number;
+    name: string;
+    class: string;
+    team: { id: number; name: string | null };
+    sections: { id: number; name: string }[];
+    slots: { slot: SlotKey; href: string }[];
+}
+
+const slotLabel: Record<SlotKey, TextKey> = {
+    board: 'spaces.board',
+    wiki: 'spaces.wiki',
+    files: 'spaces.files',
+    chat: 'spaces.chat',
+};
+
+// A team's space (issue 10): its services as sections and the slots that switched-on bundles fill.
+export default function Show({ space }: { space: Space }) {
+    return (
+        <Page title={space.name}>
+            <p className="text-zinc-700 dark:text-zinc-300">
+                {space.team.name && <span>{t('spaces.team', { team: space.team.name })} · </span>}
+                <span data-class={space.class}>{t('spaces.class', { class: space.class })}</span>
+            </p>
+
+            <h2 className="mt-6 mb-2 text-lg font-semibold">{t('spaces.slots')}</h2>
+            {space.slots.length === 0 ? (
+                <p className="text-zinc-700 dark:text-zinc-300">{t('spaces.noSlots')}</p>
+            ) : (
+                <ul aria-label={t('spaces.slots')} className="flex flex-wrap gap-2">
+                    {space.slots.map((slot) => (
+                        <li key={slot.slot}>
+                            <Link
+                                href={slot.href}
+                                className="block rounded-md border border-zinc-300 px-4 py-2 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                            >
+                                {t(slotLabel[slot.slot])}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            <h2 className="mt-6 mb-2 text-lg font-semibold">{t('spaces.sections')}</h2>
+            {space.sections.length === 0 ? (
+                <p className="text-zinc-700 dark:text-zinc-300">{t('spaces.noSections')}</p>
+            ) : (
+                <ul aria-label={t('spaces.sections')} className="list-disc pl-6">
+                    {space.sections.map((section) => (
+                        <li key={section.id}>{section.name}</li>
+                    ))}
+                </ul>
+            )}
+        </Page>
+    );
+}
+
+Show.layout = (page: ReactNode) => <Shell>{page}</Shell>;

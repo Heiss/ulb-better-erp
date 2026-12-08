@@ -14,3 +14,20 @@ export function userName(props: Props): string | null {
     const name = auth?.user?.name;
     return typeof name === 'string' && name !== '' ? name : null;
 }
+
+export interface SpaceEntry {
+    id: number;
+    name: string;
+    href: string;
+}
+
+/** The spaces the user sees, from the shared prop `spaces` (issue 10), as navigation entries. */
+export function spacesOf(props: Props): SpaceEntry[] {
+    if (!Array.isArray(props.spaces)) return [];
+    return props.spaces.flatMap((space: unknown) => {
+        const { id, name } = (space ?? {}) as { id?: unknown; name?: unknown };
+        return Number.isSafeInteger(id) && typeof name === 'string' && name !== ''
+            ? [{ id: id as number, name, href: `/spaces/${id as number}` }]
+            : [];
+    });
+}
