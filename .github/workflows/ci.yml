@@ -47,6 +47,13 @@ jobs:
                   if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "merge_group" ]; then
                     echo "code=true" >> "$GITHUB_OUTPUT"; echo "base=" >> "$GITHUB_OUTPUT"; exit 0
                   fi
+                  # On a pull request HEAD is GitHub's merge commit; its first parent is
+                  # the base it was really merged with. The event's base.sha can be older
+                  # when main moved between the push and the checkout, and a diff against
+                  # it would count other pull requests' files as this one's (PR 144).
+                  if [ "$EVENT" = "pull_request" ]; then
+                    BASE_SHA=$(git rev-parse HEAD^1)
+                  fi
                   # A head that does not contain its base fails before any costly job.
                   if ! git merge-base --is-ancestor "$BASE_SHA" HEAD; then
                     echo "::error::The branch does not contain the base commit; merge main into it."; exit 1
