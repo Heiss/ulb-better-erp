@@ -21,6 +21,10 @@ All entries are **[V]** unless marked.
 * **Package:** `tools/ai-driver`, TypeScript, Playwright library (no
   maintained Rust binding **[U]**, see conflicts C1). Transport: stdio for a
   local agent; Streamable HTTP bound to loopback for a cloud agent.
+* **Stack fit:** uses the same Playwright version as `e2e/` (one pin for
+  both); checks in `e2e/checks/` reuse the driver's library code. Default
+  target `http://127.0.0.1:8000`; `env_start` waits on the health route
+  `/up` before it verifies the attestation.
 * **Protocol:** MCP 2026-07-28 [^mcp]. No protocol session; state lives in
   server-minted handles (`env`, `actor`) passed as tool arguments.
   `tools/list` in a fixed order.
