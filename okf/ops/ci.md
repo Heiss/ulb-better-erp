@@ -31,7 +31,12 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;
   `security-extended`), `mutation.yml` (complete mutation run: every
   night on `main` at 02:23 UTC, called by the release pull request, or
-  started by hand).
+  started by hand), `dependencies.yml` (**[D]** `cargo deny` on `main`
+  every day at 05:17 UTC, so a crate yanked or flagged while `main` does
+  not change is found before work starts; a red run opens or updates the
+  issue "Dependency check failed on main" with the label `blocks-ci`, and
+  `cargo xtask queue` reads it as a nightly; found 2026-12-08 when the
+  yanked serde 1.0.229 turned every pull request red at once).
 
 # Fast iteration: mutation only on the release pull request
 
