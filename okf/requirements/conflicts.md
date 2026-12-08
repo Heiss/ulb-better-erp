@@ -152,7 +152,7 @@ blocking item is listed in [Open points](/open-points.md).
 
 ## C9 Public repository vs internal content - blocks: no
 
-* `Heiss/ulb-better-erp` is public (2026-12-08).
+* `ulb-better-erp/ulb-better-erp` is public (2026-12-08).
 * [req] names internal tools, people's roles and services of the ULB.
 * **[V]** Like nova-imperium: no names, mails, internal hostnames, tokens
   in the repository; seed data is invented and marked as such. The

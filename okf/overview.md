@@ -67,7 +67,7 @@ of the owner in this project.
   see the effect in a Playwright browser (owner, 2026-12-08; GRD-14).
 * **[E]** Only available in a test environment (owner, 2026-12-08).
 * **[E]** Documentation as an OKF bundle; deterministic tests, mutation
-  tests, Playwright e2e; CI/CD on GitHub, repository `Heiss/ulb-better-erp`
+  tests, Playwright e2e; CI/CD on GitHub, repository `ulb-better-erp/ulb-better-erp`
   (owner, 2026-12-08).
 * **[E]** Small core, large feature bundles with explicit dependencies;
   patterns for fast iteration and few merge conflicts (owner, 2026-12-08).
@@ -82,6 +82,6 @@ of the owner in this project.
   "Dort siehst du wie ich das Setup haben möchte").
 * **[E]** User interface German (SVC-08, UX-06 [U] for the whole UI);
   code and docs English as in [ref] **[V]**.
-* **[U]** The repository `Heiss/ulb-better-erp` is public and empty
+* **[U]** The repository `ulb-better-erp/ulb-better-erp` is public and empty
   (anonymous clone worked, no commits, 2026-12-08). A public repository
   must not hold names, internal hostnames or personal data of the ULB.
