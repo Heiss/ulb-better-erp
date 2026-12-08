@@ -22,7 +22,8 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
 | SEC-04 | Two platforms, one can include the data of the other; the switch between them is smooth through click paths; whoever has the right access and is in the right IP network "merkt es im Grunde nicht". | [E] |
 | SEC-05 | There are four classes, V1 to V4: "V1 bis V4". (owner, 2026-12-08 16:59 UTC) | [E] |
 | SEC-06 | V4 is data the university may basically never process, because of a very strong impact on its reputation; only with utmost care and measures: "V4 Daten sind, die wir im Grunde niemals verarbeiten dürfen ... Nur mit äußerster Vorsicht und Maßnahmen." (owner, 2026-12-08 16:59 UTC) | [E] |
-| SEC-07 | The definitions of V1 and V2, and which data beyond personnel data is V3. | [U], not stated; the university's definitions are not invented here |
+| SEC-07 | V1 is open data, V2 is intranet: "V1 sind offene Daten, V2 Intranet". (owner, 2026-12-08 17:00 UTC) | [E] |
+| SEC-08 | Which data beyond personnel data is V3. | [U], not stated |
 
 # Information class per data element [D]
 
@@ -31,8 +32,11 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   error (CI check over Rust models and DocType definition files).
 * A field's class is at least its DocType's class; a document's effective
   class is the highest of its fields.
-* **V1, V2:** zone N. The platform treats them alike until the owner
-  defines them (SEC-07) [U].
+* **V1 (open data):** zone N; may be served without sign-in where a bundle
+  offers a public view, e.g. public entries of the service catalog API
+  (SVC-02) [D].
+* **V2 (intranet):** zone N; only for signed-in users. The default class of
+  a new DocType or field is V2, so nothing becomes public by omission [D].
 * **V3:** zone V3 only. The N build refuses to load a V3 definition; a V3
   custom field cannot be added to a DocType in zone N.
 * **V4:** not processed. The engine refuses any DocType or field declared V4
@@ -74,7 +78,7 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 |---|---|---|
 | personnel, skills (ratings per person), training (per person), absences, working time, capacity details (KAP-07) | V3 | personal data of staff [D]; SEC-05 may extend it |
 | capacity commitment "zugesagt / nicht zugesagt" (KAP-06), WIP limit per team (KAP-03) | produced in V3, released to N | see release path below |
-| everything else, including facilities and the phone directory | N | class V1 or V2 [U]; not personnel files [D]; the phone directory holds work numbers only |
+| everything else, including facilities and the phone directory | N | class V2 by default, V1 only where declared [D]; not personnel files; the phone directory holds work numbers only (V2) |
 | data of class V4 | none | refused (SEC-06) |
 
 8. **Release path V3 → N** (the only way data leaves V3): a person with the
