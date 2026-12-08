@@ -179,6 +179,10 @@ blocking item is listed in [Open points](/open-points.md).
 
 ## C16 Personnel data in a tool without a staff council agreement - blocks: production, not the test environment
 
+* **[E]** (owner, 2026-12-08 16:58): personnel data is class V3 and lives
+  in a separate, shielded zone ([Zones](/architecture/zones.md)). The
+  text below is the earlier state.
+
 * G1 already noted it for capacity; ERP-02 to ERP-06 add personnel files,
   training and skills ratings. **[V]** Test data only; the personnel
   bundles are off by default; field-level rights (D6).
@@ -231,6 +235,17 @@ blocking item is listed in [Open points](/open-points.md).
   (UX-06 holds); no ULB names in code (also C9).
 * **[V]** Horizontal scaling stays a design rule (stateless app instances,
   PostgreSQL as the only shared state); the load test runs at 2,000.
+
+## C19 Capacity planning needs personnel data, the board must not get it - decided [D]
+
+* KAP-01, KAP-03, KAP-05 need working time and absences (V3); the board in
+  zone N adjusts WIP limits (KAP-03) and shows "Kapazität zugesagt"
+  (KAP-06).
+* SEC-02 [E]: no V3 data out by operating error.
+* **[D]** Capacity runs in V3; only released, non-personal values reach N
+  through an audited release by a role ([Zones](/architecture/zones.md),
+  point 8). KAP-03 "automatically" becomes "automatically proposed, released
+  by a person".
 
 # Conflicts inside the requirements file
 

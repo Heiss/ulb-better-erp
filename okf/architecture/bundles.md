@@ -80,6 +80,10 @@ engine is deliberately not in the core (D1 of
 | 27 | facilities | ERP-05 | doctype-engine | - (scope open, C14) |
 | 28 | telephony | ERP-06 | personnel, facilities | - (scope open, Q10) |
 
+Bundles personnel, skills, training and capacity run only in the shielded
+V3 zone; see [Zones](/architecture/zones.md). Their dependencies on N
+bundles are reads through N's API, not crate dependencies inside one build.
+
 Bundles 23 to 28 come from the owner's message of 2026-12-08 16:37 UTC
 ([ERP scope](/requirements/erp-scope.md)); the engine is described in
 [DocType engine](/architecture/doctypes.md). Whether further bundles (crm,

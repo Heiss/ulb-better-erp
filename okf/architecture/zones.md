@@ -1,0 +1,93 @@
+---
+type: Architecture
+title: Two zones for information classes
+description: The normal zone and the shielded V3 zone for personnel data - one-way data flow, network and build separation, the smooth switch, and the red-team of "users barely notice" against "no leak by operating error".
+tags: [architecture, security, information-class, v3, personnel, zones]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:05:00Z }
+sources:
+  - id: owner
+    title: Message of the owner in the project, 2026-12-08 16:58 UTC
+---
+
+# Requirements
+
+Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
+
+| ID | Requirement | Marker |
+|---|---|---|
+| SEC-01 | Data is distinguished by information class; personnel data is class V3: "Bei uns wird nach Informationsklasse unterschieden. Personaldaten sind V3." | [E] |
+| SEC-02 | V3 data is stored separately, in a shielded place; an operating error must not let data out: "es kann nicht passieren, dass durch Fehlbedienung Daten raus gehen." | [E] |
+| SEC-03 | Extra IP filters and access, ideally network and technical separation. | [E] |
+| SEC-04 | Two platforms, one can include the data of the other; the switch between them is smooth through click paths; whoever has the right access and is in the right IP network "merkt es im Grunde nicht". | [E] |
+| SEC-05 | Which other information classes exist and which data beyond personnel data is V3. | [U], asked |
+
+# Design [D]
+
+Decided by Claude under the owner's delegation (16:49 UTC); overridable.
+
+1. **Two deployments of one code base:** zone N (normal) and zone V3
+   (shielded). Each has its own PostgreSQL, its own queue, its own file
+   store, its own search index, its own secrets.
+2. **Build separation:** V3 bundles are compiled only into the V3 build
+   (cargo feature `zone-v3`). The N binary does not contain their code,
+   DocTypes or migrations. A CI check fails if the N build's dependency tree
+   contains a V3 crate.
+3. **One-way data flow:** V3 reads from N through N's normal API with a
+   read-only service account. N never calls V3 and holds no V3 address or
+   credential. V3 data never leaves the V3 zone.
+4. **Network:** V3 runs in its own network segment; ingress only from the
+   allowed IP ranges (SEC-03); egress only to the N API and to the zone's
+   own SMTP relay; N's network cannot reach V3.
+5. **Sign-in:** the same identity provider for both, so the switch needs no
+   new login; V3 additionally checks the IP range and its own role
+   assignment, and asks for a second factor once per session.
+6. **Smooth switch (SEC-04):** the same shell, navigation and look in both;
+   N shows a static menu entry "Personalbereich" to users who hold the role
+   flag in N; V3 pages embed N artifacts (work items, teams) read from N;
+   links from V3 back to N open N directly.
+7. **What stays in each zone:**
+
+| Data | Zone | Reason |
+|---|---|---|
+| personnel, skills (ratings per person), training (per person), absences, working time, capacity details (KAP-07) | V3 | personal data of staff [D]; SEC-05 may extend it |
+| capacity commitment "zugesagt / nicht zugesagt" (KAP-06), WIP limit per team (KAP-03) | produced in V3, released to N | see release path below |
+| everything else, including facilities and the phone directory | N | not personnel files [D]; the phone directory holds work numbers only |
+
+8. **Release path V3 → N** (the only way data leaves V3): a person with the
+   release role confirms a named, non-personal value (a commitment flag, a
+   team WIP limit for teams of at least 5 people [D, against
+   re-identification]), the release is audited, and N receives it through
+   N's normal API as an ordinary write by a technical account. No automatic
+   flow, no bulk export.
+9. **Inside V3, per bundle:**
+   * AI and MCP: no external LLM (uniGPT is outside the zone); MCP of V3 is
+     reachable only from inside the zone; off by default.
+   * Mail: V3 sends only through its own relay, only to addresses of the
+     organisation, only templates without free personal fields [D].
+   * GitLab: V3 does not write to GitLab.
+   * Search, exports, attachments, logs: stay in V3; logs carry IDs, not
+     contents.
+   * DocTypes: V3 has its own DocType engine instance; a DocType cannot be
+     moved between zones by configuration, only by a code change.
+
+# Red-team: "barely notice" against "no leak by operating error"
+
+| # | Leak path | Answer |
+|---|---|---|
+| Z1 | Users do not notice they are in V3 and copy or forward data into N (chat, ticket, mail) | Not preventable by software. A permanent zone band in V3 (colour and the word "V3") is shown; the user notices *where* they are, not a *barrier*. This deviates from "merkt es im Grunde nicht" on purpose [D] |
+| Z2 | An N page renders V3 data because a link resolver fetches it | N has no route to V3; badges for V3 IDs do not exist in N |
+| Z3 | A misconfigured feature switch turns a V3 bundle on in N | The code is not in the N binary (build separation) |
+| Z4 | Shared database or backup | Separate servers and backups; restore tests per zone |
+| Z5 | Operator error in firewall rules | Default deny in both directions; a smoke test from N's network must fail to reach V3 |
+| Z6 | The AI driver or an agent with N credentials | Test and agent credentials are per zone; V3 test data is synthetic |
+| Z7 | Small-team aggregates re-identify a person | Release only for teams of 5 or more [D]; releases are audited |
+| Z8 | Screenshots, printing, photos | Out of reach of software; covered by policy, not by the platform |
+
+# Consequences for the rest of the bundle
+
+* Bundles personnel, skills, training and capacity are V3 bundles.
+  Capacity reads work-item throughput from N through the API.
+* Board (KAP-03) and approvals in N receive only released values.
+* Q11 and C16 change: personnel data is not "in the platform" but in the
+  V3 zone.
