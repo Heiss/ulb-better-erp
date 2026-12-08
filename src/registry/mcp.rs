@@ -49,12 +49,7 @@ pub async fn endpoint(
     let outcome = mcp::handle(&body, &headers, &tools().await?, &SERVER);
     let (status, body) = match outcome {
         Outcome::Reply { status, body } => (status, body),
-        Outcome::Call {
-            id,
-            name,
-            arguments,
-            modern,
-        } => {
+        Outcome::Call { id, name, arguments } => {
             let result = match super::command(&name) {
                 Some(command) => execute(command, user, arguments).await.map_err(failure),
                 None => Err(Failure {
@@ -62,7 +57,7 @@ pub async fn endpoint(
                     message: format!("no command {name}"),
                 }),
             };
-            (200, Some(mcp::call_result(&id, modern, result)))
+            (200, Some(mcp::call_result(&id, result)))
         }
     };
     Ok(match body {

@@ -5,7 +5,7 @@ use super::clock::days_between;
 use super::context::{section_of, with_contexts};
 use super::labels::{self, FOLLOW_UP, IN_PROGRESS, QUESTION, READY};
 use super::model::{
-    BUILDER_LIMIT, Builders, Issue, OWN_PULL_LIMIT, Phase, PullLine, PullSection, Question, Queue, STALE_DAYS,
+    BUILDER_LIMIT, Builders, Issue, OWN_PULL_LIMIT, Package, Phase, PullLine, PullSection, Question, Queue, STALE_DAYS,
     Snapshot, Stale,
 };
 use super::order::{inversions, is_own, issue_entries, nightly_entries, ordered, taken_by, takes_slot};
@@ -126,13 +126,27 @@ fn builders_of(issues: &[Issue], stale: &Stale) -> Builders {
     }
 }
 
+/// The packages with only issue numbers that exist: the tail of a branch
+/// name like `claude/topic-1796761426` is a time stamp, not an issue.
+fn known_issues_only(mut packages: Vec<Package>, snapshot: &Snapshot) -> Vec<Package> {
+    for package in &mut packages {
+        package
+            .issues
+            .retain(|number| snapshot.issues.iter().any(|issue| issue.number == *number));
+    }
+    packages
+}
+
 /// The order of the work and the packages, from one snapshot.
 #[must_use]
 pub fn build_queue(snapshot: &Snapshot) -> Queue {
     let taken = taken_by(&snapshot.pulls);
     let (entries, blocked) = issue_entries(snapshot);
     let buildable = ordered([entries, nightly_entries(snapshot)].concat());
-    let (packages, contexts) = with_contexts(packages_of(&buildable, &snapshot.pulls), snapshot);
+    let (packages, contexts) = with_contexts(
+        known_issues_only(packages_of(&buildable, &snapshot.pulls), snapshot),
+        snapshot,
+    );
     let stale = stale_section(snapshot, &taken);
     Queue {
         phase: if packages.is_empty() { Phase::Idle } else { Phase::Build },

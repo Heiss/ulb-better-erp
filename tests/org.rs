@@ -1,12 +1,16 @@
 //! Organisation units and institutes over REST (#7). Visibility rules are
 //! decided in `okf/architecture/organisation.md`; the pure rules are tested
 //! in `crates/core/src/org_tests.rs`, these tests check that every endpoint
-//! applies them on the server.
+//! applies them on the server. Every endpoint is a registry command (#119),
+//! so the last section proves that MCP applies the same checks.
 
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use serde_json::Value;
+
+mod doors;
 
 /// A two-tier organisation: a central part and two institutes, with one
 /// user in the root, one in a central team and one in each institute.
@@ -588,5 +592,187 @@ async fn every_org_model_round_trips_through_postgres(_app: Application) -> lara
         (loaded.created_at, loaded.updated_at),
         (share.created_at, share.updated_at)
     );
+    Ok(())
+}
+
+// Both doors (#119) ----------------------------------------------------------
+
+/// A call of `command` through REST and one through MCP, each with its own
+/// input (writes that succeed cannot run twice with the same input).
+struct Twin {
+    name: &'static str,
+    rest: Value,
+    mcp: Value,
+    expected: u16,
+}
+
+fn twin(name: &'static str, input: Value, expected: u16) -> Twin {
+    Twin {
+        name,
+        rest: input.clone(),
+        mcp: input,
+        expected,
+    }
+}
+
+/// Every organisation command answers alike over REST and MCP: the same
+/// status for reads, writes, `can_see` (404) and `can_manage` (403), and
+/// the same body for reads. Every `org.*` command has at least one case.
+#[laravel::test]
+async fn rest_and_mcp_apply_the_same_checks(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let me = &org.member_1;
+    let unit = |parent: u64, name: &str| json!({ "parent_id": parent, "kind_id": org.team_kind.id, "name": name });
+    // A release member_1 must not see, and two of their own to delete.
+    let foreign = create!(OrgUnitShare {
+        from_unit_id: org.institute_2.id,
+        to_unit_id: org.team.id
+    })
+    .await?;
+    let own_1 = create!(OrgUnitShare {
+        from_unit_id: org.institute_1.id,
+        to_unit_id: org.root.id
+    })
+    .await?;
+    let own_2 = create!(OrgUnitShare {
+        from_unit_id: org.institute_1_team.id,
+        to_unit_id: org.root.id
+    })
+    .await?;
+    let leaving_1 = join(&org.institute_1, false).await?;
+    let leaving_2 = join(&org.institute_1, false).await?;
+    let joining_1 = User::factory().create().await?;
+    let joining_2 = User::factory().create().await?;
+    let kind = json!({ "key": "office", "label": "Office", "isolated": false, "owns_services": false });
+    let cases = [
+        twin("org.units.index", json!({}), 200),
+        twin("org.kinds.index", json!({}), 200),
+        twin("org.units.show", json!({ "org_unit": org.institute_2.id }), 200),
+        twin("org.units.show", json!({ "org_unit": 999_999 }), 404),
+        twin("org.members.index", json!({ "org_unit": org.institute_1.id }), 200),
+        // can_see: another institute's members stay hidden.
+        twin("org.members.index", json!({ "org_unit": org.institute_2.id }), 404),
+        twin("org.shares.index", json!({}), 200),
+        Twin {
+            name: "org.units.store",
+            rest: unit(org.institute_1.id, "New team"),
+            mcp: unit(org.institute_1.id, "Newer team"),
+            expected: 201,
+        },
+        // can_manage: no units outside the own institute.
+        twin("org.units.store", unit(org.institute_2.id, "Foreign team"), 403),
+        twin("org.units.store", json!({ "parent_id": org.institute_1.id }), 422),
+        twin("org.kinds.store", kind, 403),
+        twin(
+            "org.units.update",
+            json!({ "org_unit": org.institute_1_team.id, "name": "Renamed" }),
+            200,
+        ),
+        twin(
+            "org.units.update",
+            json!({ "org_unit": org.institute_2.id, "name": "Mine" }),
+            403,
+        ),
+        // A move below its own child would break the tree.
+        twin(
+            "org.units.update",
+            json!({ "org_unit": org.institute_1.id, "parent_id": org.institute_1_team.id }),
+            422,
+        ),
+        twin("org.units.destroy", json!({ "org_unit": org.institute_2.id }), 403),
+        twin("org.units.destroy", json!({ "org_unit": org.institute_1.id }), 409),
+        Twin {
+            name: "org.members.store",
+            rest: json!({ "org_unit": org.institute_1.id, "user_id": joining_1.id }),
+            mcp: json!({ "org_unit": org.institute_1.id, "user_id": joining_2.id }),
+            expected: 201,
+        },
+        twin(
+            "org.members.store",
+            json!({ "org_unit": org.institute_2.id, "user_id": joining_1.id }),
+            403,
+        ),
+        Twin {
+            name: "org.members.destroy",
+            rest: json!({ "org_unit": org.institute_1.id, "user": leaving_1.id }),
+            mcp: json!({ "org_unit": org.institute_1.id, "user": leaving_2.id }),
+            expected: 204,
+        },
+        twin(
+            "org.members.destroy",
+            json!({ "org_unit": org.institute_2.id, "user": org.member_2.id }),
+            403,
+        ),
+        Twin {
+            name: "org.shares.store",
+            rest: json!({ "from_unit_id": org.institute_1.id, "to_unit_id": org.institute_2.id }),
+            mcp: json!({ "from_unit_id": org.institute_1.id, "to_unit_id": org.team.id }),
+            expected: 201,
+        },
+        twin(
+            "org.shares.store",
+            json!({ "from_unit_id": org.institute_2.id, "to_unit_id": org.institute_1.id }),
+            403,
+        ),
+        Twin {
+            name: "org.shares.destroy",
+            rest: json!({ "org_unit_share": own_1.id }),
+            mcp: json!({ "org_unit_share": own_2.id }),
+            expected: 204,
+        },
+        twin("org.shares.destroy", json!({ "org_unit_share": foreign.id }), 403),
+    ];
+    let mut covered = std::collections::BTreeSet::new();
+    for case in cases {
+        let name = case.name;
+        let command = app::registry::command(name).unwrap_or_else(|| panic!("{name} is registered"));
+        let (rest_status, rest_body) = doors::rest(&app, me, command, &case.rest).await;
+        let (mcp_status, mcp_body) = doors::tool(&app, me, command, &case.mcp).await;
+        assert_eq!(
+            rest_status, case.expected,
+            "{name} {} over REST: {rest_body}",
+            case.rest
+        );
+        assert_eq!(mcp_status, case.expected, "{name} {} over MCP: {mcp_body}", case.mcp);
+        if command.method == app::registry::Method::Get && case.expected < 300 {
+            assert_eq!(rest_body, mcp_body, "{name} {}", case.rest);
+        }
+        if name == "org.shares.index" {
+            let from: Vec<&Value> = rest_body
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|s| &s["from_unit_id"])
+                .collect();
+            assert!(
+                !from.contains(&&json!(org.institute_2.id)),
+                "can_see hides foreign releases: {rest_body}"
+            );
+        }
+        covered.insert(name);
+    }
+    let all: std::collections::BTreeSet<&str> = app::registry::commands()
+        .into_iter()
+        .map(|command| command.name)
+        .filter(|name| name.starts_with("org."))
+        .collect();
+    assert_eq!(covered, all, "every organisation command has a case on both doors");
+    Ok(())
+}
+
+/// Both doors store the same text: REST trims strings and turns empty ones
+/// into null in its input middleware; MCP input must be treated alike.
+#[laravel::test]
+async fn both_doors_trim_strings_alike(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let command = app::registry::command("org.units.store").expect("registered");
+    let input = |name: &str| json!({ "parent_id": org.institute_1.id, "kind_id": org.team_kind.id, "name": name });
+    let (status, body) = doors::rest(&app, &org.member_1, command, &input("  Rest team  ")).await;
+    assert_eq!(status, 201, "{body}");
+    let (status, body) = doors::tool(&app, &org.member_1, command, &input("  Mcp team  ")).await;
+    assert_eq!(status, 201, "{body}");
+    let names: Vec<String> = OrgUnit::all().await?.into_iter().map(|unit| unit.name).collect();
+    assert!(names.contains(&"Rest team".to_owned()), "{names:?}");
+    assert!(names.contains(&"Mcp team".to_owned()), "{names:?}");
     Ok(())
 }
