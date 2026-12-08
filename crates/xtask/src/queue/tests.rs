@@ -431,17 +431,19 @@ fn own_pull_requests_need_room_and_come_before_new_work() {
 }
 
 #[test]
-fn at_most_three_packages_one_per_bundle() {
+fn at_most_four_packages_one_per_bundle() {
     let issues = vec![
         issue(1, &["ready", "bundle:chat", "wave:2"]),
         issue(2, &["ready", "bundle:chat", "wave:3"]),
         issue(3, &["ready", "domain:ui"]),
         issue(4, &["ready", "domain:ai"]),
         issue(5, &["ready", "domain:mail"]),
+        issue(6, &["ready", "domain:wiki"]),
     ];
     let queue = build_queue(&snapshot(issues, vec![]));
     let names: Vec<&str> = queue.packages.iter().map(|work| work.name.as_str()).collect();
-    assert_eq!(names, vec!["issue-1", "issue-3", "issue-4"]);
+    assert_eq!(names, vec!["issue-1", "issue-3", "issue-4", "issue-5"]);
+    assert_eq!((queue.builders.limit, queue.builders.free), (4, 4));
     assert_eq!(queue.phase, Phase::Build);
     assert_eq!(queue.packages[0].bundle.as_deref(), Some("chat"));
     assert_eq!(queue.packages[0].branch.as_deref(), Some("claude/issue-1-1"));
@@ -577,7 +579,7 @@ fn idle_lists_what_to_clarify_questions_and_stale_work() {
     assert_eq!(queue.questions[0].start, "2. Rooms? (a) yes (b) no");
     assert_eq!(queue.stale.issues, vec![(3, 3)]);
     assert_eq!(queue.stale.progress, vec![(5, 9)]);
-    assert_eq!((queue.builders.active, queue.builders.free), (2, 0));
+    assert_eq!((queue.builders.active, queue.builders.free), (2, 2));
 }
 
 #[test]
@@ -611,7 +613,7 @@ fn same_snapshot_same_queue_and_markdown() {
     let data = snapshot(issues, pulls);
     let text = super::render::markdown(&build_queue(&data));
     assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
-    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 4\nBuilders: 0 of 2 (2 free)\n\n## Packages\n\n\
+    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 4\nBuilders: 0 of 4 (4 free)\n\n## Packages\n\n\
 1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
 2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
 ## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
@@ -653,7 +655,7 @@ fn markdown_lists_every_section() {
         "## Blocked\n\n- #1 Issue 1: no Geklärt",
         "## Wave inversions (fix the labels)\n\n- #3 (wave 1) needs #5 (wave 2)",
         "## Stale\n\n- #3: ready with Geklärt for 9 days, no pull request\n- #4: in progress for 9 days, no branch or pull request",
-        "Builders: 0 of 2 (2 free)",
+        "Builders: 0 of 4 (4 free)",
     ] {
         assert!(text.contains(part), "{part}\n---\n{text}");
     }

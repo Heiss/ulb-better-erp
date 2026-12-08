@@ -38,7 +38,7 @@ cargo xtask queue --no-write --snapshot snap.json   # replay without GitHub
 ```
 
 Needs `gh` signed in. Output: the **phase** (`build` or `idle`), at most
-**three packages** (one package is one pull request) and a **context pack**
+**four packages** (one package is one pull request) and a **context pack**
 per package in `.loop/context/<package>.md` (git-ignored): the "Geklärt"
 decisions, the acceptance criteria, requirement IDs, OKF paths, the bundle
 crate and its dependencies, the files named and their mutation-floor lines.
@@ -73,8 +73,9 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
 
 Packages: stage 1 first (may exceed the limit of own pull requests by one),
 then own pull requests that need work (draft, conflict, red CI, behind
-`main`, no CI), then new work. At most 4 own pull requests open, 3 packages,
-4 issues per package, 2 builders (reference values [V]).
+`main`, no CI), then new work. At most 4 own pull requests open, 4 packages,
+4 issues per package (reference values [V]), 4 builders (owner, 2026-12-08:
+the requirements are built in 4 parallel threads).
 
 # Bundle rules (new against the reference)
 

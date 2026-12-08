@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 
 /// Up to four own pull requests may be open at a time (reference, [V]).
 pub const OWN_PULL_LIMIT: usize = 4;
-/// At most three packages are named per run, "fewer is more" (reference, [V]).
-pub const PACKAGE_LIMIT: usize = 3;
+/// At most four packages are named per run, one per builder (owner, 2026-12-08).
+pub const PACKAGE_LIMIT: usize = 4;
 /// At most four issues in one package (reference, [V]).
 pub const BUNDLE_LIMIT: usize = 4;
-/// At most two threads build at the same time (reference, [V]).
-pub const BUILDER_LIMIT: usize = 2;
+/// At most four threads build at the same time (owner, 2026-12-08).
+pub const BUILDER_LIMIT: usize = 4;
 /// The wave of an issue without a wave label and without a bundle in the build order.
 pub const LAST_WAVE: u8 = 9;
 /// Days after which `ready` with "Geklärt" or `in progress` without work counts as stale.
