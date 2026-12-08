@@ -37,6 +37,16 @@ fn hotspot_covers_file_or_directory() {
 }
 
 #[test]
+fn only_files_both_pull_requests_edit_count() {
+    let strings = |files: &[&str]| files.iter().map(|&f| f.to_owned()).collect::<Vec<_>>();
+    let found = strings(&["crates/core/src/lib.rs", "coverage-floors.txt"]);
+    let older = strings(&["crates/core/src/lib.rs", "coverage-floors.txt"]);
+    let newer = strings(&["coverage-floors.txt", "ci.yml"]);
+    assert_eq!(own_edits(found.clone(), &older, &newer), strings(&["coverage-floors.txt"]));
+    assert_eq!(own_edits(found, &newer, &[]), Vec::<String>::new());
+}
+
+#[test]
 fn merge_tree_output_is_read() {
     assert_eq!(conflicted_files("abc123\nb.rs\na.rs\nb.rs\n\n"), vec!["a.rs", "b.rs"]);
     assert_eq!(conflicted_files("abc123\n"), Vec::<String>::new());

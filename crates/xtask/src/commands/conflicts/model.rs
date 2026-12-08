@@ -72,6 +72,17 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
     Ok(Config { max_pairs, hotspots })
 }
 
+/// The conflicting files that both pull requests edit in their own diff. A
+/// file that only one of them carries from a newer `main` (a merge of `main`
+/// into its branch) is the other one's conflict with `main`, not with it.
+#[must_use]
+pub fn own_edits(files: Vec<String>, first: &[String], second: &[String]) -> Vec<String> {
+    files
+        .into_iter()
+        .filter(|file| first.contains(file) && second.contains(file))
+        .collect()
+}
+
 /// The conflicting files from `git merge-tree --write-tree --name-only
 /// --no-messages`: the first line is the tree, each further line a file.
 #[must_use]
