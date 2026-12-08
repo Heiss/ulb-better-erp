@@ -24,6 +24,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
 | Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards, then `cargo xtask mutation-gate` on the merged reports |
+| Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
 * Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;

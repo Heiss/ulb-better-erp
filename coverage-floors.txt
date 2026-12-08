@@ -10,3 +10,13 @@ crates/xtask/src/main.rs 0
 # Thin shells around gh, git, cargo and the clock; their logic is tested with fakes.
 crates/xtask/src/culprit/shell.rs 0
 crates/xtask/src/queue/shell.rs 0
+# Command wrappers and shell glue: they read files, start gh and git, and run
+# in the CI jobs that call them (okf/architecture/patterns/registration-by-directory.md).
+crates/xtask/src/commands/check_changes.rs 0
+crates/xtask/src/commands/check_log.rs 0
+crates/xtask/src/commands/coverage_gate.rs 0
+crates/xtask/src/commands/mutation_gate.rs 0
+crates/xtask/src/commands/ratchet.rs 0
+crates/xtask/src/commands/conflicts/shell.rs 0
+crates/xtask/src/commands/queue.rs 0
+crates/xtask/src/commands/night_culprit.rs 0
