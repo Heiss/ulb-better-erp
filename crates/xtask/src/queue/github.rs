@@ -275,6 +275,11 @@ fn read_pull(rest: &dyn Rest, base: &str, number: u64) -> Result<Pull, String> {
         ci_gate: ci_gate_of(&runs),
         state: merge_state_of(&text(&detail, "mergeable_state")),
         closes: closes_of(&text(&detail, "body")),
+        labels: detail
+            .get("labels")
+            .and_then(Value::as_array)
+            .map(|labels| labels.iter().map(|label| text(label, "name")).collect())
+            .unwrap_or_default(),
         branch,
         files,
     })
@@ -604,7 +609,8 @@ mod tests {
     fn reads_pulls_nightly_and_branches() {
         let detail = |number: u64, branch: &str| {
             json!({"number": number, "title": format!("T{number}"), "draft": number == 5, "created_at": "c", "user": {"login": "u"},
-                   "head": {"ref": branch, "sha": format!("s{number}")}, "mergeable_state": "behind", "body": "Closes #7"})
+                   "head": {"ref": branch, "sha": format!("s{number}")}, "mergeable_state": "behind", "body": "Closes #7",
+                   "labels": [{"name": "infrastructure"}]})
         };
         let rest = fake(vec![
             (
@@ -655,6 +661,7 @@ mod tests {
                 vec!["src/a.rs".to_owned()]
             )
         );
+        assert_eq!(own.labels, vec!["infrastructure".to_owned()]);
         assert_eq!(
             (pulls[1].ci_gate, pulls[1].draft, pulls[1].files.len()),
             (CiGate::None, false, 0)

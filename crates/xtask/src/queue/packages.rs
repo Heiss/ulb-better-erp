@@ -5,7 +5,7 @@ use super::model::{
     BUNDLE_LIMIT, CiGate, Entry, EntryKind, MergeState, OWN_PULL_LIMIT, PACK_FOLDER, PACKAGE_LIMIT, Package,
     PackageKind, Pull,
 };
-use super::order::{is_own, named_by};
+use super::order::{is_own, named_by, takes_slot};
 use std::collections::BTreeSet;
 
 /// The status of a pull request, in the order the checks are made.
@@ -186,7 +186,7 @@ fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<
 /// overlap (owner, 2026-12-08).
 #[must_use]
 pub fn packages_of(entries: &[Entry], pulls: &[Pull]) -> Vec<Package> {
-    let owned = pulls.iter().filter(|pull| is_own(pull)).count();
+    let owned = pulls.iter().filter(|pull| takes_slot(pull)).count();
     let room = i64::try_from(OWN_PULL_LIMIT).unwrap_or(0) - i64::try_from(owned).unwrap_or(i64::MAX);
     let mut cutting = Cutting {
         room,
