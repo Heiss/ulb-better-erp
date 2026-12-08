@@ -1,0 +1,16 @@
+# Line coverage floors for `cargo xtask coverage-gate` (okf/ops/ci.md).
+# A Rust file changed by a pull request must reach 80 % unless listed here.
+# Floors only rise: `cargo xtask ratchet` rejects a lowered or removed line
+# unless the pull request carries the label owner-review.
+TOTAL 83
+# Entry points run in the E2E job, not in unit tests.
+src/main.rs 0
+crates/xtask/src/main.rs 0
+# Command wrappers and shell glue: they read files, start gh and git, and run
+# in the CI jobs that call them (okf/architecture/patterns/registration-by-directory.md).
+crates/xtask/src/commands/check_changes.rs 0
+crates/xtask/src/commands/check_log.rs 0
+crates/xtask/src/commands/coverage_gate.rs 0
+crates/xtask/src/commands/mutation_gate.rs 0
+crates/xtask/src/commands/ratchet.rs 0
+crates/xtask/src/commands/conflicts/shell.rs 0

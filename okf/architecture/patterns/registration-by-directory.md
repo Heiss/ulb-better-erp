@@ -27,9 +27,13 @@ command `match`, the `mod` list and the usage text.
   the file name (`_` becomes `-`), so it cannot differ from the file.
 * The shared file (`main.rs`) only dispatches over the generated registry and
   never names an entry. A test checks the registry is sorted and unique.
-* Glue code that talks to processes or the network lives in a file named
-  `shell.rs`; one glob in `.cargo/mutants.toml` excludes every `shell.rs`
-  from mutation, so a new command does not edit that list either.
+* A single-file command (`commands/<name>.rs`) is a thin wrapper: it reads
+  files and calls a tested module. Logic of a larger command lives in its
+  directory (`commands/<name>/`), with process and network glue in a file
+  named `shell.rs`. One glob each in `.cargo/mutants.toml` excludes the
+  wrappers and every `shell.rs` from mutation, so a new command does not
+  edit that list. **[U]** `coverage-floors.txt` has no globs yet: a new
+  wrapper still needs a line at 0 there.
 
 # Where it applies next
 
