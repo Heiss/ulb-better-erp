@@ -48,6 +48,9 @@ All entries are **[V]** unless marked.
   generic checks in Explore mode.
 * **Organisation scope (ORG-01):** every rights check runs with a persona
   in one organisation unit and a negative twin in a sibling unit.
+* **Anonymous persona:** every seed set has a persona without sign-in; it
+  must see V1 (open data) only and nothing of V2 (default class, intranet),
+  checked in UI, product MCP, search and badges.
 * **Information classes:** an artifact flagged "möglicherweise V4" is
   hidden for every persona except the review role; generated negative
   checks in UI, product MCP, search and badges ([Zones](/architecture/zones.md)).
