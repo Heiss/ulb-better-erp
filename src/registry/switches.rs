@@ -8,6 +8,7 @@ use laravel::model::{create, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use ulb_core::registry::{self as rules, Switch};
+use ulb_core::{Classified, InformationClass};
 
 /// A bundle switched on or off for the instance (`space_id` 0) or a space.
 /// Rows exist only for switches someone set; no row means on.
@@ -19,6 +20,11 @@ pub struct BundleSwitch {
     pub enabled: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// Which bundles are on per instance or space: configuration, intranet [D].
+impl Classified for BundleSwitch {
+    const CLASS: InformationClass = InformationClass::V2;
 }
 
 /// The stored switches of one bundle.
