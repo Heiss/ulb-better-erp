@@ -48,6 +48,10 @@ Same legend as the reference project ([ref], `okf/overview.md`):
 * **[V]** Proposal: by the assistant, not confirmed.
 * **[U]** Unverified: a claim not proven yet, or a reading of an ambiguous
   statement.
+* **[D]** Delegated decision: decided by Claude because the owner handed the
+  open questions over (owner, 2026-12-08 16:49 UTC: "Auch entscheidest du
+  die Fragen die offen sind."). Binding like [E] for the build, but the
+  owner can override it at any time; it is not the owner's own decision.
 
 An "E" in [req] is a requirement the owner decided in the concept phase
 (26.-27.11.2026, review rounds 1-22). An "E" from 2026-12-08 is a statement

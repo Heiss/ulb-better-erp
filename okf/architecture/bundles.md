@@ -147,15 +147,15 @@ graph TD
 
 Topological, the first slice delivers one usable flow per replaced tool:
 
-1. core, gitlab-sync, work-items, board (Jira core flow).
-2. chat, files, wiki (Confluence core flow).
-3. mail-gateway, approvals, sla-workflows, tickets (OTRS / ticket flow).
-4. doctype-engine, personnel, then capacity, skills, training, facilities,
-   telephony (the "SAP" part).
-5. requirements, stakeholder-portal, penpot-link.
-6. automation, ai-agent.
-7. service-catalog, crm, strategy-okr, flight-levels, cadences-calendar,
-   metrics-reports.
+1. core, gitlab-sync, work-items, board (Jira core flow)
+2. chat, files, wiki (Confluence core flow)
+3. mail-gateway, approvals, sla-workflows, tickets (OTRS / ticket flow)
+4. doctype-engine, personnel, capacity, skills, training, facilities, telephony (the "SAP" part; training needs approvals of step 3)
+5. requirements, stakeholder-portal, penpot-link (requirements management)
+6. automation, ai-agent (automation and AI)
+7. service-catalog, crm, strategy-okr, flight-levels, cadences-calendar, metrics-reports (the rest)
 
-Steps 2, 3 and 4 have no dependency between them and can run in parallel
-threads after step 1.
+Format: one line per step, `N. key, key, ... (comment)`; `cargo xtask queue`
+parses this list and the table "Feature bundles". Steps 2 and 3 have no
+dependency between them and can run in parallel after step 1; step 4 can
+start with doctype-engine and personnel in parallel too.
