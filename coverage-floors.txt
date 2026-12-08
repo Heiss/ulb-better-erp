@@ -23,3 +23,4 @@ crates/xtask/src/commands/mutation_gate.rs 0
 crates/xtask/src/commands/ratchet.rs 0
 crates/xtask/src/commands/conflicts/shell.rs 0
 crates/xtask/src/commands/queue.rs 0
+crates/xtask/src/commands/image_check.rs 0
