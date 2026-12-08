@@ -87,6 +87,10 @@ Decided by Claude under the owner's delegation; overridable.
   and MCP) or `WITHOUT_PERSONS` with a reason. A new read command fails
   `every_read_command_is_classified_for_persons` until it is listed, so
   capacity and report views cannot skip the RCH-02 test.
+* [U] `events.history` names the actor of each change, so the history of a
+  team's artifact names its persons. It is listed in `ATTRIBUTION_VIEWS`
+  (not proven by the test) until #163 decides: hide actors outside the
+  viewer's reach, or an owner exemption for attribution.
 
 # Commands
 

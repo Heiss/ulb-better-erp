@@ -761,6 +761,12 @@ const PERSON_VIEWS: &[(&str, &str)] = &[
     ("core.roles.assignments.index", r#"{"org_unit_id": {unit}}"#),
 ];
 
+/// Read commands that name persons only as the actor of a change to an
+/// artifact the viewer may see, each with the issue that decides RCH-02 for
+/// it. Not proven by the RCH-02 test yet: the issue must move the command
+/// to [`PERSON_VIEWS`] or record an owner exemption.
+const ATTRIBUTION_VIEWS: &[(&str, &str)] = &[("events.history", "#163, no bundle appends events yet")];
+
 /// Read commands that show no persons, each with the reason.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ("core.permissions.index", "permission keys only"),
@@ -789,7 +795,8 @@ fn every_read_command_is_classified_for_persons() {
         .filter(|c| c.method == app::registry::Method::Get)
     {
         let listed = PERSON_VIEWS.iter().any(|(name, _)| *name == command.name)
-            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name);
+            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name)
+            || ATTRIBUTION_VIEWS.iter().any(|(name, _)| *name == command.name);
         assert!(
             listed,
             "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test) or in \
