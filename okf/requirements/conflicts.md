@@ -20,8 +20,8 @@ blocking item is listed in [Open points](/open-points.md).
 * GRD-05 [E]: "komplett in TypeScript für Frontend und Backend".
 * S4 [E] 2026-12-08: Rust; web client in "Laravel rust".
 * **[V]** The newer statement wins: Rust. GRD-05 counts as changed.
-* **[E]** "Laravel rust" is Laravel for Rust, used although it is beta
-  (owner, 2026-12-08). Docs version 0.x, breaking changes possible before
+* **[E]** "Laravel rust" is Laravel for Rust, the full-stack basis for server and client, used although it is beta
+  (owner, 2026-12-08, twice: framework, then "macht doch auch das Backend"). Docs version 0.x, breaking changes possible before
   1.0, Rust 1.99+, built on Axum and Tokio.
 * Consequence: its default client is Inertia + React + TypeScript + Vite.
   The browser code is TypeScript; "Rust only" holds for the server.

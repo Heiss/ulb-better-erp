@@ -9,6 +9,12 @@ sources:
   - id: laravel
     resource: https://laravel.com/rust/docs/installation
     title: Laravel for Rust, installation (beta, docs 0.x), read 2026-12-08
+  - id: laravel-structure
+    resource: https://laravel.com/rust/docs/structure
+    title: Laravel for Rust, directory structure, read 2026-12-08
+  - id: laravel-packages
+    resource: https://laravel.com/rust/docs/packages
+    title: Laravel for Rust, packages and service providers, read 2026-12-08
   - id: rmcp
     resource: https://docs.rs/crate/rmcp/3.12.1
     title: rmcp, the official Rust MCP SDK
@@ -29,7 +35,7 @@ All entries are **[V]** unless marked. Versions were checked on 2026-12-08.
 
 | Concern | Choice | Why |
 |---|---|---|
-| Framework | Laravel for Rust, beta, docs 0.x [^laravel] [E owner 2026-12-08] | Routing, middleware, sessions, DB, queues, mail, notifications, broadcasting, testing helpers; built on Axum and Tokio; Rust 1.99+; CLI `laravel` |
+| Framework | Laravel for Rust, beta, docs 0.x [^laravel], full stack: server and client [E owner 2026-12-08] | Routing, middleware, sessions, DB, migrations, models, queues, mail, notifications, broadcasting, policies, feature flags, testing helpers; built on Axum and Tokio; Rust 1.99+; CLI `laravel` |
 | Database | PostgreSQL (crate feature `database-postgres`, the framework default) | Thousands of concurrent users (C3); SQLite feature only for dev mode; pending Q2 |
 | Realtime | the framework's broadcasting [U: transport not documented on the installation page]; else SSE with PostgreSQL `LISTEN/NOTIFY` | Chat (CHT-01), board updates; stateless app instances scale out |
 | Jobs | the framework's queue (database table) | Outbox, mail intake, GitLab webhook processing |
@@ -38,6 +44,40 @@ All entries are **[V]** unless marked. Versions were checked on 2026-12-08.
 | JS sandbox | `deno_core` (V8) per run in an isolated worker process/container, tools as ops only | AUT-06 JavaScript [E], AUT-07 isolation [E]; the prototype assumed a Deno-like runtime |
 | MCP | `rmcp` 3.x [^rmcp], streamable HTTP, rights of the calling person | GRD-14 [E] |
 | Config | fails hard on an invalid value, `NAME` and `NAME_FILE` exclusive | As nova-imperium [E there] |
+
+# Fit with core and bundles
+
+How the framework's structure meets the goal "small core, big feature
+bundles" ([Bundles](/architecture/bundles.md)):
+
+* **Fits [V]:** a Laravel for Rust package is a library crate with a
+  `ServiceProvider`; in `register` it adds routes, views, migrations,
+  commands, events and middleware, and has its own config section
+  [^packages]. So: one bundle = one package crate with one provider;
+  `core` is a package too; the application crate only composes.
+* **Conflict 1, shared registration file [V]:** the application names each
+  provider in `src/app.rs` (`providers.add(...)`) [^packages]. Every new
+  bundle would edit that one file, a merge-conflict hotspot. Mitigation: a
+  generated provider list (`build.rs` or `xtask` from the workspace members),
+  checked in CI, so no PR edits `app.rs` by hand.
+* **Conflict 2, Inertia pages in packages [U]:** the packages page does not
+  say how a package ships Inertia pages; the app expects
+  `resources/js/pages/` [^structure]. Mitigation: each bundle keeps its
+  pages in `crates/bundles/<name>/resources/js/pages/`, a Vite glob or a
+  generated index maps them into the app; to verify with a spike.
+* **Conflict 3, provider order [V]:** providers run in the order added and
+  later ones override earlier ones [^packages]. The generated list follows
+  the dependency order of the bundle graph, so a bundle never silently
+  overrides a dependency; a test fails on duplicate route names.
+* **Conflict 4, one `app` library [U]:** the application's library is always
+  named `app` [^laravel]; tests in `tests/` see only what `src/lib.rs`
+  exports [^structure]. Bundle tests therefore live in the bundle crates.
+* **Conflict 5, beta [E accepted]:** breaking changes before 1.0. The
+  version is pinned; bundles reach framework APIs that are likely to move
+  (Inertia, queue, mail) through thin helpers in `core`.
+* **Open [U]:** whether the framework's `src/features.rs` feature flags can
+  serve as the per-space switches (G7); whether broadcasting scales across
+  several app instances.
 
 # Web client
 
@@ -80,6 +120,8 @@ All entries are **[V]** unless marked. Versions were checked on 2026-12-08.
   the server, as in nova-imperium ("Der Server bekommt keinen Testcode").
 
 [^laravel]: laravel.com/rust/docs/installation, read 2026-12-08.
+[^structure]: laravel.com/rust/docs/structure, read 2026-12-08.
+[^packages]: laravel.com/rust/docs/packages, read 2026-12-08.
 [^rmcp]: rmcp 3.12.1, docs.rs.
 [^mutants]: cargo-mutants 26.2.0 README.
 [^codeql]: GitHub changelog 2025-10-14.

@@ -12,10 +12,11 @@ themselves (its patterns 13 to 16) and by append-only files. Adapted **[V]**:
 
 1. **One crate per bundle.** A feature PR changes files of one crate, plus
    its tests, OKF page, changelog fragment and log file.
-2. **Self-registration.** A bundle exports `fn register(&mut Registry)`
-   (routes, MCP tools, views, jobs, switches, permissions, reference
-   prefixes). The app crate collects them through `inventory` or a
-   generated list (`build.rs`), so no shared file names a bundle. The
+2. **Self-registration.** A bundle is a Laravel for Rust package; its
+   `ServiceProvider::register` adds routes, migrations, views, commands,
+   events, and through `core` its MCP tools, switches, permissions and
+   reference prefixes. The app's provider list is generated from the
+   workspace (`build.rs`/`xtask`), so no shared file names a bundle by hand. The
    Inertia pages of a bundle live in its own folder; the client's page index
    is generated, like nova-imperium pattern 16.
 3. **Ports in core, adapters in bundles.** GitLab, mail, Nextcloud, ERPNext,

@@ -11,9 +11,14 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 
 * **[E]** Small core, large feature bundles, explicit dependencies (owner,
   2026-12-08).
-* **[V]** A bundle is one crate under `crates/bundles/<name>`. It depends on
-  `core` and on the bundles listed below, nothing else; Cargo enforces it,
-  a CI check compares `Cargo.toml` with this page.
+* **[V]** A bundle is one crate under `crates/bundles/<name>`: a Laravel for
+  Rust package with one service provider that registers its routes,
+  migrations, views, commands and events. It depends on `core` and on the
+  bundles listed below, nothing else; Cargo enforces it, a CI check compares
+  `Cargo.toml` with this page.
+* **[V]** The application crate only composes: a generated provider list in
+  dependency order. Where the framework's structure conflicts with this, see
+  "Fit with core and bundles" in [Rust stack](/architecture/stack.md).
 * **[V]** No cycles. A bundle that needs data of a later bundle reads it
   through a port trait in `core` that the later bundle implements.
 * **[V]** Every bundle outside the core has an on/off switch per instance
