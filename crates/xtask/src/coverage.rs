@@ -142,14 +142,23 @@ pub fn is_thin_wrapper(source: &str) -> bool {
         })
 }
 
-/// The files of the report whose source (read with `source`) is model-only
-/// or a thin wrapper; the gate exempts them.
+/// Whether a path has the role of a wrapper: a `cargo xtask` command module
+/// or a `shell.rs` around external programs. Only such files may use the
+/// thin-wrapper exemption; a short handler in `src/` keeps the floor.
+#[must_use]
+pub fn is_wrapper_path(path: &str) -> bool {
+    path.starts_with("crates/xtask/src/commands/") || path == "shell.rs" || path.ends_with("/shell.rs")
+}
+
+/// The files of the report whose source (read with `source`) is model-only,
+/// or that are a thin wrapper at a wrapper path; the gate exempts them.
 pub fn exempt_files(files: &BTreeMap<String, Lines>, source: impl Fn(&str) -> Option<String>) -> BTreeSet<String> {
     files
         .keys()
         .filter(|path| {
             std::path::Path::new(path).extension().is_some_and(|ext| ext == "rs")
-                && source(path).is_some_and(|text| is_model_only(&text) || is_thin_wrapper(&text))
+                && source(path)
+                    .is_some_and(|text| is_model_only(&text) || (is_wrapper_path(path) && is_thin_wrapper(&text)))
         })
         .cloned()
         .collect()
@@ -433,5 +442,23 @@ mod tests {
         assert!(!is_thin_wrapper(
             &std::fs::read_to_string("src/commands/coverage_gate.rs").unwrap()
         ));
+    }
+
+    #[test]
+    fn only_wrapper_paths_use_the_thin_wrapper_exemption() {
+        assert!(is_wrapper_path("crates/xtask/src/commands/check_log.rs"));
+        assert!(is_wrapper_path("crates/xtask/src/queue/shell.rs"));
+        assert!(!is_wrapper_path("src/http/handlers/search.rs"));
+        assert!(!is_wrapper_path("crates/xtask/src/myshell.rs"));
+        let files: BTreeMap<String, Lines> = ["src/h.rs", "crates/xtask/src/commands/c.rs", "x/shell.rs"]
+            .into_iter()
+            .map(|path| (path.to_owned(), Lines::default()))
+            .collect();
+        let thin = "fn run() {\n    call();\n}\n";
+        let found = exempt_files(&files, |_| Some(thin.to_owned()));
+        assert_eq!(
+            found,
+            BTreeSet::from(["crates/xtask/src/commands/c.rs".to_owned(), "x/shell.rs".to_owned()])
+        );
     }
 }
