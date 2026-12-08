@@ -17,7 +17,7 @@ sources:
 
 | ID | Requirement | Where |
 |---|---|---|
-| RCH-01, ANF-04 | The department head sets up roles and assigns people; approvals follow roles | `core.roles.*` commands, `ulb_core::roles` |
+| RCH-01, ANF-04 | The department head sets up roles and assigns people; approvals follow roles | `core.roles.*` commands, `ulb_core::org::roles` |
 | RCH-02 | The division (Dezernat) sees no teams, persons or utilisation | permission `org.people.view`, members and assignment lists, classification test of every read command |
 | AUT-09, KAD-07, FLV-11 | Release of tools, moderation, boards are roles the organisation gives to several people | the same roles; the bundles declare their own keys |
 
@@ -56,7 +56,7 @@ Decided by Claude under the owner's delegation; overridable.
    `roles:bootstrap <email>` (role "Administration" with every declared
    key, idempotent, adds keys declared later).
 5. A person gets a role only for a unit they reach as a member: it lies
-   below one of their units or in the same domain (`ulb_core::roles::reaches`,
+   below one of their units or in the same domain (`ulb_core::org::roles::reaches`,
    else `422`). A release lets another institute read, never manage; a
    grant for a unit the holder only sees through a release does not apply.
    An unknown account answers the same `422`, so ids cannot be enumerated.

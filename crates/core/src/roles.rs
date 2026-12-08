@@ -28,7 +28,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::org::{OrgTree, UnitId};
+use super::{OrgTree, UnitId};
 
 /// Create, rename, change and delete roles owned by a unit in the scope.
 pub const ROLES_MANAGE: &str = "core.roles.manage";
@@ -304,7 +304,7 @@ impl Actor {
 
 /// Whether a member of `units` reaches `unit` as a member, not only as a
 /// reader of released data: the unit lies below one of their units or in
-/// the same domain. A release ([`crate::org::Share`]) lets another
+/// the same domain. A release ([`super::Share`]) lets another
 /// institute read, never manage (rule 5).
 #[must_use]
 pub fn reaches(tree: &OrgTree, units: &[UnitId], unit: UnitId) -> bool {

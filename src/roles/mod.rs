@@ -1,7 +1,7 @@
 //! Roles defined at run time and assigned per organisation unit (#9,
 //! RCH-01, RCH-02, ANF-04).
 //!
-//! The rules are pure and live in the core (`ulb_core::roles`); this module
+//! The rules are pure and live in the core (`ulb_core::org::roles`); this module
 //! stores roles, their permissions and assignments, builds the caller's
 //! [`Actor`] per request and offers the commands `core.roles.*` through the
 //! registry (REST and MCP alike). Decisions: `okf/architecture/roles.md`.
@@ -16,10 +16,30 @@ mod models;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ulb_core::org::roles::{self as rules, Actor, Catalogue, Grant, Permission, RoleError};
 use ulb_core::org::{OrgTree, UnitId};
-use ulb_core::roles::{self as rules, Actor, Catalogue, Grant, Permission, RoleError};
+use ulb_core::{Classified, InformationClass};
 
 pub use models::{Role, RoleAssignment, RolePermission};
+
+// Information classes of the models (`cargo xtask check-classes`); here, not
+// in `models.rs`, so that file stays model-only for the coverage gate.
+/// Roles are part of the organisation's set-up: intranet data [D].
+impl Classified for Role {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// Which keys a role holds: configuration, intranet data [D].
+impl Classified for RolePermission {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// Who holds which role where is directory data like membership (V2), not
+/// personnel data [D]; the commands still show it only to people with a
+/// right in the scope.
+impl Classified for RoleAssignment {
+    const CLASS: InformationClass = InformationClass::V2;
+}
 
 /// A permission declared by the code that checks it.
 #[derive(Debug)]

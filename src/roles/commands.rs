@@ -10,8 +10,8 @@ use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ulb_core::org::OrgTree;
+use ulb_core::org::roles::{self as rules, Actor};
 use ulb_core::registry::CORE;
-use ulb_core::roles::{self as rules, Actor};
 
 use super::{
     Role, RoleAssignment, RolePermission, actor, catalogue, keeping_administrator, permissions, permissions_of, refused,
