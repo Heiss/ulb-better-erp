@@ -1,0 +1,108 @@
+---
+type: Policy
+title: CI, gates and ratchets
+description: The CI jobs, the required CI Gate, mutation floors, what runs when, and the repository settings only the owner sets.
+tags: [ci, gates, mutation, ratchets, security]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
+---
+
+# The CI Gate
+
+* **[V]** `.github/workflows/ci.yml`, job **CI Gate**, is the one required
+  check (as in the reference). It passes only when every job succeeded, or
+  was skipped because the change touches documentation only (`okf/`,
+  `changes/`, top-level Markdown, issue and PR templates). Mutation may be
+  skipped on a push to `main`.
+* Jobs:
+
+| Job | Checks |
+|---|---|
+| Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`; `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change |
+| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` against PostgreSQL 18 |
+| Frontend | `npm run types:check`, `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
+| E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
+| Mutation (changed code) | `cargo mutants --in-diff` on the lines the PR changes, then `cargo xtask mutation-gate` |
+| Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
+
+* Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;
+  `security-extended`), `mutation-nightly.yml` (whole workspace in 4
+  shards, 02:23 UTC).
+
+# Quality limits
+
+* **[V]** Crates of this repository (`crates/*`) use the workspace lints:
+  clippy `all` denied, `pedantic` warned (and so failing under
+  `-D warnings`), cognitive complexity ≤ 10 and functions ≤ 50 lines
+  (`clippy.toml`, mirroring the ESLint limits of the reference),
+  `unwrap_used` denied outside tests, `unsafe_code` forbidden.
+* **[V]** The application crate at the root keeps the skeleton's clippy
+  defaults until its first own code; then it moves to the workspace lints.
+
+# Mutation floors
+
+* **[V]** cargo-mutants replaces Stryker. Score of a file = caught /
+  (caught + missed + timeout); unviable mutants do not count.
+* **[V]** Floors per file in `mutation-floors.txt`: a file not listed must
+  reach **80 %**; a security file gets a line with **90 %**; no file is
+  asked for more than **95 %** (reference #338). Floors are raised from the
+  report of a full nightly run, never lowered by hand; a raise of a floor
+  only by the owner with the label `owner-review`.
+* **[V]** Excluded from mutation (`.cargo/mutants.toml`): entry points
+  (`src/main.rs`, `crates/xtask/src/main.rs`, `build.rs`) and named
+  equivalent mutants, each with its reason.
+* State 2026-12-08: `ulb-core` and `xtask`, 93 mutants, 92 caught,
+  1 unviable, 0 missed. The skeleton's example and configuration files
+  (`src/config/cors.rs`, `src/console/`, `src/http/middleware/`,
+  `src/listeners/mod.rs`, `src/routes/channels.rs`) have no tests; they
+  are listed in `mutation-floors.txt` at their measured 0 % as a baseline
+  **[V]**, raised when they get tests or are replaced.
+
+# Ratchets and budgets
+
+* **[V]** Same rule as the reference: a ratchet file lists today's findings;
+  a new finding fails, a removed one is taken off in the same PR; only the
+  owner raises a line (`owner-review`). No ratchet file exists yet: the
+  code base starts clean, so every check starts as a hard error.
+
+# Repository settings the owner sets
+
+Claude cannot write rulesets or repository settings (the GitHub API path is
+refused for it, 2026-12-08). The rules themselves are in
+[Rulesets](/ops/rulesets.md). To do in GitHub, by the owner:
+
+1. Create the ruleset `main` from `.github/rulesets/main.json`
+   (Settings → Rules → Rulesets → Import a ruleset): no deletion, no force
+   push, linear history, required check **CI Gate** (GitHub Actions), CodeQL
+   results (errors, security high or higher), merge queue with squash. Taken
+   from nova-imperium's ruleset `main` (read 2026-12-08); left out: Copilot
+   code review and Code Quality (review runs with the code-review skill).
+   The repository moved to the organisation `ulb-better-erp` for the merge
+   queue (owner, 2026-12-08). "Require branches to be up to date" is off:
+   the queue tests every PR against the current `main`. Import it after this
+   scaffold is merged: before, `main` has no workflow that reports CI Gate
+   or CodeQL, and every PR would wait forever. Open PRs must merge `main`
+   once to get the workflows.
+2. Allow auto-merge.
+3. Install the Renovate app on the repository.
+4. Enable Dependabot alerts and secret scanning (public repository).
+
+# Open
+
+* **[U]** Check "Sources of decisions" (every PR names an issue with a
+  `Geklärt` comment) is not built yet.
+* **[U]** Release workflow (release PR from fragments, CalVer, tag, image to
+  ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
+  85 % branches) and the accessibility check (axe) are not built yet; they
+  follow in their own PRs.
+* **[V]** Security zones ([zones](/architecture/zones.md)): once the first
+  V3-only bundle exists, a job builds and tests both zones (default = N,
+  `--features zone-v3`), a check fails when the dependency tree of the N
+  build (`cargo tree`) contains a V3 bundle crate, and the stack smoke test
+  proves that zone N cannot reach the stores of zone V3. Next to it, an
+  xtask check that every model, DocType and field declares its information
+  class (V1 to V4), V3 definitions are refused by the N build and V4
+  definitions everywhere. Not built yet: no bundle or model exists.
+* **[U]** CI time budget (reference: about 5 minutes per PR) is not
+  measured yet; the Laravel build is the expected long pole.

@@ -1,0 +1,12 @@
+# cargo-deny (okf/ops/ci.md): known vulnerabilities, yanked crates, sources.
+[advisories]
+yanked = "deny"
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

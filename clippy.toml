@@ -1,0 +1,6 @@
+# Mirrors the ESLint limits of the reference project (okf/ops/code-checks.md).
+cognitive-complexity-threshold = 10
+too-many-lines-threshold = 50
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-print-in-tests = true
