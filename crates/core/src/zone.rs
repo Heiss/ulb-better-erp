@@ -392,7 +392,8 @@ impl Secret {
                 .iter()
                 .position(|letter| *letter == byte.to_ascii_uppercase())
                 .ok_or(FactorError::NotBase32)?;
-            buffer = (buffer << 5) | u32::try_from(value).map_err(|_| FactorError::NotBase32)?;
+            // The low bits are zero after the shift, so `+` is an exact `|`.
+            buffer = (buffer << 5) + u32::try_from(value).map_err(|_| FactorError::NotBase32)?;
             count += 5;
             if count >= 8 {
                 count -= 8;
@@ -408,7 +409,7 @@ impl Secret {
         let mut text = String::new();
         let (mut buffer, mut count) = (0u32, 0u32);
         for byte in &self.0 {
-            buffer = (buffer << 8) | u32::from(*byte);
+            buffer = (buffer << 8) + u32::from(*byte);
             count += 8;
             while count >= 5 {
                 count -= 5;

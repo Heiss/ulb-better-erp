@@ -18,3 +18,5 @@ src/routes/channels.rs 0
 # Security files (information classes, #6): floor 90 % (okf/ops/ci.md).
 crates/core/src/class.rs 90
 crates/core/src/v4_flag.rs 90
+# Security file of the two zones (#16): networks, settings, second factor.
+crates/core/src/zone.rs 90

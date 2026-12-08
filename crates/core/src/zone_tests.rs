@@ -336,7 +336,7 @@ fn base32_round_trips_and_reads_what_apps_show() {
     );
     assert_eq!(Secret::from_base32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ===="), Ok(secret));
     let odd = Secret::from_bytes(&[0xff; 17]).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(odd.to_base32().len(), 28);
+    assert_eq!(odd.to_base32(), format!("{}Q", "7".repeat(27)));
     assert_eq!(Secret::from_base32(&odd.to_base32()), Ok(odd));
     assert_eq!(Secret::from_base32("GEZDGNBVGY3TQOJ1"), Err(FactorError::NotBase32));
     assert_eq!(Secret::from_base32("GEZDGNBV"), Err(FactorError::ShortSecret));
