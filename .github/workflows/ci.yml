@@ -79,9 +79,11 @@ jobs:
               env:
                   BASE: ${{ needs.changes.outputs.base }}
               run: |
-                  for file in coverage-floors.txt mutation-floors.txt; do
-                    git show "$BASE:$file" > "base-$file" 2>/dev/null || continue
-                    cargo xtask ratchet "base-$file" "$file"
+                  for file in coverage-floors.txt mutation-floors.txt crates/*/coverage-floors.txt crates/bundles/*/coverage-floors.txt; do
+                    [ -f "$file" ] || continue
+                    base="base-${file//\//_}"
+                    git show "$BASE:$file" > "$base" 2>/dev/null || continue
+                    cargo xtask ratchet "$base" "$file"
                   done
             - name: Log entries are append-only, a fragment exists where needed
               if: needs.changes.outputs.base != ''

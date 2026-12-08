@@ -1,5 +1,8 @@
 //! `cargo xtask coverage-gate`: line coverage of the changed files and of the
-//! workspace from a cargo-llvm-cov report, against `coverage-floors.txt`.
+//! workspace from a cargo-llvm-cov report, against `coverage-floors.txt` and
+//! every `crates/<crate>/coverage-floors.txt` and
+//! `crates/bundles/<bundle>/coverage-floors.txt` (paths from the repository
+//! root), so a crate keeps its floors without editing the shared file.
 
 use crate::{coverage, mutation, read_file};
 
@@ -20,10 +23,33 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
             .collect(),
         None => Vec::new(),
     };
-    let floors = mutation::parse_floors(&read_file(args.get(2).map_or("coverage-floors.txt", String::as_str))?)
-        .map_err(|error| vec![error])?;
+    let floors = match args.get(2) {
+        Some(path) => mutation::parse_floors(&read_file(path)?).map_err(|error| vec![error])?,
+        None => all_floors()?,
+    };
     let total = coverage::counted_total(&files, &floors);
     eprintln!("workspace: {:.1} % of lines", total.percent());
     let problems = coverage::check(&files, total, &changed, &floors);
     if problems.is_empty() { Ok(()) } else { Err(problems) }
+}
+
+/// The root floors file merged with the floors files of the crates.
+fn all_floors() -> Result<std::collections::BTreeMap<String, f64>, Vec<String>> {
+    let mut paths = vec!["coverage-floors.txt".to_owned()];
+    for dir in ["crates", "crates/bundles"] {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let mut found: Vec<String> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path().join("coverage-floors.txt"))
+            .filter(|path| path.is_file())
+            .map(|path| path.display().to_string())
+            .collect();
+        found.sort();
+        paths.extend(found);
+    }
+    let mut floors = std::collections::BTreeMap::new();
+    for path in paths {
+        floors.extend(mutation::parse_floors(&read_file(&path)?).map_err(|error| vec![format!("{path}: {error}")])?);
+    }
+    Ok(floors)
 }

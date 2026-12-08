@@ -65,10 +65,12 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   (one instrumented test build, no extra compile): `cargo xtask
   coverage-gate` fails a pull request when a Rust file it adds or changes
   has less than **80 %** of its lines covered (listed exceptions in
-  `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
-  floor. `cargo xtask ratchet` fails when a pull request lowers or removes
-  a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`.
+  `coverage-floors.txt` and per crate in `crates/<crate>/coverage-floors.txt`;
+  a line may be a glob such as `crates/xtask/src/commands/*.rs`), or when
+  the workspace falls below its `TOTAL` floor. `cargo xtask ratchet` fails
+  when a pull request lowers a line of any of these files or of
+  `mutation-floors.txt`, or removes `TOTAL` or a line above 80 %, unless it
+  has the label `owner-review`.
 * **[V]** Red team: line coverage shows that code ran, not that a test
   checks its result; an assertion-free test passes the gate. Mitigations:
   the code-review skill checks assertions in review; the nightly complete mutation

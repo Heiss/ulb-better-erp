@@ -70,13 +70,27 @@ pub fn read(report: &Value, root: &str) -> Result<(BTreeMap<String, Lines>, Line
     Ok((out, total))
 }
 
+/// The floor of `path`: its own line, else the first glob line that matches
+/// it (`*`, `**/`, as in `.cargo/mutants.toml`), else none. Globs let a
+/// pattern such as `crates/xtask/src/commands/*.rs 0` cover new files without
+/// an edit of the shared floors file.
+#[must_use]
+pub fn floor_of(floors: &BTreeMap<String, f64>, path: &str) -> Option<f64> {
+    floors.get(path).copied().or_else(|| {
+        floors
+            .iter()
+            .find(|(glob, _)| glob.contains('*') && crate::mutation_files::matches(glob, path))
+            .map(|(_, floor)| *floor)
+    })
+}
+
 /// The workspace total without the files listed at a floor of 0 (entry
 /// points and thin shells, tested by other jobs or through fakes).
 #[must_use]
 pub fn counted_total(files: &BTreeMap<String, Lines>, floors: &BTreeMap<String, f64>) -> Lines {
     files
         .iter()
-        .filter(|(path, _)| floors.get(*path).is_none_or(|floor| *floor > 0.0))
+        .filter(|(path, _)| floor_of(floors, path).is_none_or(|floor| floor > 0.0))
         .fold(Lines::default(), |sum, (_, lines)| Lines {
             covered: sum.covered + lines.covered,
             count: sum.count + lines.count,
@@ -95,7 +109,7 @@ pub fn check(
         .iter()
         .filter_map(|path| {
             let lines = files.get(path)?;
-            let floor = floors.get(path).copied().unwrap_or(DEFAULT_FLOOR);
+            let floor = floor_of(floors, path).unwrap_or(DEFAULT_FLOOR);
             let percent = lines.percent();
             (percent < floor).then(|| {
                 format!(
@@ -222,5 +236,14 @@ mod tests {
             check(&files, total, &[], &floors(&[(TOTAL, 80.1)])),
             vec!["workspace: 80.0 % of lines is below the floor 80.1 %".to_owned()]
         );
+    }
+
+    #[test]
+    fn glob_floors_cover_new_files_and_exact_lines_win() {
+        let floors = floors(&[("a/*.rs", 0.0), ("a/x.rs", 90.0), ("**/shell.rs", 10.0)]);
+        assert_eq!(floor_of(&floors, "a/x.rs"), Some(90.0));
+        assert_eq!(floor_of(&floors, "a/y.rs"), Some(0.0));
+        assert_eq!(floor_of(&floors, "b/c/shell.rs"), Some(10.0));
+        assert_eq!(floor_of(&floors, "a/b/y.rs"), None);
     }
 }

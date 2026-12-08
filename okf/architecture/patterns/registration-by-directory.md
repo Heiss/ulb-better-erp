@@ -36,8 +36,9 @@ command `match`, the `mod` list and the usage text.
   in `.cargo/mutants.toml` excludes the wrappers and every `shell.rs`.
   `cargo xtask mutation-files` (CI job "Rust lint and tests") fails on any
   Rust file that cargo-mutants does not see and no glob excludes, so a
-  generated `mod` list for code with logic cannot slip in again. **[U]** `coverage-floors.txt` has no globs yet: a new
-  wrapper still needs a line at 0 there.
+  generated `mod` list for code with logic cannot slip in again. Coverage floors take globs too and live per crate
+  (`crates/xtask/coverage-floors.txt`: `crates/xtask/src/commands/*.rs 0`),
+  so a new wrapper edits no shared floors file (#126).
 
 # Where it applies next
 
