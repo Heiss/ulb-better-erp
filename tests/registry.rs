@@ -6,13 +6,14 @@
 
 use app::models::User;
 use app::registry::{self, BundleEntry, Call, Command, CommandFuture, Method, Views};
-use laravel::http::Method as HttpMethod;
 use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 
+mod doors;
+use doors::{MODERN, mcp, mcp_request, rest, tool};
+
 const BUNDLE: &str = "demo-notes";
-const MODERN: &str = "2026-07-28";
 
 /// Routes under `/api/` that are not commands, each with its reason. Every
 /// entry is a parity gap that MCP cannot reach.
@@ -25,7 +26,7 @@ const NOT_COMMANDS: &[(&str, &str)] = &[
 
 /// Route prefixes that predate the registry and are being moved into it,
 /// each with its issue. Remove the line in the pull request that does it.
-const MOVING_TO_COMMANDS: &[(&str, &str)] = &[("/api/org/", "#119")];
+const MOVING_TO_COMMANDS: &[(&str, &str)] = &[];
 
 inventory::submit! {
     BundleEntry { key: BUNDLE, depends_on: &[], description: "Fixture of tests/registry.rs" }
@@ -140,86 +141,6 @@ fn echo(call: Call) -> CommandFuture {
             json!({ "note": note.note, "text": note.text, "space_id": note.space_id, "q": note.q, "caller": call.user.id }),
         )
     })
-}
-
-fn http_method(method: Method) -> HttpMethod {
-    match method {
-        Method::Get => HttpMethod::GET,
-        Method::Post => HttpMethod::POST,
-        Method::Put => HttpMethod::PUT,
-        Method::Patch => HttpMethod::PATCH,
-        Method::Delete => HttpMethod::DELETE,
-    }
-}
-
-/// Calls `command` through REST: path parameters from `input`, the rest in
-/// the query (GET, DELETE) or the body.
-async fn rest(app: &Application, user: &User, command: &Command, input: &Value) -> (u16, Value) {
-    let mut rest = input.as_object().cloned().unwrap_or_default();
-    let path =
-        ulb_core::registry::path_params(command.path)
-            .into_iter()
-            .fold(command.path.to_owned(), |path, param| {
-                let value = rest.remove(param).map(|value| value.to_string()).unwrap_or_default();
-                path.replace(&format!("{{{param}}}"), value.trim_matches('"'))
-            });
-    let request = if command.method.reads_query() {
-        let query: Vec<String> = rest
-            .iter()
-            .map(|(name, value)| format!("{name}={}", value.to_string().trim_matches('"')))
-            .collect();
-        app.request(http_method(command.method), format!("{path}?{}", query.join("&")))
-            .acting_as(user)
-            .header("accept", "application/json")
-    } else {
-        app.request(http_method(command.method), path)
-            .acting_as(user)
-            .json(Value::Object(rest))
-    };
-    let response = request.await;
-    (response.status().as_u16(), response.json())
-}
-
-fn mcp_request(id: u64, method: &str, mut params: Value) -> Value {
-    params["_meta"] = json!({
-        "io.modelcontextprotocol/protocolVersion": MODERN,
-        "io.modelcontextprotocol/clientCapabilities": {},
-    });
-    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
-}
-
-async fn mcp(app: &Application, user: &User, method: &str, name: Option<&str>, params: Value) -> (u16, Value) {
-    let mut request = app
-        .post("/mcp")
-        .acting_as(user)
-        .header("accept", "application/json, text/event-stream")
-        .header("mcp-protocol-version", MODERN)
-        .header("mcp-method", method);
-    if let Some(name) = name {
-        request = request.header("mcp-name", name);
-    }
-    let response = request.json(mcp_request(1, method, params)).await;
-    (response.status().as_u16(), response.json())
-}
-
-/// Calls `command` as an MCP tool; returns the status REST would answer and
-/// the result value (the structured content of a success).
-async fn tool(app: &Application, user: &User, command: &Command, input: &Value) -> (u16, Value) {
-    let params = json!({ "name": command.name, "arguments": input });
-    let (http, body) = mcp(app, user, "tools/call", Some(command.name), params).await;
-    assert_eq!(http, 200, "{body}");
-    let result = &body["result"];
-    if body.get("error").is_some() {
-        return (500, body["error"].clone());
-    }
-    if result["isError"] == true {
-        let status = result["structuredContent"]["status"].as_u64().unwrap_or_default();
-        return (
-            u16::try_from(status).unwrap_or_default(),
-            result["structuredContent"].clone(),
-        );
-    }
-    (command.status, result["structuredContent"].clone())
 }
 
 async fn tool_names(app: &Application, user: &User) -> Vec<String> {
@@ -678,4 +599,59 @@ async fn the_console_switches_bundles(app: Application) {
         .await
         .assert_exit_code(1);
     app.command("bundle:switch core off").await.assert_exit_code(1);
+}
+
+/// A value of the declared type for every required property: what a client
+/// that reads only the schema sends.
+fn schema_input(command: &Command) -> Value {
+    let schema = (command.input_schema)();
+    let required = schema["required"].as_array().cloned().unwrap_or_default();
+    let input: serde_json::Map<String, Value> = required
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|name| {
+            let value = match schema["properties"][name]["type"].as_str() {
+                Some("integer" | "number") => json!(1),
+                Some("boolean") => json!(false),
+                Some("array") => json!([]),
+                Some("object") => json!({}),
+                _ => json!("abcd"),
+            };
+            (name.to_owned(), value)
+        })
+        .collect();
+    Value::Object(input)
+}
+
+/// The schema is the contract MCP clients read: a field the command needs
+/// but the schema does not mark `required` must not exist. A call with
+/// exactly the required fields may be refused for its values, never for a
+/// field it left out.
+#[laravel::test]
+async fn every_needed_field_is_declared_required(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    for command in registry::commands() {
+        let input = schema_input(command);
+        let (status, body) = rest(&app, &user, command, &input).await;
+        if status != 422 {
+            continue;
+        }
+        let message = body["message"].as_str().unwrap_or_default();
+        assert!(
+            !message.contains("missing field"),
+            "{}: {message} (declare it in input_schema.required)",
+            command.name
+        );
+        let undeclared: Vec<&String> = body["errors"]
+            .as_object()
+            .into_iter()
+            .flat_map(|errors| errors.keys())
+            .filter(|field| input.get(field.as_str()).is_none())
+            .collect();
+        assert!(
+            undeclared.is_empty(),
+            "{}: refused for {undeclared:?}, which the schema does not require: {body}",
+            command.name
+        );
+    }
 }
