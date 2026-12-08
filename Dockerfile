@@ -21,8 +21,9 @@ COPY . .
 # Static binary: the musl target links statically by default (crt-static),
 # so `scratch` needs no libc; the explicit target keeps proc-macros dynamic.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --locked --bin ulb --target x86_64-unknown-linux-musl \
-    && test -z "$(ldd target/x86_64-unknown-linux-musl/release/ulb 2>&1 | grep -v 'statically linked\|not a dynamic')" \
+RUN cargo build --release --locked --bin ulb --target x86_64-unknown-linux-musl
+# Fails when the binary needs a shared library (`=>` lines of ldd).
+RUN ! ldd target/x86_64-unknown-linux-musl/release/ulb 2>&1 | grep -q '=>' \
     && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework \
     && cp target/x86_64-unknown-linux-musl/release/ulb /out/ulb \
     && cp -r resources/views /out/app/views

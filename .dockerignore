@@ -11,4 +11,3 @@ storage/app/*.sqlite
 .env.*
 !.env.example
 okf
-!.local-ca.crt
