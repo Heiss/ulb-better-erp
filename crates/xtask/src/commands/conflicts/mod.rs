@@ -1,5 +1,7 @@
 //! `cargo xtask conflicts`: merge conflicts between the open pull requests,
-//! pairwise with `git merge-tree` (okf/ops/merge-conflicts.md).
+//! pairwise with `git merge-tree` (okf/ops/merge-conflicts.md). Declared with a
+//! real `mod` line in `main.rs`, so that cargo-mutants sees it
+//! (okf/architecture/patterns/registration-by-directory.md).
 
 mod model;
 mod shell;
@@ -21,7 +23,10 @@ pub(super) fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut options = Options::default();
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
-        let value = rest.next().ok_or_else(|| format!("{flag} needs a value; usage: {USAGE}"))?.clone();
+        let value = rest
+            .next()
+            .ok_or_else(|| format!("{flag} needs a value; usage: {USAGE}"))?
+            .clone();
         match flag.as_str() {
             "--pr" => options.pr = Some(value.parse().map_err(|_| format!("--pr: `{value}` is no number"))?),
             "--repo" => options.repo = Some(value),
@@ -43,7 +48,16 @@ mod tests {
 
     #[test]
     fn options_are_read() {
-        let options = parse_options(&args(&["--pr", "7", "--repo", "o/r", "--config", "c", "--summary", "s"]));
+        let options = parse_options(&args(&[
+            "--pr",
+            "7",
+            "--repo",
+            "o/r",
+            "--config",
+            "c",
+            "--summary",
+            "s",
+        ]));
         assert_eq!(
             options,
             Ok(Options {

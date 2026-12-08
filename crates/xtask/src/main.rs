@@ -8,11 +8,14 @@
 
 mod changes;
 mod classes;
+#[path = "commands/conflicts/mod.rs"]
+mod conflicts;
 mod coverage;
 mod frontmatter;
 mod image;
 mod log;
 mod mutation;
+mod mutation_files;
 mod queue;
 mod ratchet;
 

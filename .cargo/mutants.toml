@@ -1,14 +1,19 @@
 # cargo-mutants configuration (okf/ops/ci.md).
-# Entry points, single-file xtask command wrappers and shell glue (every
-# `shell.rs`) are covered by the CI jobs that run them, not by unit tests.
-# `healthcheck` succeeds only against a running server: tests/console.rs
-# covers the failure, the Compose smoke of the job "Image" the success.
+# `cargo xtask mutation-files` fails on a Rust file that cargo-mutants does not
+# see and that no glob below excludes; each glob names its reason.
 exclude_globs = [
+    # Entry points: run by the CI jobs that call them, not by unit tests.
     "src/main.rs",
     "crates/xtask/src/main.rs",
     "build.rs",
+    # Single-file xtask command wrappers: read files, call a tested module.
     "crates/xtask/src/commands/*.rs",
+    # Shell glue around gh, git and the clock.
     "**/shell.rs",
+    # Skeleton migrations: declarative schema, run by `migrate` in the E2E job.
+    "database/migrations/*.rs",
+    # Succeeds only against a running server: tests/console.rs covers the
+    # failure, the Compose smoke of the job "Image" the success.
     "src/console/healthcheck.rs",
 ]
 exclude_re = [
