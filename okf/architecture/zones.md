@@ -60,7 +60,8 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   effective class. `cargo xtask check-classes` (CI job "Fragments and OKF
   log") fails for any `#[model]` struct without `impl Classified` in the
   same crate (comments ignored, attributes over several lines read); a
-  model's `impl` lives in the model's file; the
+  model's `impl` lives in the model's file (`User`: in
+  `src/models/information_class.rs` until #8 tests `user.rs`); the
   check for DocType definition files comes with the DocType engine.
 * **Built (#6) [D]:** the flag "möglicherweise V4" as a state machine
   `ulb_core::FlagState` (Clear → Flagged → Deleted, or back to Clear by
