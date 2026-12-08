@@ -9,7 +9,10 @@
 //! `app.travel()` in tests), never from the system clock.
 
 pub mod mcp;
+<<<<<<< HEAD
 pub mod reference;
+=======
+>>>>>>> origin/main
 pub mod registry;
 
 mod bundle;
