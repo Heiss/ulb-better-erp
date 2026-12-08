@@ -20,7 +20,29 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
 | SEC-02 | V3 data is stored separately, in a shielded place; an operating error must not let data out: "es kann nicht passieren, dass durch Fehlbedienung Daten raus gehen." | [E] |
 | SEC-03 | Extra IP filters and access, ideally network and technical separation. | [E] |
 | SEC-04 | Two platforms, one can include the data of the other; the switch between them is smooth through click paths; whoever has the right access and is in the right IP network "merkt es im Grunde nicht". | [E] |
-| SEC-05 | Which other information classes exist and which data beyond personnel data is V3. | [U], asked |
+| SEC-05 | There are four classes, V1 to V4: "V1 bis V4". (owner, 2026-12-08 16:59 UTC) | [E] |
+| SEC-06 | V4 is data the university may basically never process, because of a very strong impact on its reputation; only with utmost care and measures: "V4 Daten sind, die wir im Grunde niemals verarbeiten dürfen ... Nur mit äußerster Vorsicht und Maßnahmen." (owner, 2026-12-08 16:59 UTC) | [E] |
+| SEC-07 | The definitions of V1 and V2, and which data beyond personnel data is V3. | [U], not stated; the university's definitions are not invented here |
+
+# Information class per data element [D]
+
+* Every DocType, every field and every typed entity declares its class
+  `V1`, `V2`, `V3` or `V4` in its definition; a missing class is a build
+  error (CI check over Rust models and DocType definition files).
+* A field's class is at least its DocType's class; a document's effective
+  class is the highest of its fields.
+* **V1, V2:** zone N. The platform treats them alike until the owner
+  defines them (SEC-07) [U].
+* **V3:** zone V3 only. The N build refuses to load a V3 definition; a V3
+  custom field cannot be added to a DocType in zone N.
+* **V4:** not processed. The engine refuses any DocType or field declared V4
+  in both zones. Content cannot be classified by software reliably, so a
+  user can mark any artifact "möglicherweise V4": it is hidden at once for
+  everyone except a review role, which deletes it or lowers the class; the
+  action is audited. No V4 support beyond that until the owner names the
+  "Maßnahmen".
+* Deterministic tests: one per rule above (missing class, V3 in N, V4
+  definition, field class below DocType class, flag hides the artifact).
 
 # Design [D]
 
@@ -52,7 +74,8 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 |---|---|---|
 | personnel, skills (ratings per person), training (per person), absences, working time, capacity details (KAP-07) | V3 | personal data of staff [D]; SEC-05 may extend it |
 | capacity commitment "zugesagt / nicht zugesagt" (KAP-06), WIP limit per team (KAP-03) | produced in V3, released to N | see release path below |
-| everything else, including facilities and the phone directory | N | not personnel files [D]; the phone directory holds work numbers only |
+| everything else, including facilities and the phone directory | N | class V1 or V2 [U]; not personnel files [D]; the phone directory holds work numbers only |
+| data of class V4 | none | refused (SEC-06) |
 
 8. **Release path V3 → N** (the only way data leaves V3): a person with the
    release role confirms a named, non-personal value (a commitment flag, a
