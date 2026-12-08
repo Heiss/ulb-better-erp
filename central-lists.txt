@@ -1,0 +1,13 @@
+# Central lists (okf/architecture/patterns/central-lists.md), checked by
+# `cargo xtask central-lists` in the CI job "Fragments and OKF log".
+# A pull request that changes one of these files changes nothing else but
+# other central lists, new stub files (comments only) and documentation:
+# first a small "declare" pull request, then the slice in its own files.
+#
+# Pull requests below this number were opened before the rule.
+since 138
+list crates/core/src/lib.rs     # pub mod and pub use of the core
+list src/lib.rs                 # pub mod of the application
+# src/app.rs joins once its provider list is generated from crates/bundles/* (#129 thread).
+list src/routes/web.rs          # one registry::routes call (#129)
+list src/routes/api.rs          # one registry::routes call (#129)
