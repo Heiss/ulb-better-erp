@@ -21,8 +21,11 @@ okf_version: "0.2"
 * [DocTypes](/architecture/doctypes.md) - user-adaptable document types as a bundle, data in jsonb, no runtime DDL
 * [Security zones](/architecture/zones.md) - zone N and zone V3 for personnel data: two deployments of one code base, separate stores, network separation
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
+* [Identity](/architecture/identity.md) - sign-in through OIDC, local accounts for test and demo, account kinds, sessions, red-team
 * [Organisation units and institutes](/architecture/organisation.md) - one tree, levels as data, visibility between institutes, central and decentral editing, REST endpoints
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
+* [Registry, REST and MCP parity](/architecture/registry.md) - commands, views and switches registered by bundles; one command for REST and MCP; the MCP endpoint
+* [Runtime self-registration](/architecture/patterns/runtime-self-registration.md) - inventory::submit! instead of shared route and tool lists
 * [Registration by directory](/architecture/patterns/registration-by-directory.md) - a new entry is a new file; a build script generates the list
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
@@ -32,6 +35,7 @@ okf_version: "0.2"
 
 # Operations
 
+* [Standing rules](/ops/standing-rules.md) - read first: every problem becomes a deterministic test or CI check; build threads only from the queue
 * [How we work](/ops/workflow.md) - roles, issues and labels, pull requests, review, merge, release, Renovate; adapted from nova-imperium
 * [Repository layout and bundles](/ops/bundles.md) - Laravel application at the root, framework-free core, one Laravel package per bundle
 * [Laravel for Rust](/ops/laravel.md) - framework version, conventions, commands, where it conflicts with the bundle layout

@@ -35,7 +35,10 @@ pub fn open_prs(repo: &str) -> Result<Vec<Pr>, String> {
         let path = format!("repos/{repo}/pulls?state=open&per_page=100&page={page}");
         let output = exec("gh", &["api", &path])?;
         if !output.status.success() {
-            return Err(format!("gh api {path}: {}", String::from_utf8_lossy(&output.stderr).trim()));
+            return Err(format!(
+                "gh api {path}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
         }
         let list: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
         let items = list.as_array().ok_or("gh api: no list")?;
@@ -64,11 +67,18 @@ fn pr_files(repo: &str, number: u64) -> Result<Vec<String>, String> {
         let path = format!("repos/{repo}/pulls/{number}/files?per_page=100&page={page}");
         let output = exec("gh", &["api", &path])?;
         if !output.status.success() {
-            return Err(format!("gh api {path}: {}", String::from_utf8_lossy(&output.stderr).trim()));
+            return Err(format!(
+                "gh api {path}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
         }
         let list: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
         let items = list.as_array().ok_or("gh api: no list")?;
-        files.extend(items.iter().filter_map(|item| item["filename"].as_str().map(str::to_owned)));
+        files.extend(
+            items
+                .iter()
+                .filter_map(|item| item["filename"].as_str().map(str::to_owned)),
+        );
         if items.len() < 100 {
             break;
         }
@@ -97,7 +107,11 @@ pub fn fetch_heads(repo: &str, prs: Vec<Pr>) -> Result<Vec<Head>, String> {
     prs.into_iter()
         .map(|pr| {
             let files = pr_files(repo, pr.number)?;
-            Ok(Head { git_ref: format!("refs/xtask-conflicts/{}", pr.number), pr, files })
+            Ok(Head {
+                git_ref: format!("refs/xtask-conflicts/{}", pr.number),
+                pr,
+                files,
+            })
         })
         .collect()
 }
@@ -107,11 +121,17 @@ pub fn fetch_heads(repo: &str, prs: Vec<Pr>) -> Result<Vec<Head>, String> {
 /// # Errors
 /// `git merge-tree` fails for another reason than a conflict.
 pub fn conflicting_files(a: &str, b: &str) -> Result<Vec<String>, String> {
-    let output = exec("git", &["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b])?;
+    let output = exec(
+        "git",
+        &["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b],
+    )?;
     match output.status.code() {
         Some(0) => Ok(Vec::new()),
         Some(1) => Ok(model::conflicted_files(&String::from_utf8_lossy(&output.stdout))),
-        _ => Err(format!("git merge-tree {a} {b}: {}", String::from_utf8_lossy(&output.stderr).trim())),
+        _ => Err(format!(
+            "git merge-tree {a} {b}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )),
     }
 }
 
@@ -129,7 +149,11 @@ pub fn conflicts(heads: &[Head]) -> Result<Vec<Conflict>, String> {
                 &second.files,
             );
             if !files.is_empty() {
-                found.push(Conflict { a: first.pr.number, b: second.pr.number, files });
+                found.push(Conflict {
+                    a: first.pr.number,
+                    b: second.pr.number,
+                    files,
+                });
             }
         }
     }
@@ -152,7 +176,9 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
     let heads = fetch_heads(&repo, open_prs(&repo).map_err(|e| vec![e])?).map_err(|e| vec![e])?;
     let conflicts = conflicts(&heads).map_err(|e| vec![e])?;
     let prs: Vec<model::Pr> = heads.into_iter().map(|head| head.pr).collect();
-    let problems = options.pr.map_or_else(Vec::new, |pr| model::failures(pr, &prs, &conflicts, &config));
+    let problems = options
+        .pr
+        .map_or_else(Vec::new, |pr| model::failures(pr, &prs, &conflicts, &config));
     let report = model::render(&prs, &conflicts, &config, &problems);
     write_report(options.summary.as_deref(), &report).map_err(|e| vec![e])?;
     if problems.is_empty() { Ok(()) } else { Err(problems) }
@@ -172,4 +198,3 @@ fn write_report(summary: Option<&str>, report: &str) -> Result<(), String> {
             .map_err(|error| error.to_string()),
     }
 }
-

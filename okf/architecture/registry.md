@@ -1,0 +1,118 @@
+---
+type: Architecture
+title: Registry, REST and MCP parity
+description: How bundles register commands, views and switches; how REST and MCP call the same command with the caller's rights; the MCP endpoint (issue 13).
+tags: [architecture, registry, mcp, rest, switches, core]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T19:45:00Z }
+sources:
+  - id: mcp-changelog
+    resource: https://modelcontextprotocol.io/specification/2026-07-28/changelog.md
+    title: MCP 2026-07-28, key changes (stateless, server/discover), read 2026-12-08
+  - id: mcp-http
+    resource: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http.md
+    title: MCP Streamable HTTP 2026-07-28, read 2026-12-08
+  - id: mcp-tools
+    resource: https://modelcontextprotocol.io/specification/2026-07-28/server/tools.md
+    title: MCP tools 2026-07-28, read 2026-12-08
+---
+
+# Requirements
+
+| ID | Requirement | Where |
+|---|---|---|
+| S9 | Feature switches, routes, MCP tools, views registered by bundles | `src/registry/` |
+| G7 | Every bundle outside the core has an on/off switch per instance and per space; off = actions refused, views hidden, data kept | `ulb_core::registry::is_on`, `src/registry/switches.rs` |
+| GRD-14, INT-02 | MCP endpoint in the core, lists only tools of switched-on bundles | `POST /mcp`, `ulb_core::mcp` |
+| INT-01 | Every command reachable through REST with the caller's rights | `src/registry/rest.rs` |
+
+# Design [D]
+
+Decided by Claude under the owner's delegation; overridable.
+
+* **One command, two doors.** A `Command` (bundle, name, method, path,
+  input schema, `run`) is the only implementation of an action. The
+  registry mounts it as a REST route and lists it as an MCP tool with the
+  same name; both doors call `registry::execute` with the signed-in user.
+  Parity holds by construction, and the test
+  `every_api_route_is_a_command_and_every_command_a_route` fails for any
+  hand-written route under `/api/` (known exceptions are listed in the
+  test with a reason). The flow nodes of `automation` will call `execute`
+  too (integration-workflows, "one command layer").
+* **Self-registration with `inventory::submit!`** in the file that defines
+  the command, view group or bundle; no shared list names them
+  ([pattern](/architecture/patterns/runtime-self-registration.md), issue
+  125). `src/routes/web.rs` calls `registry::routes` once.
+* **Input:** one JSON object. REST builds it from the path parameters plus
+  the query (GET, DELETE) or the JSON body (POST, PUT, PATCH); a path
+  parameter of digits becomes a number; a body field that contradicts the
+  path is `422`. MCP passes `arguments` unchanged. Every path parameter
+  must be a required property of the input schema (checked at start).
+* **Errors:** the command fails with the HTTP status REST answers (`403`,
+  `404`, `422`). MCP returns it as a tool error (`isError: true`,
+  `structuredContent: {status, message}`); `5xx` becomes JSON-RPC
+  `-32603` without the message, so server details do not leak.
+* **Names:** `<area>.<action>`, a-z, 0-9, `_`, `.`, 3 to 64 characters,
+  unique; also the MCP tool name (MCP allows `.`).
+* **Switches:** table `bundle_switches` (bundle, space_id, enabled), space
+  0 = instance. No row = on. Instance off wins over every space; a space
+  can only switch off. The core (`core`) has no switch. Commands of a
+  switched-off bundle answer `403` "bundle `x` is switched off" on both
+  doors, also for a call of the unlisted MCP tool (same refusal as REST
+  instead of "unknown tool"). The space is the path parameter
+  `{space_id}`: a command whose input has `space_id` must take it from the
+  path (start check), so a caller cannot leave it out to pass a space
+  switch; the command checks that its resource lies in that space (else
+  `404`). Spaces come with #10. `tools/list` reflects only instance
+  switches (the endpoint is stateless and knows no current space).
+* **Views:** a bundle registers its pages as `Views { bundle, prefix,
+  routes }`; every route lives under its prefix and answers `404` while the
+  bundle is off (instance, or the route's `{space_id}`). Prefixes must not
+  overlap or touch `/api` and `/mcp`. Hiding navigation entries comes with
+  the first bundle that has one.
+* **Who switches:** the console (`bundle:switch <key> on|off [--space N]`,
+  `bundle:list`) until the operator role of #9 exists; then a command
+  `core.switches.update` follows. `core.registry.show` (`GET
+  /api/registry`) lists bundles, switches and commands for every
+  signed-in account.
+* **Start check:** wrong keys, dependencies, names, paths, schemas or view
+  prefixes stop the application at boot (`registry::check`).
+
+# MCP endpoint [D]
+
+* Streamable HTTP, `POST /mcp`, one JSON object per answer, no SSE, no
+  session. Speaks the stateless revision **2026-07-28** (`server/discover`,
+  version and capabilities in `_meta`, `resultType`, `ttlMs`/`cacheScope`)
+  [^mcp-changelog] and, for older clients, `initialize`/`ping` of
+  2025-11-25, 2025-06-18 and 2025-03-26 without `Mcp-Session-Id`.
+* Header checks of 2026-07-28: `MCP-Protocol-Version`, `Mcp-Method`,
+  `Mcp-Name` (Base64 sentinel decoded) must match the body, else `400`
+  `-32020`; unknown version `400` `-32022` with the supported list;
+  unknown method `404` `-32601` [^mcp-http]. `GET`/`DELETE` answer `405`
+  with `Allow: POST`, also without sign-in. An `Origin` header that does
+  not name the request's host and port is `403` (scheme not compared: TLS
+  ends at the proxy).
+* `tools/list` is sorted by name, `cacheScope: private`, `ttlMs: 0`
+  (switches can change any time) [^mcp-tools].
+* Sign-in: the session of the web group (CSRF check passes for
+  same-origin requests). API tokens for MCP clients without a browser
+  come with #89; until then the AI driver uses a signed-in browser
+  context.
+
+# Red-team
+
+| # | Risk | Answer |
+|---|---|---|
+| R1 | A bundle adds a REST route outside the registry, MCP cannot reach it | Parity test over the route table; exceptions need a line with a reason in the test |
+| R2 | A command forgets its rights check | Rights stay in `run`, one place for both doors; tests per command (403/404) run over both doors (`rest_and_mcp_answer_alike`) |
+| R3 | A switch blocks nothing (route added outside `Views` or `execute`) | `every_switch_blocks_every_command_and_view_of_its_bundle` runs over every registered bundle; views outside the prefix are not views of the bundle |
+| R9 | A caller leaves out the space to pass a space switch | `space_id` only as path parameter (start check `SpaceOutsidePath`); generic test switches space 7 off for every bundle |
+| R4 | Tool list leaks commands of switched-off bundles | Not listed; calling them returns the switch refusal |
+| R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
+| R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |
+| R7 | One switch query per command call under 2,000 users | One indexed query (`unique(bundle, space_id)`); cache when the load test shows a need |
+| R8 | Inventory registration depends on linking: a bundle crate that nothing references registers nothing | Bundle crates are listed by the generated provider list (registration-by-directory); the start check and `bundle:list` show what registered |
+
+[^mcp-changelog]: MCP 2026-07-28 changelog.
+[^mcp-http]: MCP Streamable HTTP 2026-07-28.
+[^mcp-tools]: MCP tools 2026-07-28.

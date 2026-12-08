@@ -65,15 +65,19 @@ jobs:
         needs: changes
         runs-on: ubuntu-latest
         timeout-minutes: 30
+        permissions:
+            contents: read
+            pull-requests: read
         steps:
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
                   persist-credentials: false
-            - name: Check fragments and log entries
+            - name: Check fragments, log entries and information classes
               run: |
                   cargo xtask check-changes
                   cargo xtask check-log
+                  cargo xtask check-classes
             - name: Coverage and mutation floors only rise
               if: needs.changes.outputs.base != '' && !contains(github.event.pull_request.labels.*.name, 'owner-review')
               env:
@@ -88,7 +92,16 @@ jobs:
               env:
                   BASE: ${{ needs.changes.outputs.base }}
                   LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+                  QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+                  GH_TOKEN: ${{ github.token }}
               run: |
+                  # A merge_group event carries no labels: read them from the
+                  # pull request named in the queue branch (gh-readonly-queue/main/pr-<n>-<sha>).
+                  if [ -n "$QUEUE_REF" ]; then
+                    number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+                    [ -n "$number" ] || { echo "::error::No pull request number in $QUEUE_REF"; exit 1; }
+                    LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq 'map(.name) | join(",")')
+                  fi
                   changed=$(git diff --name-status "$BASE" HEAD)
                   if echo "$changed" | grep -E '^(M|D|R[0-9]*)\s+okf/log/' ; then
                     echo "::error::okf/log/ entries are never changed or removed; add a new file."; exit 1
@@ -126,7 +139,7 @@ jobs:
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
             - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
               with:
-                  tool: cargo-llvm-cov
+                  tool: cargo-llvm-cov,cargo-mutants
             - run: cargo fmt --all --check
             - run: cargo clippy --workspace --all-targets -- -D warnings
             # One instrumented build runs the tests and measures the lines.
@@ -141,6 +154,12 @@ jobs:
                   : > changed.txt
                   if [ -n "$BASE" ]; then git diff --name-only --diff-filter=AM "$BASE" HEAD -- '*.rs' > changed.txt; fi
                   cargo xtask coverage-gate coverage.json changed.txt
+            # Every Rust file is mutated on the release pull request or excluded on purpose.
+            - name: Every Rust file is visible to cargo-mutants
+              run: |
+                  cargo mutants --list-files --workspace > listed.txt
+                  git ls-files '*.rs' > tracked.txt
+                  cargo xtask mutation-files listed.txt tracked.txt
 
     frontend:
         name: Frontend

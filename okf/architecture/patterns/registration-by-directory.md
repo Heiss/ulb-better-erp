@@ -18,8 +18,8 @@ command `match`, the `mod` list and the usage text.
 
 # Pattern [D]
 
-* Each entry is one module in a directory that holds only such entries
-  (`crates/xtask/src/commands/<name>.rs` or `<name>/mod.rs`).
+* Each entry is one thin wrapper file in a directory that holds only such
+  entries (`crates/xtask/src/commands/<name>.rs`).
 * Each module exports the same small interface (here `USAGE` and
   `run(&[String])`).
 * A build script lists the directory, sorted, and generates the `mod`
@@ -27,18 +27,24 @@ command `match`, the `mod` list and the usage text.
   the file name (`_` becomes `-`), so it cannot differ from the file.
 * The shared file (`main.rs`) only dispatches over the generated registry and
   never names an entry. A test checks the registry is sorted and unique.
-* A single-file command (`commands/<name>.rs`) is a thin wrapper: it reads
-  files and calls a tested module. Logic of a larger command lives in its
-  directory (`commands/<name>/`), with process and network glue in a file
-  named `shell.rs`. One glob each in `.cargo/mutants.toml` excludes the
-  wrappers and every `shell.rs` from mutation, so a new command does not
-  edit that list. **[U]** `coverage-floors.txt` has no globs yet: a new
-  wrapper still needs a line at 0 there.
+* **Limit (found 2026-12-08):** cargo-mutants does not expand `include!`,
+  so modules declared in the generated file are invisible to it and their
+  code is never mutated. Therefore the generated list holds only the
+  single-file wrappers, which read files and call a tested module; the logic
+  of a command is a directory `commands/<name>/` with a real `mod` line in
+  `main.rs` (sorted, one line per command with
+  logic), process and network glue in a file named `shell.rs`. One glob each
+  in `.cargo/mutants.toml` excludes the wrappers and every `shell.rs`.
+  `cargo xtask mutation-files` (CI job "Rust lint and tests") fails on any
+  Rust file that cargo-mutants does not see and no glob excludes, so a
+  generated `mod` list for code with logic cannot slip in again. The coverage gate exempts verified thin wrappers
+  without a floors line (#132), so a new wrapper edits no shared floors file.
 
 # Where it applies next
 
 * `cargo xtask` commands: built (this page's first use).
 * The application's provider list in `src/app.rs` and the client's page
   index: the same mechanism over `crates/bundles/*`
-  ([patterns](/architecture/patterns.md) item 2). **[V]** Built with the
-  first bundle that adds a provider.
+  ([patterns](/architecture/patterns.md) item 2), glue only. Module lists
+  with logic (`src/lib.rs`, `crates/core/src/lib.rs`) keep real `mod`
+  lines; features register at runtime (registry thread, PR #129).

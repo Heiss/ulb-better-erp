@@ -8,7 +8,7 @@ use super::model::{
     BUILDER_LIMIT, Builders, Issue, OWN_PULL_LIMIT, Phase, PullLine, PullSection, Question, Queue, STALE_DAYS,
     Snapshot, Stale,
 };
-use super::order::{inversions, is_own, issue_entries, nightly_entries, ordered, taken_by};
+use super::order::{inversions, is_own, issue_entries, nightly_entries, ordered, taken_by, takes_slot};
 use super::packages::{packages_of, pull_status};
 use std::collections::BTreeMap;
 
@@ -20,10 +20,11 @@ fn pull_section(snapshot: &Snapshot) -> PullSection {
         .filter(|pull| pull_status(pull) == "ready to merge")
         .collect();
     ready.sort_by(|left, right| (&left.created_at, left.number).cmp(&(&right.created_at, right.number)));
+    let slots = own.iter().filter(|pull| takes_slot(pull)).count();
     PullSection {
-        owned: own.len(),
+        owned: slots,
         limit: OWN_PULL_LIMIT,
-        room: own.len() < OWN_PULL_LIMIT,
+        room: slots < OWN_PULL_LIMIT,
         next: ready.first().map(|pull| pull.number),
         lines: own
             .iter()

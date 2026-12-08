@@ -1,6 +1,9 @@
-//! Registers every module in `src/commands/` as a `cargo xtask` command, so a
-//! new command is a new file and never an edit of a shared list
-//! (okf/architecture/patterns/registration-by-directory.md).
+//! Registers every file `src/commands/<name>.rs` as a `cargo xtask` command,
+//! so a new command is a new file and never an edit of a shared list
+//! (okf/architecture/patterns/registration-by-directory.md). Directories in
+//! `src/commands/` hold the logic of a command; they are modules with a real
+//! `mod` line in `main.rs`, because cargo-mutants does not see modules
+//! declared in this generated file.
 
 #![expect(clippy::expect_used, reason = "a build script reports failure by panicking")]
 
@@ -17,14 +20,8 @@ fn main() {
         .filter_map(|entry| {
             let path = entry.path();
             let name = path.file_stem()?.to_str()?.to_owned();
-            let file = if path.is_dir() {
-                path.join("mod.rs")
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                path.clone()
-            } else {
-                return None;
-            };
-            file.is_file().then(|| (name, file.display().to_string()))
+            let is_command = path.is_file() && path.extension().is_some_and(|ext| ext == "rs");
+            is_command.then(|| (name, path.display().to_string()))
         })
         .collect();
     modules.sort();

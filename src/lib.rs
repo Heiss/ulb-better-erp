@@ -3,6 +3,7 @@ pub mod config;
 mod console;
 pub mod events;
 pub mod http;
+pub mod identity;
 pub mod listeners;
 pub mod models;
 pub mod org;
@@ -10,5 +11,8 @@ pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod testing;
+
+// Own group, so slices that add a module above do not touch this line.
+pub mod registry;
 
 pub use app::{configure, create};

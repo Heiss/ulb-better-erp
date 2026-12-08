@@ -1,0 +1,361 @@
+use serde_json::json;
+
+use super::*;
+
+fn switch(bundle: &str, space: u64, enabled: bool) -> Switch {
+    Switch {
+        bundle: bundle.into(),
+        space,
+        enabled,
+    }
+}
+
+fn command(name: &str, method: &str, path: &str) -> CommandSpec {
+    CommandSpec {
+        bundle: "tickets".into(),
+        name: name.into(),
+        method: method.into(),
+        path: path.into(),
+        input_schema: json!({ "type": "object" }),
+    }
+}
+
+#[test]
+fn a_bundle_without_switches_is_on() {
+    assert!(is_on("tickets", None, &[]));
+    assert!(is_on("tickets", Some(7), &[]));
+}
+
+#[test]
+fn the_core_is_always_on() {
+    let off = [switch(CORE, INSTANCE, false), switch(CORE, 7, false)];
+    assert!(is_on(CORE, None, &off));
+    assert!(is_on(CORE, Some(7), &off));
+}
+
+#[test]
+fn an_instance_switch_decides_without_a_space() {
+    assert!(!is_on("tickets", None, &[switch("tickets", INSTANCE, false)]));
+    assert!(is_on("tickets", None, &[switch("tickets", INSTANCE, true)]));
+    assert!(is_on("tickets", None, &[switch("wiki", INSTANCE, false)]));
+}
+
+#[test]
+fn an_instance_switch_that_is_off_wins_over_a_space() {
+    let switches = [switch("tickets", INSTANCE, false), switch("tickets", 7, true)];
+    assert!(!is_on("tickets", Some(7), &switches));
+}
+
+#[test]
+fn a_space_can_switch_a_bundle_off_for_itself_only() {
+    let switches = [switch("tickets", 7, false)];
+    assert!(!is_on("tickets", Some(7), &switches));
+    assert!(is_on("tickets", Some(8), &switches));
+    assert!(is_on("tickets", None, &switches));
+}
+
+#[test]
+fn space_zero_means_the_instance() {
+    assert!(is_on("tickets", Some(INSTANCE), &[switch("tickets", 7, false)]));
+    assert!(!is_on("tickets", Some(INSTANCE), &[switch("tickets", INSTANCE, false)]));
+}
+
+#[test]
+fn valid_declarations_pass() {
+    let commands = [
+        command("tickets.list", "GET", "/api/tickets"),
+        command("tickets.store", "POST", "/api/tickets"),
+        CommandSpec {
+            bundle: CORE.into(),
+            ..command("core.registry.show", "GET", "/api/registry")
+        },
+    ];
+    assert_eq!(check(&commands, &["tickets"]), []);
+}
+
+#[test]
+fn names_follow_the_rule() {
+    for name in ["tickets.list", "org.units.store", "a.b", "x2.y_z"] {
+        assert_eq!(check(&[command(name, "GET", "/api/x")], &["tickets"]), [], "{name}");
+    }
+    let long = format!("a.{}", "b".repeat(63));
+    for name in [
+        "tickets",
+        "Tickets.list",
+        ".list",
+        "list.",
+        "ti-ckets.list",
+        "a b.c",
+        "ab",
+        long.as_str(),
+    ] {
+        assert_eq!(
+            check(&[command(name, "GET", "/api/x")], &["tickets"]),
+            [RegistryError::InvalidName(name.into())],
+            "{name}"
+        );
+    }
+    assert_eq!(
+        check(
+            &[command(&format!("a.{}", "b".repeat(62)), "GET", "/api/x")],
+            &["tickets"]
+        ),
+        []
+    );
+}
+
+#[test]
+fn duplicates_are_refused() {
+    let commands = [
+        command("tickets.list", "GET", "/api/tickets/{ticket}"),
+        command("tickets.list", "GET", "/api/other"),
+        command("tickets.show", "GET", "/api/tickets/{id}"),
+    ];
+    let mut commands = commands.to_vec();
+    for command in &mut commands {
+        command.input_schema =
+            json!({ "type": "object", "properties": { "ticket": {}, "id": {} }, "required": ["ticket", "id"] });
+    }
+    assert_eq!(
+        check(&commands, &["tickets"]),
+        [
+            RegistryError::DuplicateName("tickets.list".into()),
+            RegistryError::DuplicateRoute("tickets.list".into(), "tickets.show".into()),
+        ]
+    );
+}
+
+#[test]
+fn the_same_path_with_another_method_is_no_duplicate() {
+    let commands = [
+        command("tickets.list", "GET", "/api/tickets"),
+        command("tickets.store", "POST", "/api/tickets"),
+    ];
+    assert_eq!(check(&commands, &["tickets"]), []);
+}
+
+#[test]
+fn methods_paths_and_bundles_are_checked() {
+    assert_eq!(
+        check(&[command("tickets.x", "HEAD", "/api/x")], &["tickets"]),
+        [RegistryError::InvalidMethod("tickets.x".into(), "HEAD".into())]
+    );
+    for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        assert_eq!(check(&[command("tickets.x", method, "/api/x")], &["tickets"]), []);
+    }
+    assert_eq!(
+        check(&[command("tickets.x", "GET", "/tickets")], &["tickets"]),
+        [RegistryError::InvalidPath("tickets.x".into(), "/tickets".into())]
+    );
+    assert_eq!(
+        check(&[command("tickets.x", "GET", "/api/x")], &["wiki"]),
+        [RegistryError::UnknownBundle("tickets.x".into(), "tickets".into())]
+    );
+}
+
+#[test]
+fn the_schema_must_be_an_object_schema_with_every_path_parameter_required() {
+    let mut bad = command("tickets.x", "GET", "/api/x");
+    bad.input_schema = json!({ "type": "array" });
+    assert_eq!(
+        check(&[bad], &["tickets"]),
+        [RegistryError::InvalidSchema("tickets.x".into())]
+    );
+
+    let mut missing = command("tickets.show", "GET", "/api/tickets/{ticket}/notes/{note}");
+    missing.input_schema = json!({
+        "type": "object",
+        "properties": { "ticket": { "type": "integer" }, "note": { "type": "integer" } },
+        "required": ["ticket"],
+    });
+    assert_eq!(
+        check(&[missing.clone()], &["tickets"]),
+        [RegistryError::PathParameterNotInSchema(
+            "tickets.show".into(),
+            "note".into()
+        )]
+    );
+
+    missing.input_schema = json!({ "type": "object", "required": ["ticket", "note"] });
+    assert_eq!(
+        check(&[missing.clone()], &["tickets"]).len(),
+        2,
+        "required but no properties"
+    );
+
+    missing.input_schema = json!({
+        "type": "object",
+        "properties": { "ticket": {}, "note": {} },
+        "required": ["ticket", "note"],
+    });
+    assert_eq!(check(&[missing], &["tickets"]), []);
+}
+
+#[test]
+fn path_parameters_and_shapes() {
+    assert_eq!(path_params("/api/a/{x}/b/{y}"), ["x", "y"]);
+    assert_eq!(path_params("/api/a"), [] as [&str; 0]);
+    assert_eq!(route_shape("/api/a/{x}/b/{y}"), "/api/a/{}/b/{}");
+    assert_eq!(route_shape("/api/{x"), "/api/{x");
+}
+
+#[test]
+fn rest_input_merges_body_and_path() {
+    let path = [
+        ("unit".to_owned(), "12".to_owned()),
+        ("key".to_owned(), "abc".to_owned()),
+    ];
+    let input = rest_input(&path, Some(json!({ "name": "A" }))).ok();
+    assert_eq!(
+        input.map(Value::Object),
+        Some(json!({ "name": "A", "unit": 12, "key": "abc" }))
+    );
+}
+
+#[test]
+fn rest_input_accepts_a_body_that_repeats_the_path() {
+    let path = [("unit".to_owned(), "12".to_owned())];
+    let input = rest_input(&path, Some(json!({ "unit": 12 }))).ok();
+    assert_eq!(input.map(Value::Object), Some(json!({ "unit": 12 })));
+}
+
+#[test]
+fn rest_input_refuses_a_body_that_contradicts_the_path() {
+    let path = [("unit".to_owned(), "12".to_owned())];
+    assert_eq!(
+        rest_input(&path, Some(json!({ "unit": 13 }))),
+        Err("`unit` in the body does not match the path".to_owned())
+    );
+}
+
+#[test]
+fn rest_input_needs_an_object_body() {
+    assert_eq!(rest_input(&[], None), Ok(Map::new()));
+    assert_eq!(rest_input(&[], Some(Value::Null)), Ok(Map::new()));
+    assert!(rest_input(&[], Some(json!([1]))).is_err());
+}
+
+#[test]
+fn the_space_comes_from_space_id() {
+    let input = |value| rest_input(&[], Some(value)).unwrap_or_default();
+    assert_eq!(space_of(&input(json!({ "space_id": 7 }))), Some(7));
+    assert_eq!(space_of(&input(json!({ "space_id": "7" }))), None);
+    assert_eq!(space_of(&input(json!({}))), None);
+}
+
+#[test]
+fn parity_gaps_are_api_routes_without_a_command() {
+    let commands = [command("tickets.show", "GET", "/api/tickets/{ticket}")];
+    let routes = [
+        ("GET".to_owned(), "/api/tickets/{id}".to_owned()),
+        ("HEAD".to_owned(), "/api/tickets/{id}".to_owned()),
+        ("DELETE".to_owned(), "/api/tickets/{id}".to_owned()),
+        ("POST".to_owned(), "/api/other".to_owned()),
+        ("GET".to_owned(), "/tickets".to_owned()),
+    ];
+    assert_eq!(
+        parity_gaps(&routes, &commands),
+        [
+            ("DELETE".to_owned(), "/api/tickets/{id}".to_owned()),
+            ("POST".to_owned(), "/api/other".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn query_strings_decode() {
+    let pairs = |query| parse_query(query);
+    assert_eq!(
+        pairs("a=1&b=x+y&c=%C3%A4%2F&flag&&d="),
+        [
+            ("a".to_owned(), "1".to_owned()),
+            ("b".to_owned(), "x y".to_owned()),
+            ("c".to_owned(), "ä/".to_owned()),
+            ("flag".to_owned(), String::new()),
+            ("d".to_owned(), String::new()),
+        ]
+    );
+    assert_eq!(pairs(""), []);
+    assert_eq!(pairs("a=%zz&b=%2&c=%FF&d=2"), [("d".to_owned(), "2".to_owned())]);
+    assert_eq!(pairs("e=%4"), []);
+}
+
+#[test]
+fn query_input_turns_digits_into_numbers() {
+    assert_eq!(
+        query_input("unit=12&name=a1&unit=13"),
+        json!({ "unit": 13, "name": "a1" })
+    );
+    assert_eq!(query_input(""), json!({}));
+}
+
+#[test]
+fn views_need_own_prefixes() {
+    let ok = [("tickets", "/tickets"), ("wiki", "/wiki/pages"), (CORE, "/admin")];
+    assert_eq!(check_views(&ok, &["tickets", "wiki"]), []);
+    for prefix in [
+        "/",
+        "tickets",
+        "/tickets/",
+        "/Tickets",
+        "/api",
+        "/api/x",
+        "/mcp",
+        "/mcp/x",
+        "/a b",
+        "",
+    ] {
+        assert_eq!(
+            check_views(&[("tickets", prefix)], &["tickets"]),
+            [RegistryError::InvalidPrefix("tickets".into(), prefix.into())],
+            "{prefix:?}"
+        );
+    }
+    assert_eq!(check_views(&[("tickets", "/apis")], &["tickets"]), []);
+    assert_eq!(
+        check_views(&[("tickets", "/t")], &[]),
+        [RegistryError::UnknownViewsBundle("tickets".into(), "/t".into())]
+    );
+}
+
+#[test]
+fn views_prefixes_must_not_overlap() {
+    let views = [("tickets", "/t"), ("wiki", "/w"), ("mail", "/t/mail"), ("chat", "/w")];
+    assert_eq!(
+        check_views(&views, &["tickets", "wiki", "mail", "chat"]),
+        [
+            RegistryError::OverlappingPrefix("tickets".into(), "mail".into()),
+            RegistryError::OverlappingPrefix("wiki".into(), "chat".into()),
+        ]
+    );
+    assert_eq!(
+        check_views(&[("tickets", "/t"), ("wiki", "/tt")], &["tickets", "wiki"]),
+        []
+    );
+}
+
+#[test]
+fn prefixes_contain_paths_below_them() {
+    assert!(prefix_contains("/a", "/a"));
+    assert!(prefix_contains("/a", "/a/b"));
+    assert!(!prefix_contains("/a", "/ab"));
+    assert!(!prefix_contains("/a/b", "/a"));
+}
+
+#[test]
+fn a_space_must_be_a_path_parameter() {
+    let mut free = command("tickets.store", "POST", "/api/tickets");
+    free.input_schema = json!({ "type": "object", "properties": { "space_id": { "type": "integer" } } });
+    assert_eq!(
+        check(&[free], &["tickets"]),
+        [RegistryError::SpaceOutsidePath("tickets.store".into())]
+    );
+
+    let mut scoped = command("tickets.store", "POST", "/api/spaces/{space_id}/tickets");
+    scoped.input_schema = json!({
+        "type": "object",
+        "properties": { "space_id": { "type": "integer" } },
+        "required": ["space_id"],
+    });
+    assert_eq!(check(&[scoped], &["tickets"]), []);
+}
