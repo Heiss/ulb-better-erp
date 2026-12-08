@@ -31,13 +31,15 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 
 # Core
 
-Always on, no switch. Only what at least two bundles need.
+Always on, no switch. Only what at least two bundles need. The DocType
+engine is deliberately not in the core (D1 of
+[DocType engine](/architecture/doctypes.md)).
 
 | Part | Requirements | Content |
 |---|---|---|
 | identity | GRD-15, RCH-03, TKT-11 | OIDC sign-in port, sessions, local accounts |
-| organisation | STR-02, GRD-10 | directorate (Direktion), divisions (Dezernate), staff units (Stabsreferate), departments, teams |
-| roles | RCH-01, ANF-04, FLV-11, KAD-07, AUT-09 | roles defined at run time, assignment, permission checks |
+| organisation | STR-02, GRD-10, ORG-01 | directorate (Direktion), divisions (Dezernate), staff units (Stabsreferate), departments, teams; institutes (model open, Q12) |
+| roles | RCH-01, ANF-04, FLV-11, KAD-07, AUT-09, ORG-01 | roles defined at run time, assignment scoped to an organisation unit [V], permission checks |
 | spaces | BRD-05, CHT-08 | spaces (Räume) as the container of board, wiki, files, chat |
 | references | WI-03, UX-05 | typed IDs (`WI-405`), badge resolver registry, links between any artifacts |
 | events | WI-04 | append-only event log per artifact (history, audit, metrics source) |
@@ -64,13 +66,24 @@ Always on, no switch. Only what at least two bundles need.
 | 13 | stakeholder-portal | STK-01..05, ANF-11 | requirements, tickets | - |
 | 14 | automation | AUT-01, 02, 04..12 | approvals, gitlab-sync | - |
 | 15 | ai-agent | AUT-03, TKT-10, KAD-09 (hints), GRD-14 (in-app) | automation, tickets | - |
-| 16 | capacity | KAP-01..07, SVC-07 | work-items | SAP (capacity) |
+| 16 | capacity | KAP-01..07, SVC-07 | work-items, personnel | SAP (capacity) |
 | 17 | service-catalog | SVC-01..11 | board, approvals, capacity | Confluence template |
 | 18 | strategy-okr | STR-01, 03..10 | work-items, approvals | OpenProject (manual) |
 | 19 | flight-levels | FLV-01..12 | strategy-okr, board | - |
 | 20 | cadences-calendar | KAD-01..10, CRM-10, SVC-05 | chat, mail-gateway, capacity | - |
 | 21 | metrics-reports | KPI-01..05 | gitlab-sync, approvals | - |
 | 22 | crm | CRM-01..09 | service-catalog, tickets, files | - |
+| 23 | doctype-engine | ERP-01, ERP-07 | core | ERPNext/Frappe DocTypes |
+| 24 | personnel | ERP-02, KAP-02 (absences) | doctype-engine | SAP HR |
+| 25 | skills | ERP-04 | personnel | SAP / ERPNext skill map |
+| 26 | training | ERP-03 | personnel, skills, approvals | SAP / ERPNext training |
+| 27 | facilities | ERP-05 | doctype-engine | - (scope open, C14) |
+| 28 | telephony | ERP-06 | personnel, facilities | - (scope open, Q10) |
+
+Bundles 23 to 28 come from the owner's message of 2026-12-08 16:37 UTC
+([ERP scope](/requirements/erp-scope.md)); the engine is described in
+[DocType engine](/architecture/doctypes.md). Whether further bundles (crm,
+service-catalog, capacity) also store their data as DocTypes is Q8.
 
 The MCP server (GRD-14) is not a bundle: core owns the MCP endpoint, every
 bundle registers its tools. The AI driver package for Playwright is a dev
@@ -103,6 +116,16 @@ graph TD
   auto --> ai[ai-agent]
   tickets --> ai
   wi --> cap[capacity]
+  core --> dte[doctype-engine]
+  dte --> pers[personnel]
+  pers --> cap
+  pers --> skills
+  pers --> train[training]
+  skills --> train
+  approvals --> train
+  dte --> fac[facilities]
+  pers --> tel[telephony]
+  fac --> tel
   board --> svc[service-catalog]
   approvals --> svc
   cap --> svc
@@ -127,7 +150,8 @@ Topological, the first slice delivers one usable flow per replaced tool:
 1. core, gitlab-sync, work-items, board (Jira core flow).
 2. chat, files, wiki (Confluence core flow).
 3. mail-gateway, approvals, sla-workflows, tickets (OTRS / ticket flow).
-4. capacity (the "SAP" part).
+4. doctype-engine, personnel, then capacity, skills, training, facilities,
+   telephony (the "SAP" part).
 5. requirements, stakeholder-portal, penpot-link.
 6. automation, ai-agent.
 7. service-catalog, crm, strategy-okr, flight-levels, cadences-calendar,

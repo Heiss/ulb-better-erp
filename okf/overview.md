@@ -22,18 +22,22 @@ sources:
 
 # Purpose
 
-An internal platform for the software engineering department of a
-scientific library (ULB) that replaces three tools for its own work:
+An internal platform of a scientific library (ULB), started for its
+software engineering department. Since 2026-12-08 **[E]** the library wants
+to manage its internal processes and its institutes with it, as a two-tier
+library system (ORG-01, [Conflicts](/requirements/conflicts.md) C17). It
+replaces three tools:
 
 * **Jira**: tickets, work items, boards (modules 1, 2, 7 of [req]).
 * **Confluence**: wiki and documentation (module 3 of [req]).
-* **SAP**, limited to people capacity planning (module 12 of [req]) **[U]**:
-  the owner wrote "SAP"; the project topic says "capacity planning for
-  people". Nothing in [req] asks for finance, purchasing or HR master data
-  (GRD-12 excludes costs, GRD-13 excludes assets).
+* **SAP**, configurable like ERPNext through DocTypes: capacity planning,
+  personnel, training, skills, rooms and buildings, telephony **[E]**
+  (owner, 2026-12-08, [ERP scope](/requirements/erp-scope.md)). Still out:
+  costs (GRD-12); assets (GRD-13, but see C14).
 
-GitLab stays the development platform. The platform also acts as a ticket
-system with mail (SMTP, Outlook/Exchange), "like Stalwart" (owner,
+GitLab stays the development platform and the store of work items; the
+platform edits them through its own decisions and actions. The platform
+acts as a ticket system and speaks SMTP and Exchange itself (owner,
 2026-12-08).
 
 # Legend of the markers

@@ -45,7 +45,7 @@ repository-setup thread; this page records the analysis only.
 | nova-imperium | ulb-better-erp **[V]** |
 |---|---|
 | TypeScript, pnpm, Node 26 | Rust workspace (Laravel for Rust, Rust 1.99+), Cargo; TypeScript for the React client, e2e and the AI driver |
-| SQLite (better-sqlite3) | PostgreSQL (C3, pending Q2) |
+| SQLite (better-sqlite3) | PostgreSQL [E owner 2026-12-08] |
 | Svelte client | Inertia + React + TypeScript of Laravel for Rust [E framework, V client]; Vitest + Stryker stay for the client |
 | Switch per game round | Switch per instance and per space |
 | "Abuse potential" per feature | "Rights and privacy" per bundle: who sees what (RCH-02, KAP-07, KPI-05), personal data (G1) |

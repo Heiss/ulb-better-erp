@@ -34,7 +34,13 @@ blocking item is listed in [Open points](/open-points.md).
   touches few files; the version is pinned exactly, Renovate opens majors and
   0.x minors only on the owner's tick, as in nova-imperium.
 
-## C2 GitLab: data platform vs development platform - blocks: yes (Q1)
+## C2 GitLab: data platform vs development platform - settled
+
+* **[E]** (owner, 2026-12-08 16:37): GitLab is the store of work items; the
+  platform also changes them through its decisions and actions. The
+  proposal below holds; writes go to GitLab first, the read model follows
+  through webhooks.
+
 
 * GRD-01, GRD-07, GRD-09 [E]: GitLab is the data platform; work items, even
   without code, are stored in GitLab; the platform is a second view.
@@ -48,7 +54,11 @@ blocking item is listed in [Open points](/open-points.md).
   work items, the platform keeps a projection updated by webhooks, writes
   go to GitLab first. This keeps GRD-01 and meets TKT-04.
 
-## C3 Storage: SQLite vs thousands of concurrent users - blocks: yes (Q2)
+## C3 Storage: SQLite vs thousands of concurrent users - settled
+
+* **[E]** (owner, 2026-12-08): "PostgreSQL ist super." GRD-02 (SQLite)
+  counts as changed. PostgreSQL is also the default of Laravel for Rust.
+
 
 * GRD-02 [E]: enrichment in SQLite. Prototype assumption: chat in SQLite.
 * S10 [E]: thousands of concurrent users.
@@ -59,7 +69,19 @@ blocking item is listed in [Open points](/open-points.md).
   for the single-binary developer mode. This replaces an [E] and needs the
   owner.
 
-## C4 Mail "like Stalwart" - blocks: yes (Q3)
+## C4 Mail "like Stalwart" - settled in part, direction open (Q7)
+
+* **[E]** (owner, 2026-12-08 16:37): "Die Plattform spricht selbst Exchange
+  und smtp." No mail server between the platform and Exchange.
+* **[U]** Direction: (1) the platform is a client of the ULB's Exchange
+  (EWS or Graph for mail and calendar, SMTP out); or (2) the platform is a
+  server Outlook connects to. (1) is the size of a bundle, (2) the size of
+  a product. Working decision **[V]**: (1).
+* **[V]** Test environment: Stalwart 1.2 implements EWS, ActiveSync and
+  MAPI over HTTP, so it can stand in for Exchange in CI. Whether its EWS
+  matches Exchange closely enough for our calls is [U].
+* Earlier analysis, kept for the record:
+
 
 * TKT-11 [E]: requests also without login, by mail. KAD-08 [E]: announce by
   mail. SVC-05 [E, partly open]: Exchange hard to connect, Stalwart with a
@@ -103,7 +125,13 @@ blocking item is listed in [Open points](/open-points.md).
   and requesters. Writes of stakeholders go to GitLab with a technical
   account; the platform audit names the person (as [req] GRD-15 notes).
 
-## C7 "SAP alternative" vs ERPNext - blocks: no
+## C7 "SAP alternative" vs ERPNext - changed
+
+* **[E]** (owner, 2026-12-08 16:37): the SAP alternative is configurable
+  like ERPNext and covers personnel, training, skills, rooms and buildings,
+  telephony ([ERP scope](/requirements/erp-scope.md)). The text below is
+  the earlier state.
+
 
 * KAP-05 [E]: working times will be in ERPNext. KAP-02 [E]: absences by
   hand.
@@ -129,6 +157,53 @@ blocking item is listed in [Open points](/open-points.md).
 * **[V]** Like nova-imperium: no names, mails, internal hostnames, tokens
   in the repository; seed data is invented and marked as such. The
   requirements file itself is not committed; the OKF cites requirement IDs.
+
+## C14 Rooms and buildings vs "kein Asset-Management" - blocks: yes (Q9)
+
+* GRD-13 [E]: "Lass Asset raus."
+* ERP-05 [E]: room and building management.
+* Rooms and buildings are usually part of facility or asset management.
+* **[V]** Reading: rooms and buildings as places (structure, capacity,
+  equipment as text, booking for cadences KAD-*), no inventory of devices,
+  no depreciation.
+
+## C15 ERPNext as data source vs a platform that does what ERPNext does - blocks: yes (Q11)
+
+* KAP-05 [E]: working times will be kept in ERPNext ("wir werden erpnext
+  nutzen").
+* ERP-01, ERP-02 [E]: the platform has personnel management, configurable
+  like ERPNext.
+* Either ERPNext stays the HR system and the platform imports, or the
+  platform replaces it for the department. **[V]** Platform keeps
+  personnel data for the department, ERPNext import stays as a port.
+
+## C16 Personnel data in a tool without a staff council agreement - blocks: production, not the test environment
+
+* G1 already noted it for capacity; ERP-02 to ERP-06 add personnel files,
+  training and skills ratings. **[V]** Test data only; the personnel
+  bundles are off by default; field-level rights (D6).
+
+## C17 A department tool vs the whole two-tier library - blocks: yes (Q12)
+
+* [req] is written for the software engineering department and its
+  stakeholders; SVC-10 [E] keeps the service catalog to the ULB.
+* ORG-01 [E] (owner, 2026-12-08 16:39): the whole library's internal
+  processes and its institutes.
+* **[U]** Reading of "zweischichtig": a central library plus institute
+  libraries of the university. Not confirmed.
+* What it changes, by model:
+
+| Topic | Institutes only as records of the central library | Institutes work in the system themselves |
+|---|---|---|
+| Rights | roles as today, institutes are organisation units and CRM-like records | every role assignment is scoped to an organisation unit; an institute admin role; data of one institute invisible to another by default |
+| DocTypes | one set of definitions and overlays | overlays per institute (like Frappe's per-site customization), shared standard definitions |
+| Organisation model (STR-02) | add institutes as a branch outside the line organisation | organisation tree with two roots or a tenant level above it |
+| Load target (Q4) | staff of the central library | plus staff of all institutes; numbers needed |
+| Data protection (G1, C16) | unchanged | processing for other units of the university, separate agreement likely [U] |
+
+* **[V]** Build rights and DocType overlays scoped to an organisation unit
+  from the start, as that is cheap now and expensive later; whether
+  institutes get their own users stays open until Q12.
 
 # Conflicts inside the requirements file
 

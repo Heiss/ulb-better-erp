@@ -11,12 +11,18 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 
 | ID | Topic | Options (recommended first) | Working state |
 |---|---|---|---|
-| Q1 | GitLab as store of work items (C2) | (a) GitLab stays system of record, platform keeps a webhook-fed read model; (b) platform owns tickets and work items, links to GitLab issues/MRs; (c) platform owns everything, GitLab only for code | (a) |
-| Q2 | Database (C3) | (a) PostgreSQL, SQLite only for dev mode (PostgreSQL is the default of Laravel for Rust, SQLite and MySQL are features); (b) SQLite only, one instance; (c) both supported in production | (a) |
-| Q3 | "Wie Stalwart" (C4) | (a) platform is a client of a function mailbox (SMTP out, IMAP/Exchange in), Stalwart as test mail server; (b) Stalwart runs next to the platform as its mail and calendar server for users; (c) platform speaks Exchange protocols itself | (a) |
-| Q4 | Load target (G3) | (a) 2,000 concurrent sessions, p95 read < 300 ms, write < 1 s; (b) 5,000; (c) 500; (d) other numbers | (a) |
+| Q1 | GitLab as store of work items (C2) | Decided [E] (owner, 2026-12-08): GitLab is the store; the platform edits through its decisions and actions | settled |
+| Q2 | Database (C3) | Decided [E] (owner, 2026-12-08): PostgreSQL | settled |
+| Q3 | "Wie Stalwart" (C4) | Decided [E] (owner, 2026-12-08): the platform speaks Exchange and SMTP itself; direction in Q7 | settled in part |
+| Q4 | Load target (G3); grows with Q12 | (a) 2,000 concurrent sessions, p95 read < 300 ms, write < 1 s; (b) 5,000; (c) 500; (d) other numbers | (a) |
 | Q5 | Web client (C1) | Decided [E] (owner, 2026-12-08): Laravel for Rust for backend and client, beta accepted; client Inertia + React + TypeScript as its default [V] | settled |
-| Q6 | "SAP" (S1) | (a) only people capacity planning (module 12); (b) also time tracking; (c) also HR master data | (a) |
+| Q6 | "SAP" (S1) | Decided [E] (owner, 2026-12-08): configurable like ERPNext with DocTypes; personnel, training, skills, rooms and buildings, telephony ([ERP scope](/requirements/erp-scope.md)) | settled |
+| Q7 | Exchange direction (C4) | (a) platform is a client of the ULB Exchange (EWS/Graph, SMTP out); (b) platform is a server Outlook connects to | (a) |
+| Q8 | Which bundles store data as DocTypes | (a) ERP bundles 23-28 plus crm and the service core data set; flow bundles typed with custom fields; (b) everything on DocTypes like Frappe; (c) only ERP bundles 23-28 | (a) |
+| Q9 | Rooms and buildings vs GRD-13 (C14) | (a) places with structure, capacity, booking, no inventory; (b) also equipment inventory; (c) full facility management | (a) |
+| Q10 | "Telefon" (ERP-06) | (a) phone directory: numbers per person, room, team, with click-to-call links; (b) plus call log from the PBX (which PBX?); (c) plus softphone in the browser | (a) |
+| Q12 | Institutes (C17) | (a) institutes work in the system with their own users, rights and data separation; (b) the central library manages them only as records | (a) is built for in the rights model either way [V]; open |
+| Q11 | ERPNext (C15) | (a) platform holds personnel data of the department, ERPNext import as a port; (b) ERPNext stays the HR system, platform imports only | (a) |
 
 # B. Taken from the requirements file, still open
 

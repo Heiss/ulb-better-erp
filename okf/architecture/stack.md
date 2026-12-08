@@ -36,11 +36,11 @@ All entries are **[V]** unless marked. Versions were checked on 2026-12-08.
 | Concern | Choice | Why |
 |---|---|---|
 | Framework | Laravel for Rust, beta, docs 0.x [^laravel], full stack: server and client [E owner 2026-12-08] | Routing, middleware, sessions, DB, migrations, models, queues, mail, notifications, broadcasting, policies, feature flags, testing helpers; built on Axum and Tokio; Rust 1.99+; CLI `laravel` |
-| Database | PostgreSQL (crate feature `database-postgres`, the framework default) | Thousands of concurrent users (C3); SQLite feature only for dev mode; pending Q2 |
+| Database | PostgreSQL (crate feature `database-postgres`, the framework default) [E owner 2026-12-08] | Thousands of concurrent users (C3); `jsonb` for DocType data ([DocType engine](/architecture/doctypes.md)) |
 | Realtime | the framework's broadcasting [U: transport not documented on the installation page]; else SSE with PostgreSQL `LISTEN/NOTIFY` | Chat (CHT-01), board updates; stateless app instances scale out |
 | Jobs | the framework's queue (database table) | Outbox, mail intake, GitLab webhook processing |
 | GitLab | REST + GraphQL client, webhooks into a read model | GRD-01 with TKT-04 speed (C2) |
-| Mail | the framework's mail for SMTP out [U: driver]; IMAP in (`async-imap`); Stalwart container in test env [^stalwart] | C4 reading 1 |
+| Mail and calendar | the platform speaks SMTP and Exchange itself [E owner 2026-12-08]: SMTP out (framework mail [U: driver]), Exchange as client via EWS or Graph (Q7); Stalwart 1.2 as Exchange stand-in in CI [^stalwart] [U] | C4 |
 | JS sandbox | `deno_core` (V8) per run in an isolated worker process/container, tools as ops only | AUT-06 JavaScript [E], AUT-07 isolation [E]; the prototype assumed a Deno-like runtime |
 | MCP | `rmcp` 3.x [^rmcp], streamable HTTP, rights of the calling person | GRD-14 [E] |
 | Config | fails hard on an invalid value, `NAME` and `NAME_FILE` exclusive | As nova-imperium [E there] |

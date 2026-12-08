@@ -37,13 +37,14 @@ not the product, so 154 product requirements.
 | RCH | Roles, rights | 3 | 3 | 0 | 0 | core (roles) |
 | UX | Usability, design | 6 | 6 | 0 | 0 | core (shell), all bundles |
 | VOR | Concept phase | 4 | 3 | 0 | 0 (1 done) | not product |
+| ERP | ERP scope of 2026-12-08 (owner message, not in the file) | 7 | 7 | 0 | 0 | doctype-engine, personnel, skills, training, facilities, telephony |
 
 # Which tool each module replaces **[V]**
 
 * **Jira:** BRD, WI, TKT, AUT, parts of ANF. (Jira Service Management for TKT.)
 * **Confluence:** CHT-06, CHT-08, ANF (documents with approvals), SVC (the
   "Confluence-Vorlage Servicekatalog", open question in [req] section 18).
-* **SAP (capacity only, [U]):** KAP, SVC-07.
+* **SAP:** KAP, SVC-07, ERP-01 to ERP-07 (configurable like ERPNext).
 * **OTRS:** TKT (TKT-01 [E]).
 * **Not a replacement, new:** STR, FLV, KAD, KPI, CRM, STK.
 
