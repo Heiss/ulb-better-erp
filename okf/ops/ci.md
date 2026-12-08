@@ -66,9 +66,22 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   coverage-gate` fails a pull request when a Rust file it adds or changes
   has less than **80 %** of its lines covered (listed exceptions in
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
-  floor. `cargo xtask ratchet` fails when a pull request lowers or removes
+  floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`.
+  the label `owner-review`. A path without a line has the default floor
+  (80 %): a new line below it is a lowering, and removing a line below it
+  is a raise.
+* **[D]** A file that holds nothing but `#[model]` structs is exempt from
+  the coverage gate and from its `TOTAL`, without a line in
+  `coverage-floors.txt`. llvm-cov counts the macro expansion (closures in
+  the generated `refresh`/`update_values` and the `Model::META` timestamp
+  entries), which no successful call runs: `src/org/models.rs` stayed at
+  8.3 % with a round-trip test of every model. `coverage::is_model_only`
+  verifies the source (only comments, `use`, `#[model]`/`#[default]`/
+  `#[serde]` attributes, `pub struct` headers and `pub` fields), so the
+  exemption cannot cover a file with logic, and a manual exception needs
+  the owner. Each model still needs its round-trip test
+  ([Testing](/ops/testing.md)).
 * **[V]** Red team: line coverage shows that code ran, not that a test
   checks its result; an assertion-free test passes the gate. Mitigations:
   the code-review skill checks assertions in review; the nightly complete mutation

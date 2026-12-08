@@ -1,17 +1,15 @@
 # Line coverage floors for `cargo xtask coverage-gate` (okf/ops/ci.md).
 # TOTAL counts every file except those listed at 0.
 # A Rust file changed by a pull request must reach 80 % unless listed here.
+# Files with nothing but #[model] structs need no line: the gate verifies
+# their source and exempts them (coverage::is_model_only). A new line below
+# 80 counts as a lowering for `cargo xtask ratchet`.
 # Floors only rise: `cargo xtask ratchet` rejects a lowered or removed line
 # unless the pull request carries the label owner-review.
 TOTAL 83
 # Entry points run in the E2E job, not in unit tests.
 src/main.rs 0
 crates/xtask/src/main.rs 0
-# Declarative #[model] structs only. Measured 8.3 % (1 of 12 lines) also
-# with a round-trip test (create, find, update!, refresh per model): the
-# 11 lines are closures inside the generated refresh/update_values and the
-# Model::META timestamp entries, which no successful call reaches.
-src/org/models.rs 0
 # Thin shell around gh, git and the clock; the queue logic is tested with fakes.
 crates/xtask/src/queue/shell.rs 0
 # Command wrappers and shell glue: they read files, start gh and git, and run
