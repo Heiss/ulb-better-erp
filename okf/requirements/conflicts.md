@@ -69,7 +69,7 @@ blocking item is listed in [Open points](/open-points.md).
   for the single-binary developer mode. This replaces an [E] and needs the
   owner.
 
-## C4 Mail "like Stalwart" - settled in part, direction open (Q7)
+## C4 Mail "like Stalwart" - settled; direction decided [D] (Q7)
 
 * **[E]** (owner, 2026-12-08 16:37): "Die Plattform spricht selbst Exchange
   und smtp." No mail server between the platform and Exchange.
@@ -158,7 +158,7 @@ blocking item is listed in [Open points](/open-points.md).
   in the repository; seed data is invented and marked as such. The
   requirements file itself is not committed; the OKF cites requirement IDs.
 
-## C14 Rooms and buildings vs "kein Asset-Management" - blocks: yes (Q9)
+## C14 Rooms and buildings vs "kein Asset-Management" - decided [D] (Q9)
 
 * GRD-13 [E]: "Lass Asset raus."
 * ERP-05 [E]: room and building management.
@@ -167,7 +167,7 @@ blocking item is listed in [Open points](/open-points.md).
   equipment as text, booking for cadences KAD-*), no inventory of devices,
   no depreciation.
 
-## C15 ERPNext as data source vs a platform that does what ERPNext does - blocks: yes (Q11)
+## C15 ERPNext as data source vs a platform that does what ERPNext does - decided [D] (Q11)
 
 * KAP-05 [E]: working times will be kept in ERPNext ("wir werden erpnext
   nutzen").
@@ -183,7 +183,7 @@ blocking item is listed in [Open points](/open-points.md).
   training and skills ratings. **[V]** Test data only; the personnel
   bundles are off by default; field-level rights (D6).
 
-## C17 A department tool vs the whole two-tier library - settled in part
+## C17 A department tool vs the whole two-tier library - settled; visibility decided [D] (Q12)
 
 * **[E]** (owner, 2026-12-08 16:40): "Beides. Eigene Nutzer arbeiten darin
   und zentral und dezentral werden die Daten bearbeitet." Both columns of
