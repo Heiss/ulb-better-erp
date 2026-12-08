@@ -27,14 +27,17 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
 * Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;
-  `security-extended`), `mutation.yml` (complete mutation run, called by
-  the release pull request or started by hand; no schedule).
+  `security-extended`), `mutation.yml` (complete mutation run: every
+  night on `main` at 02:23 UTC, called by the release pull request, or
+  started by hand).
 
 # Fast iteration: mutation only on the release pull request
 
 * **[E]** Pull requests, the merge queue and pushes to `main` run no
   mutation tests; the heavy tests run on the release pull request (owner,
-  2026-12-08 18:15 UTC). Reason given by the owner: in the reference
+  2026-12-08 18:15 UTC) and every night on `main` as the safety net, so
+  errors surface before the release pull request (owner, 18:28 UTC). A red
+  night opens or updates one issue (label `blocks-ci`), fixed first. Reason given by the owner: in the reference
   project the mutation runs took up to about 3 hours of waiting and blocked
   fast iteration; reworking afterwards is preferred to waiting.
 * **[E]** The release pull request runs the mutation setup of the reference
@@ -49,9 +52,11 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     `--shard k/n` split instead of the reference's weighted, stable shard
     plan (scripts/mutation-shards.ts), its caches and weights, and the
     re-run of static mutants, which are Stryker-specific; the reference's
-    nightly schedule and its failure issues are dropped (no nightly run,
-    owner 18:15 UTC); the reference's release pull request runs no mutation
-    job (#387 there), here it is the only one that does.
+    release pull request runs no mutation job (#387 there), here it does.
+    Taken over as well: the nightly run and its two issues (floor missed,
+    run failed before the gate).
+  * Not ported yet: the reference's culprit search for a red night
+    (`night-culprit.yml`, halving the merges since the last green night).
   * Not verified yet: run time of the 12 shards on this workspace and
     whether 12 parallel jobs plus the other jobs stay within the
     concurrency limit of the organisation's runners.
@@ -65,8 +70,9 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   the label `owner-review`.
 * **[V]** Red team: line coverage shows that code ran, not that a test
   checks its result; an assertion-free test passes the gate. Mitigations:
-  the code-review skill checks assertions in review; the complete mutation
-  run on the release pull request finds weak tests before a release, and
+  the code-review skill checks assertions in review; the nightly complete mutation
+  run on `main` finds weak tests within a day, the release pull request
+  before a release, and
   the fixes land through pull requests into `main` (owner: rework after).
   Branch coverage (reference: 85 %) needs a nightly Rust toolchain and is
   left out.
