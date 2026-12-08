@@ -75,14 +75,21 @@ sources:
     `"[gelöscht]"`, may blank `actor_name`, and leaves id, artifact, actor
     account, action, source, external ID, times and `fields` untouched.
     The trigger lets an UPDATE through only with the flag, as the owner,
-    and with those columns unchanged.
+    with those columns unchanged, every changed value of `before`/`after`
+    equal to `"[gelöscht]"` (same keys) and `actor_name` unchanged or NULL;
+    so even the owner with the flag cannot forge values. The function names
+    every table with its schema and searches `pg_temp` last (no stand-in by
+    a temporary table) and refuses a call that changes nothing.
   * Every redaction appends an event `redacted` (source `platform`, the
     redacting account or the system; `fields` = the named fields;
     `after` = event ID, reason, whether the name was blanked; no values).
   * Roles: `ulb_maintenance` may execute the function, nobody else
     (`REVOKE ... FROM PUBLIC`); `ulb_runtime` is the runtime role of #147.
     The migration creates both (NOLOGIN) when its account may create
-    roles; otherwise the deployment does.
+    roles; otherwise the deployment creates them before migrating, and the
+    migration fails without `ulb_maintenance` (no silent missing grant).
+    `redact` gives the caller its own role back afterwards (not
+    `RESET ROLE`, which could widen rights to the login role).
   * Operators run `events:redact <event> --field <f> ... --reason <text>
     [--blank-actor-name] [--by <account>]`; it takes the role
     `ulb_maintenance` for the one call, so it works only with a database
@@ -93,9 +100,11 @@ sources:
     actor name blanked, refusals change nothing, the flag alone does not
     open the table, runtime role gets "permission denied", maintenance
     role cannot UPDATE directly, DELETE still refused, console command).
-  * [U] Until #147, the application connects as the table's owner and
-    could set the flag itself and change values directly; the trigger
-    still refuses any change of the other columns.
+  * [U] Until #147, the application connects as the table's owner: it
+    could set the flag itself and blank values without a `redacted` event
+    (never write other values), and `events:redact` runs with the app's
+    own account. #147 adds the check that the runtime account gets
+    "permission denied".
   * Reason: the bundles decide which fields hold personal data, so a key
     per data subject (crypto-shredding) would need encryption in every
     bundle, break JSON queries and metrics, and still leak through

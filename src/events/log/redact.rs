@@ -64,6 +64,9 @@ pub async fn redact(request: Redaction) -> laravel::Result<Result<u64, Redaction
     let reason = request.reason;
     let now = laravel::now().timestamp();
     let id = db::transaction(async move |tx| {
+        // The caller's role comes back afterwards: `RESET ROLE` would return
+        // to the login role, which may have more rights than the caller had.
+        let previous = db::query!(tx, "SELECT current_setting('role')").scalar::<String>().await?.unwrap_or_else(|| "none".to_owned());
         tx.query("SET LOCAL ROLE ulb_maintenance").statement().await?;
         let id = db::query!(
             tx,
@@ -71,7 +74,7 @@ pub async fn redact(request: Redaction) -> laravel::Result<Result<u64, Redaction
         )
         .scalar::<i64>()
         .await?;
-        tx.query("RESET ROLE").statement().await?;
+        db::query!(tx, "SELECT set_config('role', {previous}, true)").statement().await?;
         Ok(id)
     })
     .await?;

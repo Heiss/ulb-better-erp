@@ -282,3 +282,138 @@ async fn operators_redact_from_the_console(app: Application) {
         .await
         .assert_failed();
 }
+
+#[laravel::test]
+async fn the_flag_does_not_let_the_owner_forge_values_or_names(_app: Application) {
+    let event = personal_event().await;
+    let id = event.id;
+    for change in [
+        "after = '{\"name\": \"forged\", \"email\": \"x\", \"role\": \"staff\"}'::jsonb",
+        "after = '{\"name\": \"[gelöscht]\"}'::jsonb",
+        "actor_name = 'Mallory'",
+        "before = NULL",
+    ] {
+        let sql = format!(
+            "WITH flag AS (SELECT set_config('ulb.redacting', 'on', true)) \
+             UPDATE artifact_events SET {change} FROM flag WHERE id = {id}"
+        );
+        let result = db::transaction(async |tx| tx.query(db::sqlx::AssertSqlSafe(sql.clone())).statement().await).await;
+        let error = result.expect_err("refused");
+        assert!(error.to_string().contains("append-only"), "{change}: {error}");
+    }
+}
+
+#[laravel::test]
+async fn the_log_survives_truncate_after_the_trigger_change(_app: Application) {
+    personal_event().await;
+    let error = db::query!("TRUNCATE artifact_events")
+        .statement()
+        .await
+        .expect_err("refused");
+    assert!(error.to_string().contains("append-only"), "{error}");
+}
+
+#[laravel::test]
+async fn only_the_maintenance_role_holds_the_grant(_app: Application) {
+    let signature = "artifact_events_redact(bigint,jsonb,boolean,text,bigint,timestamp)";
+    for (role, allowed) in [("ulb_maintenance", true), ("ulb_runtime", false)] {
+        let granted = db::query!("SELECT has_function_privilege({role}, {signature}, 'EXECUTE')")
+            .scalar::<bool>()
+            .await
+            .expect("database");
+        assert_eq!(granted, Some(allowed), "{role}");
+    }
+}
+
+#[laravel::test]
+async fn a_temporary_table_cannot_stand_in_for_the_log(app: Application) {
+    let event = personal_event().await;
+    let id = event.id;
+    db::query!("SET LOCAL ROLE ulb_maintenance")
+        .statement()
+        .await
+        .expect("role");
+    db::query!(
+        "CREATE TEMP TABLE artifact_events (id bigserial PRIMARY KEY, artifact_prefix text, artifact_number bigint,
+             actor_id bigint, actor_name text, action text, source text, external_id text, occurred_at timestamp,
+             recorded_at timestamp, before jsonb, after jsonb, fields jsonb)"
+    )
+    .statement()
+    .await
+    .expect("temp table");
+    db::query!(
+        "INSERT INTO pg_temp.artifact_events (id, artifact_prefix, artifact_number, action, source, after, fields)
+         VALUES ({id}, 'RX', 1, 'x', 'platform', jsonb_build_object('email', 'decoy'), '[]')"
+    )
+    .statement()
+    .await
+    .expect("decoy row");
+    db::query!(
+        "SELECT artifact_events_redact({id}, '[\"email\"]'::jsonb, false, 'Antrag nach Art. 17', NULL, now()::timestamp)"
+    )
+    .statement()
+    .await
+    .expect("redacted");
+    let decoy = db::query!("SELECT after->>'email' FROM pg_temp.artifact_events WHERE id = {id}")
+        .scalar::<String>()
+        .await
+        .expect("database");
+    assert_eq!(decoy.as_deref(), Some("decoy"), "the temporary table was not touched");
+    db::query!("DROP TABLE pg_temp.artifact_events")
+        .statement()
+        .await
+        .expect("drop");
+    db::query!("RESET ROLE").statement().await.expect("reset");
+    app.assert_database_count("public.artifact_events", 2).await;
+    assert_eq!(value(reload(event.id).await.after.as_ref())["email"], REDACTED);
+}
+
+#[laravel::test]
+async fn the_function_refuses_a_redaction_that_changes_nothing(_app: Application) {
+    let event = personal_event().await;
+    log::redact(Redaction {
+        fields: Vec::new(),
+        blank_actor_name: true,
+        ..request(&event, &[])
+    })
+    .await
+    .expect("database")
+    .expect("redacted");
+    let id = event.id;
+    db::query!("SET LOCAL ROLE ulb_maintenance")
+        .statement()
+        .await
+        .expect("role");
+    let error = db::query!(
+        "SELECT artifact_events_redact({id}, '[]'::jsonb, true, 'Antrag nach Art. 17', NULL, now()::timestamp)"
+    )
+    .statement()
+    .await
+    .expect_err("the name is blank already");
+    assert!(error.to_string().contains("nothing to redact"), "{error}");
+}
+
+#[laravel::test]
+async fn a_redaction_gives_the_caller_its_own_role_back(_app: Application) {
+    let event = personal_event().await;
+    let role = format!("ulb_test_{}", event.id);
+    for sql in [
+        format!("CREATE ROLE {role} NOLOGIN"),
+        format!("GRANT SELECT, INSERT ON artifact_events TO {role}"),
+        format!("GRANT ulb_maintenance TO {role}"),
+        format!("SET LOCAL ROLE {role}"),
+    ] {
+        db::transaction(async |tx| tx.query(db::sqlx::AssertSqlSafe(sql.clone())).statement().await)
+            .await
+            .expect(&sql);
+    }
+    log::redact(request(&event, &["email"]))
+        .await
+        .expect("database")
+        .expect("redacted");
+    let current = db::query!("SELECT current_user::text")
+        .scalar::<String>()
+        .await
+        .expect("database");
+    assert_eq!(current.as_deref(), Some(role.as_str()));
+}
