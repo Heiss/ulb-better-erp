@@ -45,9 +45,11 @@ sources:
 * **[D]** Zone band: the shell shows a red band "V3 – geschützter Bereich"
   when the shared page prop `zone` is `v3` (any case). Zone N sends nothing.
   Who sets the prop comes with the V3 deployment.
-* **[U]** Z1 asks for a *permanent* band. Pages without the shell (sign-in)
-  do not show it yet, and no browser test runs a V3 page. Both come with
-  the V3 deployment, which provides the prop.
+* **[D]** The V3 band shows on every page of the V3 zone, the sign-in page
+  included: a user must see which zone they sign in to (coordinator,
+  2026-12-08). Not built yet: pages without the shell (sign-in) do not show
+  it, and no browser test runs a V3 page. Both come with the V3 build, which
+  provides the prop (follow-up issue).
 * **[D]** Signed-in user and "Abmelden" (POST `/logout`) appear at the foot
   of the navigation when the shared prop `auth.user` is set (contract with
   issue 8).

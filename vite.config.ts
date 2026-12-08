@@ -17,12 +17,15 @@ export default defineConfig({
         ignorePatterns: ['**/*.md', 'resources/views/**'],
     },
     plugins: lazyPlugins(() => [
-        laravel({
-            input: 'resources/js/app.tsx',
-            refresh: ['resources/views/**'],
-            // The Rust server uses HTTP by default.
-            detectTls: false,
-        }),
+        // Unit tests need no Laravel integration; its plugin refuses to start in CI outside a build.
+        process.env.VITEST
+            ? []
+            : laravel({
+                  input: 'resources/js/app.tsx',
+                  refresh: ['resources/views/**'],
+                  // The Rust server uses HTTP by default.
+                  detectTls: false,
+              }),
         inertia(),
         react(),
         tailwindcss(),
