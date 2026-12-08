@@ -1,9 +1,12 @@
 //! Append-only event log per artifact (#12, WI-04) over the Rust API,
 //! REST and MCP, and the database's refusal of every change. The fixture
 //! type `EV` exists only in this test binary: numbers 1 to 3 exist, 4
-//! exists but only the account named [`ALLOWED`] sees it. The pure rules are tested in
-//! `crates/core/src/events_tests.rs`.
+//! exists but only the account named [`ALLOWED`] sees it. The fixture type
+//! `EVS` has scopes (#148): every account sees `EVS-1` and the scope
+//! `space:open`, only [`ALLOWED`] sees `space:closed`. The pure rules are
+//! tested in `crates/core/src/events_tests.rs`.
 
+use app::events::log::scopes::{self, ScopeFuture, ScopeLookup, ScopedType};
 use app::events::log::{self, AppendError, ArtifactEvent, PAGE};
 use app::models::User;
 use app::references::{ArtifactType, Badge, Lookup, ResolveFuture};
@@ -22,6 +25,30 @@ const ALLOWED: &str = "Berechtigte Person";
 
 inventory::submit! {
     ArtifactType { prefix: "EV", bundle: CORE, label: "Ereignisartefakt", class: InformationClass::V2, resolve: fixture }
+}
+
+inventory::submit! {
+    ArtifactType { prefix: "EVS", bundle: CORE, label: "Artefakt mit Bereich", class: InformationClass::V2, resolve: fixture }
+}
+
+inventory::submit! {
+    ScopedType { prefix: "EVS", visible: fixture_scopes }
+}
+
+const OPEN: &str = "space:open";
+const CLOSED: &str = "space:closed";
+
+fn fixture_scopes(lookup: ScopeLookup) -> ScopeFuture {
+    Box::pin(async move {
+        let allowed = User::find(lookup.user_id)
+            .await?
+            .is_some_and(|user| user.name == ALLOWED);
+        Ok(lookup
+            .scopes
+            .into_iter()
+            .filter(|scope| scope == OPEN || (scope == CLOSED && allowed))
+            .collect())
+    })
 }
 
 fn fixture(lookup: Lookup) -> ResolveFuture {
@@ -59,6 +86,14 @@ fn change(id: &str, actor: Actor, before: Option<Value>, after: Option<Value>) -
         external_id: None,
         before,
         after,
+        scope: None,
+    }
+}
+
+fn scoped(scope: &str, before: Option<Value>, after: Option<Value>) -> NewEvent {
+    NewEvent {
+        scope: Some(scope.to_owned()),
+        ..change("EVS-1", Actor::System, before, after)
     }
 }
 
@@ -383,4 +418,207 @@ async fn a_repeated_gitlab_sync_stores_a_change_once(app: Application) {
         "platform events have no external ID and are all kept"
     );
     app.assert_database_count("artifact_events", 4).await;
+}
+
+#[laravel::test]
+async fn values_show_only_to_viewers_of_the_scope_at_event_time(app: Application) {
+    let viewer = user().await;
+    let allowed = create!(User::factory() { name: ALLOWED.to_owned() }).await.unwrap();
+    let mover = user().await;
+    append(scoped(CLOSED, None, Some(json!({ "title": "geheim" })))).await;
+    append(scoped(
+        CLOSED,
+        Some(json!({ "title": "geheim" })),
+        Some(json!({ "title": "vertraulich" })),
+    ))
+    .await;
+    let id = "EVS-1".parse().expect("valid ID");
+    let moved = log::moved(id, Actor::Account(mover.id), CLOSED, OPEN)
+        .await
+        .expect("database")
+        .expect("a valid move");
+    assert_eq!(moved.action, "scope.changed");
+    assert_eq!(
+        moved.scope.as_deref(),
+        Some(CLOSED),
+        "a move belongs to the scope it leaves"
+    );
+    append(scoped(
+        OPEN,
+        Some(json!({ "title": "vertraulich" })),
+        Some(json!({ "title": "offen" })),
+    ))
+    .await;
+
+    let (status, body) = get(&app, &viewer, "/api/events/EVS-1").await;
+    assert_eq!(status, 200, "{body}");
+    let events = body["events"].as_array().expect("events");
+    assert_eq!(events.len(), 4, "{body}");
+    assert_eq!(events[0]["values_hidden"], false);
+    assert_eq!(
+        events[0]["before"],
+        json!({ "title": "vertraulich" }),
+        "values in the open scope"
+    );
+    assert_eq!(events[0]["after"], json!({ "title": "offen" }));
+    assert_eq!(events[1]["action"], "scope.changed");
+    assert_eq!(events[1]["actor"], json!({ "kind": "account", "id": mover.id }));
+    assert_eq!(events[1]["fields"], json!(["scope"]));
+    assert_eq!(
+        events[1]["values_hidden"], true,
+        "the old scope is closed to the viewer"
+    );
+    for older in &events[1..] {
+        assert_eq!(older["values_hidden"], true, "{older}");
+        assert_eq!(older["before"], Value::Null);
+        assert_eq!(older["after"], Value::Null);
+        assert!(older["recorded_at"].is_string() && older["action"].is_string());
+    }
+    assert_eq!(events[2]["fields"], json!(["title"]), "field names stay visible");
+    assert_eq!(events[3]["fields"], json!([]));
+    let mcp = mcp_tool(&app, &viewer, json!({ "reference": "EVS-1" })).await;
+    assert_eq!(mcp["structuredContent"], body, "same answer over MCP");
+    for text in [body.to_string(), mcp.to_string()] {
+        for secret in ["geheim", CLOSED] {
+            assert!(!text.contains(secret), "{secret} leaks: {text}");
+        }
+    }
+
+    let (status, body) = get(&app, &allowed, "/api/events/EVS-1").await;
+    assert_eq!(status, 200, "{body}");
+    let events = body["events"].as_array().expect("events");
+    assert!(events.iter().all(|event| event["values_hidden"] == false), "{body}");
+    assert_eq!(events[1]["before"], json!({ "scope": CLOSED }));
+    assert_eq!(events[1]["after"], json!({ "scope": OPEN }));
+    assert_eq!(events[3]["after"], json!({ "title": "geheim" }));
+    let mcp = mcp_tool(&app, &allowed, json!({ "reference": "EVS-1" })).await;
+    assert_eq!(mcp["structuredContent"], body, "same answer over MCP");
+}
+
+#[laravel::test]
+async fn a_move_nobody_recorded_is_refused(app: Application) {
+    append(scoped(CLOSED, None, Some(json!({ "title": "geheim" })))).await;
+    let slipped = log::append(scoped(
+        OPEN,
+        Some(json!({ "title": "geheim" })),
+        Some(json!({ "title": "offen" })),
+    ))
+    .await
+    .expect("database")
+    .err();
+    assert_eq!(
+        slipped,
+        Some(AppendError::Rule(EventError::MovedWithoutEvent {
+            current: CLOSED.to_owned(),
+            named: OPEN.to_owned(),
+        }))
+    );
+    let id: ulb_core::reference::RefId = "EVS-1".parse().expect("valid ID");
+    let wrong_start = log::moved(id.clone(), Actor::System, OPEN, CLOSED)
+        .await
+        .expect("database")
+        .err();
+    assert!(
+        matches!(
+            wrong_start,
+            Some(AppendError::Rule(EventError::MovedWithoutEvent { .. }))
+        ),
+        "a move starts where the artifact is: {wrong_start:?}"
+    );
+    app.assert_database_count("artifact_events", 1).await;
+    log::moved(id.clone(), Actor::System, CLOSED, OPEN)
+        .await
+        .expect("database")
+        .expect("a recorded move");
+    append(scoped(
+        OPEN,
+        Some(json!({ "title": "geheim" })),
+        Some(json!({ "title": "offen" })),
+    ))
+    .await;
+    let back = log::append(scoped(CLOSED, None, Some(json!({ "x": 1 }))))
+        .await
+        .expect("database")
+        .err();
+    assert!(back.is_some(), "after the move the old scope is refused");
+    app.assert_database_count("artifact_events", 3).await;
+}
+
+#[laravel::test]
+async fn a_scoped_type_needs_a_scope_and_other_types_take_none(app: Application) {
+    let missing = log::append(change("EVS-1", Actor::System, None, Some(json!(1))))
+        .await
+        .expect("database")
+        .err();
+    assert_eq!(missing, Some(AppendError::ScopeMissing("EVS".to_owned())));
+    let unscoped = log::append(NewEvent {
+        scope: Some(OPEN.to_owned()),
+        ..change("EV-1", Actor::System, None, Some(json!(1)))
+    })
+    .await
+    .expect("database")
+    .err();
+    assert_eq!(unscoped, Some(AppendError::NoScopes("EV".to_owned())));
+    let invalid = log::append(scoped("Space", None, Some(json!(1))))
+        .await
+        .expect("database")
+        .err();
+    assert_eq!(invalid, Some(AppendError::Rule(EventError::Scope("Space".to_owned()))));
+    app.assert_database_count("artifact_events", 0).await;
+}
+
+#[laravel::test]
+async fn a_repeated_sync_after_a_move_still_returns_the_stored_change(_app: Application) {
+    let first = append(NewEvent {
+        source: GITLAB.to_owned(),
+        occurred_at_ms: Some(laravel::now().timestamp().as_millisecond() - 1_000),
+        external_id: Some("gl-1".to_owned()),
+        ..scoped(CLOSED, None, Some(json!({ "title": "geheim" })))
+    })
+    .await;
+    log::moved("EVS-1".parse().expect("valid ID"), Actor::System, CLOSED, OPEN)
+        .await
+        .expect("database")
+        .expect("a recorded move");
+    let again = append(NewEvent {
+        source: GITLAB.to_owned(),
+        occurred_at_ms: Some(laravel::now().timestamp().as_millisecond() - 1_000),
+        external_id: Some("gl-1".to_owned()),
+        ..scoped(CLOSED, None, Some(json!({ "title": "geheim" })))
+    })
+    .await;
+    assert_eq!(again.id, first.id);
+}
+
+#[laravel::test]
+async fn an_event_without_a_scope_of_a_scoped_type_shows_no_values(app: Application) {
+    // Rows stored before a type had scopes have none: fail closed.
+    let viewer = user().await;
+    create!(ArtifactEvent {
+        artifact_prefix: "EVS".to_owned(),
+        artifact_number: 1,
+        actor_id: None,
+        actor_name: None,
+        action: "created".to_owned(),
+        source: PLATFORM.to_owned(),
+        external_id: None,
+        occurred_at: laravel::now().timestamp(),
+        recorded_at: laravel::now().timestamp(),
+        before: None,
+        after: Some(laravel::db::Json(json!({ "title": "alt" }))),
+        fields: laravel::db::Json(Vec::new()),
+        scope: None,
+    })
+    .await
+    .unwrap();
+    let (_, body) = get(&app, &viewer, "/api/events/EVS-1").await;
+    assert_eq!(body["events"][0]["values_hidden"], true, "{body}");
+    assert_eq!(body["events"][0]["after"], Value::Null);
+}
+
+#[test]
+fn every_scoped_type_names_one_registered_artifact_type() {
+    assert_eq!(scopes::problems(), Vec::<String>::new());
+    assert!(scopes::of("EVS").is_some());
+    assert!(scopes::of("EV").is_none());
 }

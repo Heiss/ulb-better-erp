@@ -14,6 +14,7 @@ fn event() -> NewEvent {
         external_id: None,
         before: Some(json!({"status": "open", "title": "A"})),
         after: Some(json!({"status": "done", "title": "A"})),
+        scope: None,
     }
 }
 
@@ -300,6 +301,12 @@ fn every_refusal_has_its_own_text() {
         EventError::FromTheFuture,
         EventError::ExternalId,
         EventError::ExternalIdOnPlatform,
+        EventError::Scope("X".to_owned()),
+        EventError::ScopeChange,
+        EventError::MovedWithoutEvent {
+            current: "space:1".to_owned(),
+            named: "space:2".to_owned(),
+        },
     ]
     .iter()
     .map(ToString::to_string)
@@ -355,4 +362,162 @@ fn an_external_id_is_kept_checked_and_only_for_external_sources() {
         .check(NOW),
         Err(EventError::ExternalIdOnPlatform)
     );
+}
+
+fn moved(from: &str, to: &str) -> NewEvent {
+    NewEvent::scope_changed("WI-405".parse().expect("valid ID"), Actor::Account(7), from, to)
+}
+
+fn in_scope(scope: &str) -> NewEvent {
+    NewEvent {
+        scope: Some(scope.to_owned()),
+        ..event()
+    }
+}
+
+#[test]
+fn a_move_records_the_old_and_the_new_scope_and_belongs_to_the_old() {
+    let checked = moved("space:1", "space:2").check(NOW).expect("valid move");
+    assert_eq!(checked.action, SCOPE_CHANGED);
+    assert_eq!(checked.source, PLATFORM);
+    assert_eq!(checked.occurred_at_ms, NOW);
+    assert_eq!(checked.before, Some(json!({"scope": "space:1"})));
+    assert_eq!(checked.after, Some(json!({"scope": "space:2"})));
+    assert_eq!(checked.fields, ["scope"]);
+    assert_eq!(checked.scope.as_deref(), Some("space:1"));
+    assert_eq!(checked.scope_after(), Some("space:2"));
+}
+
+#[test]
+fn an_ordinary_event_stays_in_its_scope() {
+    let checked = in_scope("space:1").check(NOW).expect("valid event");
+    assert_eq!(checked.scope.as_deref(), Some("space:1"));
+    assert_eq!(checked.scope_after(), Some("space:1"));
+    assert_eq!(event().check(NOW).expect("valid event").scope_after(), None);
+}
+
+#[test]
+fn a_move_needs_two_different_valid_scopes_and_the_old_one_as_its_own() {
+    assert_eq!(moved("space:1", "space:1").check(NOW), Err(EventError::ScopeChange));
+    assert_eq!(moved("space:1", "Space:2").check(NOW), Err(EventError::ScopeChange));
+    assert_eq!(
+        moved("Space:1", "space:2").check(NOW),
+        Err(EventError::Scope("Space:1".to_owned()))
+    );
+    let other_own = NewEvent {
+        scope: Some("space:3".to_owned()),
+        ..moved("space:1", "space:2")
+    };
+    assert_eq!(other_own.check(NOW), Err(EventError::ScopeChange));
+    let no_own = NewEvent {
+        scope: None,
+        ..moved("space:1", "space:2")
+    };
+    assert_eq!(no_own.check(NOW), Err(EventError::ScopeChange));
+    let same_value_twice = NewEvent {
+        before: Some(json!({"scope": "space:1", "title": "A"})),
+        after: Some(json!({"scope": "space:1", "title": "B"})),
+        ..moved("space:1", "space:2")
+    };
+    assert_eq!(same_value_twice.check(NOW), Err(EventError::ScopeChange));
+    for (before, after) in [
+        (None, Some(json!({"scope": "space:2"}))),
+        (Some(json!({"scope": "space:1"})), None),
+        (Some(json!({"scope": 1})), Some(json!({"scope": "space:2"}))),
+        (Some(json!({"scope": "space:1"})), Some(json!({"room": "space:2"}))),
+        (Some(json!("space:1")), Some(json!({"scope": "space:2"}))),
+    ] {
+        let event = NewEvent {
+            before: before.clone(),
+            after: after.clone(),
+            ..moved("space:1", "space:2")
+        };
+        assert_eq!(
+            event.check(NOW),
+            Err(EventError::ScopeChange),
+            "{before:?} -> {after:?}"
+        );
+    }
+    let with_more = NewEvent {
+        before: Some(json!({"scope": "space:1", "class": "V2"})),
+        after: Some(json!({"scope": "space:2", "class": "V1"})),
+        ..moved("space:1", "space:2")
+    };
+    let checked = with_more.check(NOW).expect("a move may change more fields");
+    assert_eq!(checked.fields, ["class", "scope"]);
+}
+
+#[test]
+fn only_a_move_is_checked_as_a_move() {
+    let ordinary = NewEvent {
+        before: Some(json!({"scope": "space:1"})),
+        after: Some(json!({"scope": "space:1", "title": "A"})),
+        ..in_scope("space:9")
+    };
+    assert!(ordinary.check(NOW).is_ok());
+}
+
+#[test]
+fn scope_keys_are_short_lower_case_words() {
+    for valid in ["s", "space:12", "unit:4/v2", "a-b_c.d", &"s".repeat(MAX_SCOPE_LEN)] {
+        assert!(scope_is_valid(valid), "{valid}");
+        assert!(in_scope(valid).check(NOW).is_ok(), "{valid}");
+    }
+    for invalid in [
+        "",
+        "1space",
+        ":space",
+        "Space",
+        "space 1",
+        "space\u{200B}",
+        "space;1",
+        "spaceß",
+        &"s".repeat(MAX_SCOPE_LEN + 1),
+    ] {
+        assert!(!scope_is_valid(invalid), "{invalid:?}");
+        assert_eq!(in_scope(invalid).check(NOW), Err(EventError::Scope(invalid.to_owned())));
+    }
+}
+
+#[test]
+fn an_artifact_in_a_scope_takes_only_events_of_that_scope() {
+    let here = in_scope("space:1").check(NOW).expect("valid");
+    let there = in_scope("space:2").check(NOW).expect("valid");
+    let none = event().check(NOW).expect("valid");
+    assert_eq!(check_continuity(None, &here), Ok(()));
+    assert_eq!(check_continuity(None, &none), Ok(()));
+    assert_eq!(check_continuity(Some("space:1"), &here), Ok(()));
+    assert_eq!(
+        check_continuity(Some("space:1"), &there),
+        Err(EventError::MovedWithoutEvent {
+            current: "space:1".to_owned(),
+            named: "space:2".to_owned(),
+        })
+    );
+    assert_eq!(
+        check_continuity(Some("space:1"), &none),
+        Err(EventError::MovedWithoutEvent {
+            current: "space:1".to_owned(),
+            named: String::new(),
+        })
+    );
+    let away = moved("space:1", "space:2").check(NOW).expect("valid");
+    assert_eq!(check_continuity(Some("space:1"), &away), Ok(()));
+    assert!(
+        check_continuity(Some("space:2"), &away).is_err(),
+        "a move starts where the artifact is"
+    );
+    assert_eq!(check_continuity(away.scope_after(), &there), Ok(()));
+}
+
+#[test]
+fn values_show_only_to_viewers_of_the_scope_at_event_time() {
+    let visible = vec!["space:1".to_owned(), "space:3".to_owned()];
+    assert!(values_visible(true, Some("space:1"), &visible));
+    assert!(values_visible(true, Some("space:3"), &visible));
+    assert!(!values_visible(true, Some("space:2"), &visible));
+    assert!(!values_visible(true, Some("space:1"), &[]));
+    assert!(!values_visible(true, None, &visible), "a scoped type fails closed");
+    assert!(values_visible(false, None, &[]), "a type without scopes");
+    assert!(!values_visible(false, Some("space:1"), &visible), "fails closed");
 }

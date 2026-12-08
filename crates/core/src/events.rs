@@ -22,6 +22,14 @@ pub const PLATFORM: &str = "platform";
 /// Source of changes that come from GitLab (`gitlab-sync`).
 pub const GITLAB: &str = "gitlab";
 
+/// Action of a move of an artifact from one scope into another (#148):
+/// `before` and `after` are `{"scope": <key>}`, and the event belongs to
+/// the scope the artifact leaves.
+pub const SCOPE_CHANGED: &str = "scope.changed";
+
+/// Most characters of a scope key.
+pub const MAX_SCOPE_LEN: usize = 64;
+
 /// Most bytes of one side (before or after) as compact JSON, so one event
 /// cannot fill the log.
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
@@ -115,6 +123,22 @@ pub enum EventError {
     /// The external time stamp lies more than [`MAX_SKEW_MS`] ahead.
     #[error("the time stamp of the source lies in the future")]
     FromTheFuture,
+    /// The scope is not a key like `space:12`.
+    #[error("`{0}` is not a scope key like `space:12`")]
+    Scope(String),
+    /// A move needs the scope it leaves as the event's scope, and before
+    /// and after as `{"scope": <key>}` with two different keys.
+    #[error("a move needs before and after as two different scopes, and the event in the scope it leaves")]
+    ScopeChange,
+    /// The artifact is in another scope than the event names, and no move
+    /// was recorded: every move is an event of its own.
+    #[error("the artifact is in scope `{current}`, not `{named}`: record the move first")]
+    MovedWithoutEvent {
+        /// The scope the artifact is in after its last event.
+        current: String,
+        /// The scope the new event names; empty for none.
+        named: String,
+    },
 }
 
 /// An event as a caller hands it in.
@@ -139,6 +163,11 @@ pub struct NewEvent {
     pub before: Option<Value>,
     /// The state after; `None` when the artifact is gone.
     pub after: Option<Value>,
+    /// The scope the artifact was in when the event happened, such as
+    /// `space:12`, as the artifact's type names it; for a move, the scope
+    /// it leaves. Only whoever may see this scope sees the values (#148).
+    /// `None` for a type without scopes.
+    pub scope: Option<String>,
 }
 
 /// An event that passed [`NewEvent::check`], ready to be stored.
@@ -164,6 +193,79 @@ pub struct CheckedEvent {
     pub after: Option<Value>,
     /// Top-level fields whose value differs, sorted ([`changed_fields`]).
     pub fields: Vec<String>,
+    /// The scope at the time of the event ([`NewEvent::scope`]).
+    pub scope: Option<String>,
+}
+
+impl CheckedEvent {
+    /// The scope the artifact is in after this event: the new scope of a
+    /// move, else the event's own.
+    #[must_use]
+    pub fn scope_after(&self) -> Option<&str> {
+        scope_after(&self.action, self.scope.as_deref(), self.after.as_ref())
+    }
+}
+
+/// The scope an artifact is in after an event with `action`, own `scope`
+/// and state `after`: the new scope of a move, else the event's own. The
+/// stored events answer it the same way as [`CheckedEvent::scope_after`].
+#[must_use]
+pub fn scope_after<'a>(action: &str, scope: Option<&'a str>, after: Option<&'a Value>) -> Option<&'a str> {
+    if action == SCOPE_CHANGED {
+        return scope_of(after);
+    }
+    scope
+}
+
+/// Whether `text` is a scope key: 1 to [`MAX_SCOPE_LEN`] characters of
+/// lower-case ASCII letters, digits and `:`, `-`, `_`, `.`, `/`, a letter
+/// first, such as `space:12` or `unit:4/v2`.
+#[must_use]
+pub fn scope_is_valid(text: &str) -> bool {
+    text.len() <= MAX_SCOPE_LEN
+        && text.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b":-_./".contains(&byte))
+}
+
+/// The `scope` of a side `{"scope": <key>}`.
+fn scope_of(side: Option<&Value>) -> Option<&str> {
+    side?.get("scope")?.as_str()
+}
+
+/// Whether the artifact may carry the new event: when the artifact is in a
+/// scope (`current`, after its last event), the event must name that
+/// scope; a move names it as the scope it leaves. So a move nobody
+/// recorded cannot slip by. An artifact without events or scope takes any
+/// event.
+///
+/// # Errors
+///
+/// [`EventError::MovedWithoutEvent`] when the scopes differ.
+pub fn check_continuity(current: Option<&str>, event: &CheckedEvent) -> Result<(), EventError> {
+    match current {
+        Some(current) if event.scope.as_deref() != Some(current) => Err(EventError::MovedWithoutEvent {
+            current: current.to_owned(),
+            named: event.scope.clone().unwrap_or_default(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Whether a viewer of the artifact sees an event's `before` and `after`
+/// (#148): only if the viewer may see the scope the artifact had when the
+/// event happened (`visible`, as the type's scope resolver answers today).
+/// A type without scopes shows the values of its unscoped events to every
+/// viewer of the artifact; everything else that does not fit is hidden
+/// (fail closed).
+#[must_use]
+pub fn values_visible(scoped_type: bool, scope: Option<&str>, visible: &[String]) -> bool {
+    match (scoped_type, scope) {
+        (false, None) => true,
+        (true, Some(scope)) => visible.iter().any(|key| key == scope),
+        _ => false,
+    }
 }
 
 /// Whether `text` is an action key: dot-separated words of lower-case
@@ -231,6 +333,41 @@ pub fn changed_fields(before: Option<&Value>, after: Option<&Value>) -> Vec<Stri
 }
 
 impl NewEvent {
+    /// A move of `artifact` by `actor` in the platform from scope `from`
+    /// into scope `to` ([`SCOPE_CHANGED`]).
+    #[must_use]
+    pub fn scope_changed(artifact: RefId, actor: Actor, from: &str, to: &str) -> Self {
+        Self {
+            artifact,
+            actor,
+            action: SCOPE_CHANGED.to_owned(),
+            source: PLATFORM.to_owned(),
+            occurred_at_ms: None,
+            external_id: None,
+            before: Some(serde_json::json!({ "scope": from })),
+            after: Some(serde_json::json!({ "scope": to })),
+            scope: Some(from.to_owned()),
+        }
+    }
+
+    /// The scope key, and a move's sides.
+    fn check_scope(&self) -> Result<(), EventError> {
+        if let Some(scope) = &self.scope
+            && !scope_is_valid(scope)
+        {
+            return Err(EventError::Scope(scope.clone()));
+        }
+        if self.action != SCOPE_CHANGED {
+            return Ok(());
+        }
+        let from = scope_of(self.before.as_ref());
+        let to = scope_of(self.after.as_ref());
+        match (from, to) {
+            (Some(from), Some(to)) if self.scope.as_deref() == Some(from) && from != to && scope_is_valid(to) => Ok(()),
+            _ => Err(EventError::ScopeChange),
+        }
+    }
+
     /// The external actor's name and the external ID: clean, and only for
     /// an external source.
     fn check_external(&self, platform: bool) -> Result<(), EventError> {
@@ -268,6 +405,7 @@ impl NewEvent {
         }
         let platform = self.source == PLATFORM;
         self.check_external(platform)?;
+        self.check_scope()?;
         if self.before.is_some() && self.before == self.after {
             return Err(EventError::NoChange);
         }
@@ -295,6 +433,7 @@ impl NewEvent {
             before: self.before,
             after: self.after,
             fields,
+            scope: self.scope,
         })
     }
 }
