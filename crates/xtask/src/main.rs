@@ -3,6 +3,7 @@
 
 mod changes;
 mod frontmatter;
+mod image;
 mod log;
 mod mutation;
 
@@ -10,7 +11,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json> [floors]>";
+const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json> [floors] | image-check <inspect.json> [budgets.json]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -18,6 +19,7 @@ fn main() -> ExitCode {
         Some("check-changes") => check_dir("changes", |_, text| changes::check_fragment(text)),
         Some("check-log") => check_dir("okf/log", log::check_entry),
         Some("mutation-gate") => mutation_gate(args.get(1), args.get(2)),
+        Some("image-check") => image_check(args.get(1), args.get(2)),
         _ => Err(vec![USAGE.to_owned()]),
     };
     match result {
@@ -68,5 +70,18 @@ fn mutation_gate(report: Option<&String>, floors: Option<&String>) -> Result<(),
     let floors = mutation::parse_floors(&floors_text).map_err(|error| vec![error])?;
     let files = mutation::tally(&report).map_err(|error| vec![error])?;
     let problems = mutation::check(&files, &floors);
+    if problems.is_empty() { Ok(()) } else { Err(problems) }
+}
+
+fn read_json(path: &str) -> Result<serde_json::Value, Vec<String>> {
+    let text = fs::read_to_string(path).map_err(|error| vec![format!("{path}: {error}")])?;
+    serde_json::from_str(&text).map_err(|error| vec![format!("{path}: {error}")])
+}
+
+fn image_check(inspect: Option<&String>, budgets: Option<&String>) -> Result<(), Vec<String>> {
+    let inspect = read_json(inspect.ok_or_else(|| vec![USAGE.to_owned()])?)?;
+    let budget =
+        image::budget(&read_json(budgets.map_or("budgets.json", String::as_str))?).map_err(|error| vec![error])?;
+    let problems = image::check(&inspect, budget);
     if problems.is_empty() { Ok(()) } else { Err(problems) }
 }

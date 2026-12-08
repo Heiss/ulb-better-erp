@@ -236,6 +236,43 @@ jobs:
                   retention-days: 7
                   if-no-files-found: ignore
 
+    image:
+        name: Image
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: hadolint
+              run: docker run --rm -i hadolint/hadolint:v2.16.1 hadolint --failure-threshold warning - < Dockerfile
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - name: Build the image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  load: true
+                  push: false
+                  tags: ulb-better-erp:ci
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+            - name: Entry point, user, health check and size budget
+              run: |
+                  docker image inspect ulb-better-erp:ci > inspect.json
+                  jq '.[0].Size' inspect.json
+                  cargo xtask image-check inspect.json budgets.json
+            - name: No shell in the image, the CLI answers
+              run: |
+                  if docker run --rm --entrypoint /bin/sh ulb-better-erp:ci -c true; then
+                    echo "::error::the image contains /bin/sh"; exit 1
+                  fi
+                  docker run --rm ulb-better-erp:ci list | grep -q 'secrets:init'
+                  if docker run --rm ulb-better-erp:ci healthcheck; then
+                    echo "::error::healthcheck passed without a server"; exit 1
+                  fi
+
     security:
         name: Secrets and dependencies
         needs: changes
@@ -261,7 +298,7 @@ jobs:
     gate:
         name: CI Gate
         if: always()
-        needs: [changes, docs, rust, frontend, e2e, mutation, security]
+        needs: [changes, docs, rust, frontend, e2e, mutation, image, security]
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:

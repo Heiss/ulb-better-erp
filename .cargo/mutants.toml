@@ -1,5 +1,18 @@
 # cargo-mutants configuration (okf/ops/ci.md).
 # Entry points are covered by the CI jobs that run them, not by unit tests.
-exclude_globs = ["src/main.rs", "crates/xtask/src/main.rs", "build.rs"]
-# Equivalent mutant: an empty leaked Vec is the same empty slice as the default.
-exclude_re = ["replace Bundle::depends_on -> &\\[BundleKey\\] with Vec::leak"]
+# The container commands only print the result of ulb-core functions; the
+# CI job "Image" runs `healthcheck` without a server and the Compose smoke
+# runs `secrets:init` and waits for the healthy server.
+exclude_globs = [
+    "src/main.rs",
+    "crates/xtask/src/main.rs",
+    "build.rs",
+    "src/console/healthcheck.rs",
+    "src/console/secrets_init.rs",
+]
+exclude_re = [
+    # Equivalent: an empty leaked Vec is the same empty slice as the default.
+    "replace Bundle::depends_on -> &\\[BundleKey\\] with Vec::leak",
+    # Equivalent: the shifted bytes never share a bit, so | and ^ agree.
+    "replace \\| with \\^ in base64",
+]

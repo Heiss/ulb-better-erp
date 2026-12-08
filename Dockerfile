@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+# Image of ULB-BETTER-ERP: one static binary on `scratch` (okf/ops/docker.md).
+# Base images are pinned by digest through Renovate (docker:pinDigests).
+
+FROM node:24-alpine AS client
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.json vite.config.ts ./
+COPY resources ./resources
+COPY public ./public
+RUN npm run build
+
+FROM alpine:3.23 AS tzdata
+RUN apk add --no-cache tzdata
+
+# The official image already has gcc, musl-dev and ca-certificates.
+FROM rust:1.99-alpine AS server
+WORKDIR /src
+COPY . .
+# Static binary: the musl target links statically by default (crt-static),
+# so `scratch` needs no libc; the explicit target keeps proc-macros dynamic.
+ENV CARGO_INCREMENTAL=0
+RUN cargo build --release --locked --bin ulb --target x86_64-unknown-linux-musl
+# Fails when the binary needs a shared library (`=>` lines of ldd).
+RUN ! ldd target/x86_64-unknown-linux-musl/release/ulb 2>&1 | grep -q '=>' \
+    && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework /out/run/ulb-secrets \
+    && cp target/x86_64-unknown-linux-musl/release/ulb /out/ulb \
+    && cp -r resources/views /out/app/views
+
+FROM scratch
+COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=tzdata /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=server /out/ulb /ulb
+COPY --from=server /out/app/views /app/resources/views
+COPY --from=client /src/public /app/public
+COPY --from=server --chown=65532:65532 /out/app/storage /app/storage
+# Empty and owned by the app user, so a named volume mounted here is writable for `secrets:init`.
+COPY --from=server --chown=65532:65532 /out/run/ulb-secrets /run/ulb-secrets
+WORKDIR /app
+USER 65532:65532
+ENV APP_ENV=production APP_DEBUG=false APP_BASE_PATH=/app \
+    SERVER_HOST=0.0.0.0 SERVER_PORT=8000 LOG_CHANNEL=stderr \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt TZ=UTC
+EXPOSE 8000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 CMD ["/ulb", "healthcheck"]
+ENTRYPOINT ["/ulb"]
+CMD ["serve"]
