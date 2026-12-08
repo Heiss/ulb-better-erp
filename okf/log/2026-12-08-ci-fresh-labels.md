@@ -1,7 +1,7 @@
 ---
 type: log-entry
 date: 2026-12-08T21:45
-kind: CI
+kind: Fix
 issues: []
 ---
 
