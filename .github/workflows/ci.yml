@@ -4,7 +4,8 @@ name: CI
 # Fast iteration on main (owner, 2026-12-08): pull requests, the merge queue
 # and pushes to main run no mutation tests; the line coverage gate and its
 # ratchet take their place. The complete mutation run (mutation.yml, 12
-# shards) runs only for the release pull request (head release/*).
+# shards) runs every night on main and for the release pull request (head
+# release/*).
 on:
     pull_request:
     merge_group:
@@ -220,11 +221,16 @@ jobs:
                   path: e2e/playwright-report
                   retention-days: 7
 
-    # Only the release pull request runs the complete mutation run.
+    # In CI only the release pull request runs the complete mutation run.
     mutation:
         name: Mutation (release pull request)
         needs: changes
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+        # The called workflow declares issues: write for its nightly issue
+        # steps, which never run here; a caller must grant at least that.
+        permissions:
+            contents: read
+            issues: write
         uses: ./.github/workflows/mutation.yml
 
     security:
