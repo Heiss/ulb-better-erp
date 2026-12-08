@@ -9,5 +9,9 @@
 //! `app.travel()` in tests), never from the system clock.
 
 mod bundle;
+mod class;
+mod v4_flag;
 
 pub use bundle::{Bundle, BundleKey, ResolveError, resolve};
+pub use class::{ClassError, Classified, Definition, InformationClass, UnknownClass, Zone};
+pub use v4_flag::{ActorId, AuditEvent, FlagError, FlagState, Viewer};

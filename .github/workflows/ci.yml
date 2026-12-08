@@ -65,10 +65,11 @@ jobs:
               with:
                   fetch-depth: 0
                   persist-credentials: false
-            - name: Check fragments and log entries
+            - name: Check fragments, log entries and information classes
               run: |
                   cargo xtask check-changes
                   cargo xtask check-log
+                  cargo xtask check-classes
             - name: Log entries are append-only, a fragment exists where needed
               if: needs.changes.outputs.base != ''
               env:

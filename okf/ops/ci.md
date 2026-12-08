@@ -103,6 +103,7 @@ refused for it, 2026-12-08). The rules themselves are in
   proves that zone N cannot reach the stores of zone V3. Next to it, an
   xtask check that every model, DocType and field declares its information
   class (V1 to V4), V3 definitions are refused by the N build and V4
-  definitions everywhere. Not built yet: no bundle or model exists.
+  definitions everywhere. Built for models: `cargo xtask check-classes`
+  (#6); the zone jobs and the DocType file check are not built yet.
 * **[U]** CI time budget (reference: about 5 minutes per PR) is not
   measured yet; the Laravel build is the expected long pole.

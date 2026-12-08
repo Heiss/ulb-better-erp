@@ -48,6 +48,26 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   "Maßnahmen".
 * Deterministic tests: one per rule above (missing class, V3 in N, V4
   definition, field class below DocType class, flag hides the artifact).
+* **Built (#6) [D]:** `ulb_core::InformationClass` (ordered V1 < V2 < V3
+  < V4, default V2), `Zone::admits`, the trait `Classified` for typed
+  entities (`CLASS` has no default, so an `impl` without it does not
+  compile; fields not listed in `FIELDS` have the entity's class), and
+  `Definition` for definitions made at run time. A field added to a
+  `Definition` without a class gets the entity's class, **but at least
+  V2**: a new field of a V1 DocType is not public until someone declares
+  it V1. `Definition::check(zone)` refuses a field below its entity, a
+  field declared twice, V3 in zone N and V4 everywhere, and returns the
+  effective class. `cargo xtask check-classes` (CI job "Fragments and OKF
+  log") fails for any `#[model]` struct without `impl Classified`; the
+  check for DocType definition files comes with the DocType engine.
+* **Built (#6) [D]:** the flag "möglicherweise V4" as a state machine
+  `ulb_core::FlagState` (Clear → Flagged → Deleted, or back to Clear by
+  lowering): flagged is hidden for everyone except the review role,
+  including the user who flagged it; a second flag is refused; only the
+  review role deletes or lowers, and lowering only to a class the zone
+  admits. Every step returns an `AuditEvent` that the caller stores with
+  the framework's time. Storage, the button and the Playwright test follow
+  once an artifact bundle and roles exist (follow-up issue).
 
 # Design [D]
 
