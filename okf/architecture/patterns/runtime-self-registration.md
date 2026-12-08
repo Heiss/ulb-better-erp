@@ -19,14 +19,6 @@ happen to a list of MCP tools and of switches.
   with `inventory::submit!` next to its implementation
   ([Registry](/architecture/registry.md)). `inventory` is already a
   dependency of Laravel for Rust.
-<<<<<<< HEAD
-* The router (`registry::routes`, called once from `web.rs`), the MCP
-  endpoint and the start check iterate the registry, sorted by name, so
-  the order is deterministic.
-* Compile-time module lists (`pub mod x;`, the provider list) stay with
-  [registration by directory](/architecture/patterns/registration-by-directory.md)
-  (build script); both patterns together leave no hand-edited list.
-=======
 * The router (`registry::routes`, called once at the end of `web.rs`), the MCP
   endpoint and the start check iterate the registry, sorted by name, so
   the order is deterministic.
@@ -39,7 +31,6 @@ happen to a list of MCP tools and of switches.
   provider list for bundle crates is generated from `crates/bundles/*`
   once the first bundle exists
   ([registration by directory](/architecture/patterns/registration-by-directory.md)).
->>>>>>> origin/main
 * A test over the registry replaces the review of a list: parity of REST
   and MCP, every switch blocks its bundle, declarations valid at start.
 
