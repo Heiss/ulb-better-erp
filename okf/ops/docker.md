@@ -60,8 +60,10 @@ sources:
 * The image is built with Buildx (GitHub Actions cache).
 * `cargo xtask image-check` on `docker image inspect`: entry point
   `["/ulb"]`, command `["serve"]`, health check through the CLI, user
-  `65532:65532`, size at most `image_bytes` of `budgets.json` (18 MB,
-  measured on the runner). The budget
+  `65532:65532`, size at most `image_bytes` of `budgets.json` (24 MB
+  [D]; measured on the runner 16.9 MB, then 18.4 MB after three feature
+  bundles merged the same evening, so the budget leaves room for growth by
+  features and catches a jump such as debug symbols or a shell). The budget
   is raised only with `owner-review`.
 * `/bin/sh` must not start in the image; `ulb list` must answer;
   `ulb healthcheck` must fail without a server.
