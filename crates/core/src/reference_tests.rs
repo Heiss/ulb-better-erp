@@ -114,20 +114,29 @@ fn scan_reports_byte_ranges() {
 }
 
 #[test]
-fn distinct_ids_keep_first_order_and_stop_at_the_limit() {
+fn distinct_ids_keep_first_order_and_refuse_more_than_the_limit() {
     assert_eq!(
         distinct_ids("WI-2 ORG-1 WI-2 WI-1"),
-        vec![id("WI-2"), id("ORG-1"), id("WI-1")]
+        Ok(vec![id("WI-2"), id("ORG-1"), id("WI-1")])
     );
-    let many = (1..=MAX_RESOLVE + 10)
-        .map(|number| format!("WI-{number} WI-1"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let ids = distinct_ids(&many);
+    let text = |count: usize| {
+        (1..=count)
+            .map(|number| format!("WI-{number} WI-1"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let ids = distinct_ids(&text(MAX_RESOLVE)).unwrap();
     assert_eq!(ids.len(), MAX_RESOLVE);
-    assert_eq!(ids[0], id("WI-1"));
     assert_eq!(ids[MAX_RESOLVE - 1], RefId::new("WI", MAX_RESOLVE as u64).unwrap());
+    assert_eq!(distinct_ids(&text(MAX_RESOLVE + 1)), Err(RefError::TooMany));
     assert_eq!(MAX_RESOLVE, 50);
+    assert_eq!(RefError::TooMany.to_string(), "at most 50 distinct IDs per request");
+}
+
+#[test]
+fn the_longest_id_has_twenty_two_characters() {
+    assert_eq!(MAX_ID_LEN, 22);
+    assert_eq!(id("ABCDEF-123456789012345").to_string().len(), MAX_ID_LEN);
 }
 
 #[test]

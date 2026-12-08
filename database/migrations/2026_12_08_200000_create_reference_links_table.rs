@@ -1,5 +1,6 @@
 //! Links between any two artifacts (#11, `okf/architecture/references.md`).
 //! A link has no direction: `a` is the smaller ID, so a pair is stored once.
+//! A new table; existing data is not touched.
 
 use laravel::db::AnyTransaction;
 

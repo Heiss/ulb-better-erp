@@ -24,6 +24,9 @@ pub const MAX_DIGITS: usize = 15;
 /// unbounded number of lookups.
 pub const MAX_RESOLVE: usize = 50;
 
+/// Most characters of an ID: a prefix of 6, the dash, 15 digits.
+pub const MAX_ID_LEN: usize = 6 + 1 + MAX_DIGITS;
+
 /// The typed ID of one artifact: a prefix of its type and a number.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RefId {
@@ -40,6 +43,9 @@ pub enum RefError {
     /// A link needs two different artifacts.
     #[error("an artifact cannot be linked to itself")]
     SelfLink,
+    /// A request names more than [`MAX_RESOLVE`] distinct IDs.
+    #[error("at most {MAX_RESOLVE} distinct IDs per request")]
+    TooMany,
 }
 
 /// Whether `prefix` is a valid type prefix: 2 to 6 characters, an upper-case
@@ -151,20 +157,23 @@ pub fn scan(text: &str) -> Vec<Found> {
     found
 }
 
-/// The distinct IDs of `text`, in order of first appearance, at most
-/// [`MAX_RESOLVE`] of them.
-#[must_use]
-pub fn distinct_ids(text: &str) -> Vec<RefId> {
+/// The distinct IDs of `text`, in order of first appearance.
+///
+/// # Errors
+///
+/// [`RefError::TooMany`] for more than [`MAX_RESOLVE`] distinct IDs, so a
+/// text cannot fan out into an unbounded number of lookups.
+pub fn distinct_ids(text: &str) -> Result<Vec<RefId>, RefError> {
     let mut ids: Vec<RefId> = Vec::new();
     for found in scan(text) {
-        if ids.len() == MAX_RESOLVE {
-            break;
-        }
         if !ids.contains(&found.id) {
+            if ids.len() == MAX_RESOLVE {
+                return Err(RefError::TooMany);
+            }
             ids.push(found.id);
         }
     }
-    ids
+    Ok(ids)
 }
 
 /// A registered artifact type as the checks see it.

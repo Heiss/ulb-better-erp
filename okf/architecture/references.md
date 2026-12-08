@@ -60,6 +60,8 @@ sources:
   the class is at most its type's class (`may_show`): a resolver cannot
   widen its type. Answers for numbers nobody asked for are dropped.
 * A type of a switched-off bundle resolves nothing (instance switch).
+* The browser loads the badges inside a short info's summary only when it
+  is opened, so one badge never fetches a chain of parents.
 * Abuse case Z2 of [Security zones](/architecture/zones.md) ("N resolves
   V3 references"): zone N has no V3 type (build separation plus the start
   check), so a V3 ID in a text of zone N stays plain text. The build's
@@ -78,8 +80,10 @@ sources:
   otherwise `404`, as for an unknown ID. Roles (#9) may narrow this.
 * Viewing: the links of an artifact list only other ends the viewer may
   see, sorted by ID; a hidden end leaves no trace, not even a count.
-* A link whose end was deleted stays stored and is invisible (its
-  resolver no longer answers); cleanup comes with the event log (#12).
+* Open (#136): any viewer of both ends may remove any link until roles
+  (#9) decide; a link whose end was deleted stays stored and invisible,
+  and nobody can remove it, until deletion or the event log (#12) cleans
+  it up.
 
 # Commands (REST and MCP, bundle `core`)
 
@@ -98,6 +102,10 @@ sources:
 * Page `/references/{reference}`: badge, summary, links with remove
   buttons and a form to link another ID; refusals are German field
   errors.
+* Texts that are data (a badge's kind, title and summary, the form's
+  field errors) come German from the server, like any stored content;
+  `t()` covers the texts of the interface itself
+  ([Shell](/architecture/shell.md)) [D].
 
 # Tests
 

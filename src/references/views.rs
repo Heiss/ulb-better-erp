@@ -29,12 +29,11 @@ inventory::submit! {
     }
 }
 
-/// Longest ID typed into the form: prefix (6), dash, number (15).
-const MAX_ID_CHARS: usize = 22;
-
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewLink {
+    /// `ulb_core::reference::MAX_ID_LEN`; the attribute needs a literal,
+    /// `the_form_refuses_a_longer_text_than_the_longest_id` pins it.
     #[validate(required, max_length(22))]
     pub to: String,
 }
@@ -57,8 +56,7 @@ async fn store(
     Valid(input): Valid<NewLink>,
 ) -> laravel::Result<Redirect> {
     let reference = params.get("reference").cloned().unwrap_or_default();
-    let to: String = input.to.trim().chars().take(MAX_ID_CHARS).collect();
-    match link(user.id, &reference, &to).await? {
+    match link(user.id, &reference, input.to.trim()).await? {
         Ok(_) => Ok(Redirect::back()),
         Err(Refusal::NotFound) => {
             // The page itself may be hidden too: then the whole answer is 404.
@@ -67,8 +65,11 @@ async fn store(
             }
             invalid!(to => "Kein sichtbarer Eintrag mit dieser Nummer.");
         }
-        Err(Refusal::Invalid(text)) => {
-            invalid!(to => german(text));
+        Err(Refusal::SelfLink) => {
+            invalid!(to => "Ein Eintrag kann nicht mit sich selbst verknüpft werden.");
+        }
+        Err(Refusal::Duplicate) => {
+            invalid!(to => "Diese Einträge sind schon verknüpft.");
         }
     }
 }
@@ -81,12 +82,4 @@ async fn destroy(
     let to = params.get("to").cloned().unwrap_or_default();
     unlink(user.id, &reference, &to).await?.map_err(Refusal::into_error)?;
     Ok(Redirect::back())
-}
-
-/// German text of a refusal for the form.
-fn german(text: &str) -> &'static str {
-    match text {
-        super::links::SELF_LINK => "Ein Eintrag kann nicht mit sich selbst verknüpft werden.",
-        _ => "Diese Einträge sind schon verknüpft.",
-    }
 }

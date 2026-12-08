@@ -1,19 +1,14 @@
 //! Commands of references and badges: one implementation each, reached
 //! through REST and MCP alike (`registry`).
 
-use std::collections::BTreeSet;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
-use ulb_core::reference::{self as rules, RefId};
+use ulb_core::reference as rules;
 use ulb_core::registry::CORE;
 
 use super::links::{link, links_of, unlink};
 use super::resolve;
 use crate::registry::{Call, Command, CommandFuture, Method};
-
-/// Text when a request names more IDs than one call may resolve.
-pub const TOO_MANY: &str = "at most 50 distinct IDs per request";
 
 inventory::submit! {
     Command {
@@ -122,15 +117,7 @@ struct Pair {
 fn resolve_ids(call: Call) -> CommandFuture {
     Box::pin(async move {
         let input: Ids = call.input()?;
-        let mut seen = BTreeSet::new();
-        let ids: Vec<RefId> = rules::scan(text(&input.ids))
-            .into_iter()
-            .map(|found| found.id)
-            .filter(|id| seen.insert(id.clone()))
-            .collect();
-        if ids.len() > rules::MAX_RESOLVE {
-            return Err(laravel::abort_with(422, TOO_MANY));
-        }
+        let ids = rules::distinct_ids(text(&input.ids)).map_err(|error| laravel::abort_with(422, error.to_string()))?;
         let badges = resolve(call.user.id, &ids).await?;
         Ok(json!({ "badges": badges }))
     })

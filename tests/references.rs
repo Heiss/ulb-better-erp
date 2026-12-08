@@ -336,6 +336,92 @@ async fn mcp_gives_the_same_answers_as_rest(app: Application) {
     assert_eq!(result["structuredContent"], json!({ "deleted": true }));
 }
 
+/// The status and body of a REST call, and of the MCP tool with the same input.
+async fn both_doors(app: &Application, user: &User, name: &str, input: Value) -> ((u16, Value), (u16, Value)) {
+    let reference = input["reference"].as_str().unwrap_or_default().to_owned();
+    let to = input["to"].as_str().unwrap_or_default().to_owned();
+    let response = if name == "references.links.store" {
+        app.post(format!("/api/references/{reference}/links"))
+            .acting_as(user)
+            .json(json!({ "to": to }))
+            .await
+    } else {
+        app.delete(format!("/api/references/{reference}/links/{to}"))
+            .acting_as(user)
+            .header("accept", "application/json")
+            .await
+    };
+    let rest = (response.status().as_u16(), response.json());
+    let result = mcp_tool(app, user, name, input).await;
+    let content = result["structuredContent"].clone();
+    let status = if result["isError"] == true {
+        u16::try_from(content["status"].as_u64().unwrap_or_default()).unwrap_or_default()
+    } else if name == "references.links.store" {
+        201
+    } else {
+        200
+    };
+    (rest, (status, content))
+}
+
+#[laravel::test]
+async fn link_commands_refuse_alike_on_both_doors(app: Application) {
+    let viewer = user().await;
+    let _ = app
+        .post("/api/references/FX-1/links")
+        .acting_as(&viewer)
+        .json(json!({ "to": "FX-2" }))
+        .await;
+    let cases = [
+        (
+            "references.links.store",
+            json!({ "reference": "FX-1", "to": "FX-2" }),
+            422,
+        ),
+        (
+            "references.links.store",
+            json!({ "reference": "FX-1", "to": "FX-1" }),
+            422,
+        ),
+        (
+            "references.links.store",
+            json!({ "reference": "FX-1", "to": "FX-7" }),
+            404,
+        ),
+        (
+            "references.links.destroy",
+            json!({ "reference": "FX-1", "to": "FX-3" }),
+            404,
+        ),
+        (
+            "references.links.destroy",
+            json!({ "reference": "FX-7", "to": "FX-1" }),
+            404,
+        ),
+    ];
+    for (name, input, status) in cases {
+        let ((rest_status, rest), (mcp_status, mcp)) = both_doors(&app, &viewer, name, input.clone()).await;
+        assert_eq!(
+            (rest_status, mcp_status),
+            (status, status),
+            "{name} {input}: REST {rest} MCP {mcp}"
+        );
+        let message = rest["message"].as_str().unwrap_or_default();
+        assert!(
+            !message.is_empty() && mcp.to_string().contains(message),
+            "{name} {input}: REST {rest} MCP {mcp}"
+        );
+    }
+    let ((rest_status, _), _) = both_doors(
+        &app,
+        &viewer,
+        "references.links.destroy",
+        json!({ "reference": "FX-2", "to": "FX-1" }),
+    )
+    .await;
+    assert_eq!(rest_status, 200);
+}
+
 #[laravel::test]
 async fn a_bare_number_is_no_id(app: Application) {
     let viewer = user().await;
@@ -468,5 +554,26 @@ async fn the_page_form_links_and_reports_refusals_in_german(app: Application) {
         .from("/references/FX-3")
         .await
         .assert_redirect_to("/references/FX-3");
+    assert!(ReferenceLink::all().await.unwrap().is_empty());
+}
+
+#[laravel::test]
+async fn the_form_refuses_a_longer_text_than_the_longest_id(app: Application) {
+    let viewer = user().await;
+    let longest = "ABCDEF-123456789012345";
+    assert_eq!(longest.len(), ulb_core::reference::MAX_ID_LEN);
+    app.post("/references/FX-1/links")
+        .acting_as(&viewer)
+        .from("/references/FX-1")
+        .form([("to", longest)])
+        .await
+        .assert_redirect_back_with_errors(&["to"])
+        .assert_invalid_messages(&[("to", "Kein sichtbarer Eintrag mit dieser Nummer.")]);
+    app.post("/references/FX-1/links")
+        .acting_as(&viewer)
+        .from("/references/FX-1")
+        .form([("to", format!("{longest}1").as_str())])
+        .await
+        .assert_redirect_back_with_errors(&["to"]);
     assert!(ReferenceLink::all().await.unwrap().is_empty());
 }

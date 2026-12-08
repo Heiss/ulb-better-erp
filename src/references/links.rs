@@ -51,21 +51,22 @@ pub struct LinkView {
 pub enum Refusal {
     /// An end is malformed, unknown or not visible (same answer for all).
     NotFound,
-    /// The input is wrong; the text says why.
-    Invalid(&'static str),
+    /// Both ends are the same artifact.
+    SelfLink,
+    /// The pair is linked already, in either direction.
+    Duplicate,
 }
 
-/// Text when both ends are the same artifact.
-pub const SELF_LINK: &str = "an artifact cannot be linked to itself";
-/// Text when the pair is linked already.
+/// Text of [`Refusal::Duplicate`].
 pub const DUPLICATE: &str = "the artifacts are linked already";
 
 impl Refusal {
     /// The REST and MCP answer.
-        pub fn into_error(self) -> laravel::Error {
+    pub fn into_error(self) -> laravel::Error {
         match self {
             Self::NotFound => super::not_found(),
-            Self::Invalid(text) => laravel::abort_with(422, text),
+            Self::SelfLink => laravel::abort_with(422, RefError::SelfLink.to_string()),
+            Self::Duplicate => laravel::abort_with(422, DUPLICATE),
         }
     }
 }
@@ -133,7 +134,7 @@ pub async fn link(user_id: u64, from: &str, to: &str) -> laravel::Result<Result<
         return Ok(Err(Refusal::NotFound));
     };
     let Ok((a, b)) = rules::link_ends(from, to) else {
-        return Ok(Err(Refusal::Invalid(SELF_LINK)));
+        return Ok(Err(Refusal::SelfLink));
     };
     let created = create!(ReferenceLink {
         a_prefix: a.prefix(),
@@ -145,7 +146,7 @@ pub async fn link(user_id: u64, from: &str, to: &str) -> laravel::Result<Result<
     .await;
     match created {
         Ok(_) => Ok(Ok(LinkView { other })),
-        Err(error) if db::is_unique_violation(&error) => Ok(Err(Refusal::Invalid(DUPLICATE))),
+        Err(error) if db::is_unique_violation(&error) => Ok(Err(Refusal::Duplicate)),
         Err(error) => Err(error),
     }
 }
