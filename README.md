@@ -8,6 +8,17 @@ environment only.
 Built with [Laravel for Rust](https://laravel.com/rust/docs) (beta):
 Rust 1.99, PostgreSQL, Inertia with React and TypeScript.
 
+## Run with Docker Compose
+
+```shell
+docker compose up -d                  # database, app, worker; app on http://localhost:8000
+docker compose --env-file demo.env up -d   # demo instance: demo data, local accounts
+docker compose run --rm app list      # every command of the `ulb` CLI
+```
+
+The first `up` builds the image and writes the secrets into the volume
+`secrets`. Settings and limits: `okf/ops/docker.md`.
+
 ## Development
 
 ```shell

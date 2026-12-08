@@ -43,7 +43,9 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
 * **Configuration:** every `NAME` setting also accepts `NAME_FILE` for
   Docker secrets; both set is a start error (as in nova-imperium); an
   invalid value stops the start.
-* **Compose (DEP-05):** `docker compose up` starts zone N: app, worker
+* **Compose (DEP-05):** built state in [image and Compose](/ops/docker.md);
+  the mail stand-in and the proxy below join with the mail bundle and TLS.
+  Target: `docker compose up` starts zone N: app, worker
   (same image, `CMD ["queue:work"]`), PostgreSQL, a mail server stand-in
   (Stalwart, speaks SMTP and EWS, C4), and a reverse proxy. Secrets are
   generated on first start by an `init` service of our own image into a

@@ -11,7 +11,7 @@ pub const FILE_SUFFIX: &str = "_FILE";
 /// The settings that may come from a file. Only these: other `*_FILE`
 /// variables of the host or base image (`SSL_CERT_FILE`, `PIP_CONFIG_FILE`)
 /// are paths for other programs and stay untouched.
-pub const SECRET_NAMES: &[&str] = &["APP_KEY", "DATABASE_URL", "REDIS_URL"];
+pub const SECRET_NAMES: &[&str] = &["APP_KEY", "DATABASE_URL", "REDIS_URL", "OIDC_CLIENT_SECRET"];
 
 /// Why the secret files cannot be resolved; the start must fail.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -91,6 +91,7 @@ mod tests {
             ("APP_KEY_FILE", "/run/secrets/key"),
             ("DATABASE_URL_FILE", "/run/secrets/crlf"),
             ("REDIS_URL_FILE", "/run/secrets/two"),
+            ("OIDC_CLIENT_SECRET_FILE", "/run/secrets/raw"),
             ("OTHER", "x"),
         ]);
         assert_eq!(
@@ -98,6 +99,7 @@ mod tests {
             Ok(vec![
                 ("APP_KEY".to_owned(), "base64:abc".to_owned()),
                 ("DATABASE_URL".to_owned(), "pw".to_owned()),
+                ("OIDC_CLIENT_SECRET".to_owned(), "raw".to_owned()),
                 ("REDIS_URL".to_owned(), "a\n".to_owned()),
             ])
         );
