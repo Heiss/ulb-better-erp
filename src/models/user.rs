@@ -58,10 +58,6 @@ impl UserFactory {
         })
     }
 
-    pub fn unverified(self) -> Self {
-        self.state(|user, _| user.email_verified_at(None::<Timestamp>))
-    }
-
     pub fn of_kind(self, kind: AccountKind) -> Self {
         self.state(move |user, _| user.kind(kind.as_str()))
     }
