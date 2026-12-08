@@ -30,6 +30,7 @@ okf_version: "0.2"
 
 # Operations
 
+* [Standing rules](/ops/standing-rules.md) - read first: every problem becomes a deterministic test or CI check; build threads only from the queue
 * [How we work](/ops/workflow.md) - roles, issues and labels, pull requests, review, merge, release, Renovate; adapted from nova-imperium
 * [Repository layout and bundles](/ops/bundles.md) - Laravel application at the root, framework-free core, one Laravel package per bundle
 * [Laravel for Rust](/ops/laravel.md) - framework version, conventions, commands, where it conflicts with the bundle layout

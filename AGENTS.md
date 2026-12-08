@@ -7,6 +7,10 @@ GitLab as the development platform, an MCP interface for AI. Test
 environment only. Full-stack Laravel for Rust (`laravel-rust`, beta) with
 Inertia, React and TypeScript.
 
+**Read first: `okf/ops/standing-rules.md`** - every problem you notice
+becomes a deterministic test or CI check, built on your own; build threads
+start only from `cargo xtask queue`.
+
 The decisions are an OKF bundle in `okf/`. Load only what the task needs.
 
 - Entry point: `okf/index.md`; legend of the markers (E = owner decision,
