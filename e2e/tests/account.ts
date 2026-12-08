@@ -26,7 +26,7 @@ export function createAccount(): Account {
     const passwordFile = join(auth, 'password');
     writeFileSync(passwordFile, account.password, { mode: 0o600 });
     try {
-        const bin = process.env.ULB_BIN ?? join(root, 'target/debug/ulb');
+        const bin = process.env.ULB_BIN ?? join(root, 'target/debug/ulb-better-erp');
         execFileSync(bin, ['user:create', account.email, 'E2E', '--kind', 'staff', '--password-file', passwordFile], {
             cwd: root,
             stdio: 'pipe',

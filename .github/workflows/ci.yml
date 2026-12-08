@@ -225,9 +225,9 @@ jobs:
               run: |
                   cp .env.example .env
                   sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
-                  ./target/debug/ulb key:generate
-                  ./target/debug/ulb migrate
-                  ./target/debug/ulb > server.log 2>&1 &
+                  ./target/debug/ulb-better-erp key:generate
+                  ./target/debug/ulb-better-erp migrate
+                  ./target/debug/ulb-better-erp > server.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
                   cat server.log; exit 1
             - name: Run Playwright

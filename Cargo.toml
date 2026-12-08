@@ -13,10 +13,6 @@ license = "MIT"
 [lib]
 name = "app"
 
-# The command line in the container image: `ulb serve`, `ulb migrate`, `ulb healthcheck`.
-[[bin]]
-name = "ulb"
-path = "src/main.rs"
 
 [dependencies]
 inventory = "0.3"

@@ -24,13 +24,13 @@ COPY . .
 # Static binary: the musl target links statically by default (crt-static),
 # so `scratch` needs no libc; the explicit target keeps proc-macros dynamic.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --locked --bin ulb --target x86_64-unknown-linux-musl
+RUN cargo build --release --locked --bin ulb-better-erp --target x86_64-unknown-linux-musl
 # Fails when the binary needs a shared library (`=>` lines of ldd).
-RUN if ldd target/x86_64-unknown-linux-musl/release/ulb 2>&1 | grep '=>'; then \
+RUN if ldd target/x86_64-unknown-linux-musl/release/ulb-better-erp 2>&1 | grep '=>'; then \
         echo "ulb is not static" >&2; exit 1; \
     fi \
     && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework /out/run/ulb-secrets \
-    && cp target/x86_64-unknown-linux-musl/release/ulb /out/ulb \
+    && cp target/x86_64-unknown-linux-musl/release/ulb-better-erp /out/ulb \
     && cp -R resources/views /out/app/views
 
 FROM scratch

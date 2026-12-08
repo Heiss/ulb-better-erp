@@ -13,6 +13,10 @@ sources:
 # Image (DEP-03, DEP-04)
 
 * **[E]** Final stage `FROM scratch`, as small and fast as possible.
+* **[D]** The cargo binary keeps the package name `ulb-better-erp`
+  (`target/*/ulb-better-erp`, used by the E2E job and its helpers); only
+  the image installs it as `/ulb`. Renaming the cargo binary broke E2E
+  setups of parallel pull requests twice (2026-12-08).
 * **[D]** Content: one static binary `/ulb` (`x86_64-unknown-linux-musl`,
   release profile with `strip = true`), CA certificates, time zone data,
   the built client assets in `/app/public`, the views, an empty
