@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { email, password } from './account';
+import { account } from './account';
 
 // These tests start as guests, without the session of the setup project.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -23,7 +23,7 @@ test('a wrong password shows one message and keeps the guest out', async ({ page
 });
 
 test('a local account signs in and out', async ({ page }) => {
-    expect(password, 'set E2E_PASSWORD to the e2e account password').not.toBe('');
+    const { email, password } = account();
     await page.goto('/login');
     await page.getByLabel('E-Mail-Adresse').fill(email);
     await page.getByLabel('Passwort').fill(password);

@@ -204,12 +204,6 @@ jobs:
                   sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
                   ./target/debug/ulb-better-erp key:generate
                   ./target/debug/ulb-better-erp migrate
-                  # A random password per run for the e2e account (no password in code).
-                  E2E_PASSWORD=$(openssl rand -hex 16)
-                  echo "::add-mask::$E2E_PASSWORD"
-                  echo "E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
-                  printf '%s' "$E2E_PASSWORD" > "$RUNNER_TEMP/e2e-password"
-                  ./target/debug/ulb-better-erp user:create e2e@example.test "E2E" --kind staff --password-file "$RUNNER_TEMP/e2e-password"
                   ./target/debug/ulb-better-erp > server.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
                   cat server.log; exit 1
