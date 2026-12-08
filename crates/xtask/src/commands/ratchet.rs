@@ -10,8 +10,8 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
         let path = path.ok_or_else(|| vec![format!("usage: cargo xtask ratchet {USAGE}")])?;
         mutation::parse_floors(&read_file(path)?).map_err(|error| vec![error])
     };
-    // Strict for the coverage floors, whose exceptions are patterns; the
-    // mutation floors are measured baselines (okf/ops/ci.md).
+    // Strict for the coverage floors, whose exceptions the gate verifies;
+    // the mutation floors are measured baselines (okf/ops/ci.md).
     let strict = args.get(1).is_some_and(|head| head.ends_with("coverage-floors.txt"));
     let problems = crate::ratchet::check(&parse(args.first())?, &parse(args.get(1))?, strict);
     if problems.is_empty() { Ok(()) } else { Err(problems) }

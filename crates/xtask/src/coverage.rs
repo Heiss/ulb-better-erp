@@ -120,62 +120,44 @@ fn is_field(line: &str) -> bool {
         })
 }
 
-/// The files of the report whose source (read with `source`) is model-only.
-pub fn model_only_files(files: &BTreeMap<String, Lines>, source: impl Fn(&str) -> Option<String>) -> BTreeSet<String> {
+/// Most code lines (not blank, not comments) of a thin wrapper.
+pub const THIN_WRAPPER_LINES: usize = 30;
+
+/// Whether a Rust source is a thin wrapper around tested code: at most
+/// [`THIN_WRAPPER_LINES`] code lines and no branch or loop (`if`, `else`,
+/// `match`, `for`, `while`, `loop`) and no `unsafe`. Error propagation
+/// with `?` is allowed.
+#[must_use]
+pub fn is_thin_wrapper(source: &str) -> bool {
+    let code: Vec<&str> = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .collect();
+    let branching = ["if", "else", "match", "for", "while", "loop", "unsafe"];
+    code.len() <= THIN_WRAPPER_LINES
+        && !code.iter().any(|line| {
+            line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .any(|word| branching.contains(&word))
+        })
+}
+
+/// The files of the report whose source (read with `source`) is model-only
+/// or a thin wrapper; the gate exempts them.
+pub fn exempt_files(files: &BTreeMap<String, Lines>, source: impl Fn(&str) -> Option<String>) -> BTreeSet<String> {
     files
         .keys()
         .filter(|path| {
             std::path::Path::new(path).extension().is_some_and(|ext| ext == "rs")
-                && source(path).is_some_and(|text| is_model_only(&text))
+                && source(path).is_some_and(|text| is_model_only(&text) || is_thin_wrapper(&text))
         })
         .cloned()
         .collect()
 }
 
-/// Whether `path` matches a floor pattern: segments split at `/`, `**`
-/// stands for any number of segments, `*` for any text inside a segment.
-#[must_use]
-pub fn glob_match(pattern: &str, path: &str) -> bool {
-    let pattern: Vec<&str> = pattern.split('/').collect();
-    let path: Vec<&str> = path.split('/').collect();
-    match_segments(&pattern, &path)
-}
-
-fn match_segments(pattern: &[&str], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((&"**", rest)) => (0..=path.len()).any(|skip| match_segments(rest, &path[skip..])),
-        Some((first, rest)) => path
-            .split_first()
-            .is_some_and(|(segment, tail)| match_segment(first, segment) && match_segments(rest, tail)),
-    }
-}
-
-fn match_segment(pattern: &str, segment: &str) -> bool {
-    match pattern.split_once('*') {
-        None => pattern == segment,
-        Some((head, tail)) => segment.strip_prefix(head).is_some_and(|rest| {
-            (0..=rest.len()).any(|skip| rest.is_char_boundary(skip) && match_segment(tail, &rest[skip..]))
-        }),
-    }
-}
-
-/// The floor of a file: its exact line, else the longest matching pattern
-/// line (a key with `*`), else `None` (the default applies).
-#[must_use]
-pub fn floor_for(path: &str, floors: &BTreeMap<String, f64>) -> Option<f64> {
-    floors.get(path).copied().or_else(|| {
-        floors
-            .iter()
-            .filter(|(pattern, _)| pattern.contains('*') && glob_match(pattern, path))
-            .max_by_key(|(pattern, _)| pattern.len())
-            .map(|(_, floor)| *floor)
-    })
-}
-
 /// The workspace total without the files listed at a floor of 0 (entry
 /// points and thin shells, tested by other jobs or through fakes) and
-/// without the model-only files in `exempt`.
+/// without the verified files in `exempt` (model-only, thin wrappers).
 #[must_use]
 pub fn counted_total(
     files: &BTreeMap<String, Lines>,
@@ -184,7 +166,7 @@ pub fn counted_total(
 ) -> Lines {
     files
         .iter()
-        .filter(|(path, _)| !exempt.contains(*path) && floor_for(path, floors).is_none_or(|floor| floor > 0.0))
+        .filter(|(path, _)| !exempt.contains(*path) && floors.get(*path).is_none_or(|floor| *floor > 0.0))
         .fold(Lines::default(), |sum, (_, lines)| Lines {
             covered: sum.covered + lines.covered,
             count: sum.count + lines.count,
@@ -206,7 +188,7 @@ pub fn check(
         .filter(|path| !exempt.contains(*path))
         .filter_map(|path| {
             let lines = files.get(path)?;
-            let floor = floor_for(path, floors).unwrap_or(DEFAULT_FLOOR);
+            let floor = floors.get(path).copied().unwrap_or(DEFAULT_FLOOR);
             let percent = lines.percent();
             (percent < floor).then(|| {
                 format!(
@@ -397,11 +379,11 @@ mod tests {
     }
 
     #[test]
-    fn model_only_files_are_found_by_their_source() {
+    fn exempt_files_are_found_by_their_source() {
         let (files, _) = read(&report(), "/w").unwrap();
-        let found = model_only_files(&files, |path| (path == "b.rs").then(|| MODELS.to_owned()));
+        let found = exempt_files(&files, |path| (path == "b.rs").then(|| MODELS.to_owned()));
         assert_eq!(found, BTreeSet::from(["b.rs".to_owned()]));
-        assert_eq!(model_only_files(&files, |_| None), BTreeSet::new());
+        assert_eq!(exempt_files(&files, |_| None), BTreeSet::new());
     }
 
     #[test]
@@ -419,60 +401,37 @@ mod tests {
     }
 
     #[test]
-    fn patterns_match_segments() {
-        let cases = [
-            ("**/shell.rs", "shell.rs", true),
-            ("**/shell.rs", "crates/xtask/src/queue/shell.rs", true),
-            ("**/shell.rs", "crates/xtask/src/queue/shell.rs.bak", false),
-            ("**/shell.rs", "crates/xtask/src/myshell.rs", false),
-            (
-                "crates/xtask/src/commands/*.rs",
-                "crates/xtask/src/commands/queue.rs",
-                true,
-            ),
-            (
-                "crates/xtask/src/commands/*.rs",
-                "crates/xtask/src/commands/conflicts/mod.rs",
-                false,
-            ),
-            (
-                "crates/xtask/src/commands/*.rs",
-                "crates/xtask/src/commands/queue.txt",
-                false,
-            ),
-            ("a/*x*/b", "a/1x2/b", true),
-            ("a/b", "a/b/c", false),
-            ("a/b/c", "a/b", false),
-        ];
-        for (pattern, path, expected) in cases {
-            assert_eq!(glob_match(pattern, path), expected, "{pattern} vs {path}");
+    fn a_short_straight_wrapper_is_thin() {
+        let wrapper = "//! A command.\n\nuse crate::log;\n\npub fn run(args: &[String]) -> Result<(), Vec<String>> {\n    let text = read(args)?;\n    log::check(&text)\n}\n";
+        assert!(is_thin_wrapper(wrapper));
+        assert!(is_thin_wrapper(
+            &std::fs::read_to_string("src/commands/check_log.rs").unwrap()
+        ));
+    }
+
+    #[test]
+    fn branches_loops_unsafe_or_length_are_not_thin() {
+        for body in [
+            "if a { b }",
+            "} else {",
+            "match x {",
+            "for x in y {",
+            "while a {",
+            "loop {",
+            "unsafe { f() }",
+        ] {
+            assert!(!is_thin_wrapper(&format!("fn f() {{\n{body}\n}}\n")), "{body}");
         }
-    }
-
-    #[test]
-    fn exact_lines_win_over_patterns_and_longer_patterns_win() {
-        let floors = floors(&[
-            ("**/shell.rs", 0.0),
-            ("src/**/shell.rs", 50.0),
-            ("src/x/shell.rs", 90.0),
-        ]);
-        assert_eq!(floor_for("src/x/shell.rs", &floors), Some(90.0));
-        assert_eq!(floor_for("src/y/shell.rs", &floors), Some(50.0));
-        assert_eq!(floor_for("crates/shell.rs", &floors), Some(0.0));
-        assert_eq!(floor_for("crates/other.rs", &floors), None);
-    }
-
-    #[test]
-    fn patterns_apply_to_the_gate_and_the_total() {
-        let (files, total) = read(&report(), "/w").unwrap();
-        let floors = floors(&[("b*.rs", 0.0)]);
-        assert_eq!(
-            check(&files, total, &["b.rs".to_owned()], &floors, &BTreeSet::new()),
-            Vec::<String>::new()
+        assert!(
+            is_thin_wrapper("fn f() {\n    let iffy = notif();\n}\n"),
+            "words only match whole"
         );
-        assert_eq!(
-            counted_total(&files, &floors, &BTreeSet::new()),
-            Lines { covered: 9, count: 10 }
-        );
+        let long = "let a = 1;\n".repeat(THIN_WRAPPER_LINES + 1);
+        assert!(!is_thin_wrapper(&long));
+        let comments = "// note\n".repeat(100);
+        assert!(is_thin_wrapper(&comments));
+        assert!(!is_thin_wrapper(
+            &std::fs::read_to_string("src/commands/coverage_gate.rs").unwrap()
+        ));
     }
 }

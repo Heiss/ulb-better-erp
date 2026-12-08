@@ -71,11 +71,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   the label `owner-review`. For `coverage-floors.txt` the ratchet is
   strict [D]: a path without a line has the default floor (80 %), so a
   new line below it is a lowering, and removing a line below it is a
-  raise. Exceptions are pattern lines (`**/shell.rs 0`,
-  `crates/xtask/src/commands/*.rs 0`, as in `.cargo/mutants.toml`), which
-  are themselves ratcheted; an exact line wins over a pattern, a longer
-  pattern over a shorter one. `mutation-floors.txt` holds measured
-  baselines: there only existing lines must not drop.
+  raise. `mutation-floors.txt` holds measured baselines: there only
+  existing lines must not drop.
 * **[D]** A file that holds nothing but `#[model]` structs is exempt from
   the coverage gate and from its `TOTAL`, without a line in
   `coverage-floors.txt`. llvm-cov counts the macro expansion (closures in
@@ -87,6 +84,12 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   exemption cannot cover a file with logic, and a manual exception needs
   the owner. Each model still needs its round-trip test
   ([Testing](/ops/testing.md)).
+* **[D]** The same holds for a thin wrapper (`coverage::is_thin_wrapper`):
+  at most 30 code lines and no `if`, `else`, `match`, `for`, `while`,
+  `loop` or `unsafe`, so only straight calls into tested code. A wrapper
+  that grows a branch loses the exemption by itself. Pattern lines such
+  as `**/shell.rs 0` were rejected: they would also exempt a future file
+  with real logic.
 * **[V]** Red team: line coverage shows that code ran, not that a test
   checks its result; an assertion-free test passes the gate. Mitigations:
   the code-review skill checks assertions in review; the nightly complete mutation
