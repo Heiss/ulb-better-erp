@@ -6,4 +6,4 @@
 * [Evaluation](/ai-control/evaluation.md) - verdicts per requirement ID, deterministic checks, and how findings become tests
 * [Concurrency and load](/ai-control/concurrency.md) - browser actors, thousands of simulated users, invariants
 * [Safety](/ai-control/safety.md) - five layers that keep AI control away from production, and the abuse review
-* [Open points](/ai-control/open-points.md) - questions for the owner, recommended option first
+* [Decisions](/ai-control/open-points.md) - AC-Q1 to AC-Q5, decided by Claude under the owner's delegation of 2026-12-08

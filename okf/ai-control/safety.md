@@ -28,8 +28,8 @@ A single layer can fail by mistake. Each layer alone blocks.
 | L4 | **Origin** | The driver accepts only loopback or hosts from an allowlist in its config; navigation is by route name, never free URL; other origins are blocked in the browser context (request routing). | driver tests: other origin, redirect to other origin |
 | L5 | **Network** | Test env runs in its own network without egress; mail goes only to the Stalwart test instance (no relay); GitLab is a test instance. | compose/CI network config; smoke test that an outbound connection fails |
 
-* **[U]** Whether the test environments run only in CI and on developer
-  machines, or also on a shared ULB host, is open (AC-Q3). L5 depends on it.
+* **[D]** Test environments run only in CI and on developer machines,
+  short-lived from seed (AC-Q3, [Decisions](/ai-control/open-points.md)).
 
 # Abuse review
 

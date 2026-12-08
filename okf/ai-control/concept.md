@@ -32,7 +32,7 @@ sources:
     title: Laravel for Rust testing - acting_as, refresh_database, seeders, factories, travel/freeze_time, fakes, APP_ENV=testing
 ---
 
-Markers: **[E]** owner decided, **[V]** proposal, not confirmed, **[U]** unverified.
+Markers: **[E]** owner decided, **[D]** decided by Claude under the owner's delegation of 2026-12-08, **[V]** proposal, not confirmed, **[U]** unverified.
 This page is a concept. Nothing here is built.
 
 # Goal
@@ -63,7 +63,7 @@ This page is a concept. Nothing here is built.
     in-process tests and the e2e environment load the same data.
   * **[U]** The docs show time travel only inside tests. Whether
     `laravel::now()` can be moved in a *running* server is unverified; if
-    not, the test-env clock adapter wraps it (AC-Q1).
+    not, the test-env clock adapter wraps it (AC-Q1, decided [D]).
   * **[V]** Beta risk: APIs may break before 1.0. The driver therefore
     depends only on the browser, HTTP routes by name and the product MCP,
     never on framework internals.
@@ -83,7 +83,7 @@ This page is a concept. Nothing here is built.
   state (what the UI should show), next to the browser (what the UI shows).
 * **[V]** Part 3 is the only server code that exists for tests. See
   [Safety](/ai-control/safety.md) for why it can never reach production and
-  [Open points](/ai-control/open-points.md) AC-Q1 for the conflict with the
+  [Decisions](/ai-control/open-points.md) AC-Q1 for the conflict with the
   nova-imperium rule "Der Server bekommt keinen Testcode".
 
 # Flow of one evaluation run
@@ -136,7 +136,7 @@ sequenceDiagram
 * [Evaluation](/ai-control/evaluation.md) - requirement IDs, checks, verdicts, findings
 * [Concurrency and load](/ai-control/concurrency.md) - many actors, thousands of users, invariants
 * [Safety](/ai-control/safety.md) - never production, abuse review
-* [Open points](/ai-control/open-points.md) - what needs the owner
+* [Decisions](/ai-control/open-points.md) - AC-Q1 to AC-Q5 decided under delegation
 
 [^owner-goal]: Project goal of the owner, 2026-12-08.
 [^laravel-rust]: laravel.com/rust/docs/installation, docs version 0.x.

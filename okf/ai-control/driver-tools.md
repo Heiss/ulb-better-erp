@@ -129,8 +129,8 @@ All entries are **[V]** unless marked.
 * **CI / cloud:** headless; every run writes a Playwright trace per actor,
   a video for failed checks and findings, and the journal. The trace viewer
   replays DOM, network and console step by step.
-* **[U]** A live view of a headless cloud run (noVNC or similar) is not
-  planned; see [Open points](/ai-control/open-points.md) AC-Q4.
+* **[D]** No live stream of headless cloud runs (AC-Q4,
+  [Decisions](/ai-control/open-points.md)).
 
 [^mcp]: MCP specification 2026-07-28, changelog.
 [^pw-mcp]: playwright.dev/mcp/snapshots.
