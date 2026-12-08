@@ -58,16 +58,32 @@ sources:
   TRIGGER`, `DROP TABLE`) is not stopped: the application connects as the
   owner (in tests and the demo even as superuser). Closing that needs a
   runtime role without ownership and a separate migration role; this
-  belongs to the deployment (#110 compose, Helm) and gets its check there. Tests: `tests/events.rs`
+  belongs to the deployment and gets its check there: issue #147 (under #110). Tests: `tests/events.rs`
   (`the_database_refuses_*`, `the_model_cannot_delete_an_event_either`).
 * `actor_id` has no foreign key: the log outlives a deleted account, and a
   cascade would be an UPDATE the trigger refuses.
 * Nobody appends through REST or MCP: bundles call `append` in their own
   code when an artifact changes, so a user cannot forge history. Test:
   `nobody_can_write_events_through_rest`.
-* [U] Erasure of personal data in old events (GDPR) is not solved by this
-  slice: the trigger also blocks it. A later decision needs the owner
-  (for example a privileged migration that pseudonymises, logged itself).
+* [D] Erasure of personal data (GDPR art. 17) in old events: **redaction
+  in place by one privileged database function**, not crypto-shredding.
+  * A `SECURITY DEFINER` function `artifact_events_redact(event_id,
+    fields)`, owned by a maintenance role, is the only way past the
+    trigger: it sets a transaction-local flag the trigger checks, replaces
+    the named top-level fields of `before`/`after` with the marker
+    `"[gelöscht]"`, may blank `actor_name`, and leaves id, artifact,
+    action, source, times and `fields` untouched. Every redaction appends
+    an event `redacted` (actor, field names, reason; no values).
+  * The runtime role may not execute it; only a console command of the
+    maintenance role (with the owner's approval per case) does.
+  * Reason: the bundles decide which fields hold personal data, so a key
+    per data subject (crypto-shredding) would need encryption in every
+    bundle, break JSON queries and metrics, and still leak through
+    `fields`; pseudonymisation by a separate key only protects the actor,
+    which is an account ID already. Redaction keeps history, counts and
+    times for metrics (WI-04) and removes only the values.
+  * Issue #149; until it is built, erasure is not possible
+    and is answered manually.
 
 # Reading [D]
 
@@ -82,8 +98,7 @@ sources:
 * [U] Visibility is the artifact's today, not at the time of the event:
   when an artifact moves from a closed scope into an open one, its earlier
   states become visible with it. To be decided with the first bundle that
-  moves artifacts between scopes (for example: such a move appends an
-  event and hides older `before`/`after` from viewers who gained access).
+  moves artifacts between scopes: issue #148.
 * Class: event rows are V2 like the artifacts of zone N; a V3 artifact's
   events live only in the database of zone V3 ([zones](/architecture/zones.md)).
 * No page yet: the history view comes with the first artifact page of a
