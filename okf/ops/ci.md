@@ -78,8 +78,12 @@ refused for it, 2026-12-08). The rules themselves are in
    results (errors, security high or higher), merge queue with squash. Taken
    from nova-imperium's ruleset `main` (read 2026-12-08); left out: Copilot
    code review and Code Quality (review runs with the code-review skill).
-   **[U]** Merge queues may be unavailable for a repository owned by a user
-   account; then drop that rule and keep "Require branches to be up to date".
+   The repository moved to the organisation `ulb-better-erp` for the merge
+   queue (owner, 2026-12-08). "Require branches to be up to date" is off:
+   the queue tests every PR against the current `main`. Import it after this
+   scaffold is merged: before, `main` has no workflow that reports CI Gate
+   or CodeQL, and every PR would wait forever. Open PRs must merge `main`
+   once to get the workflows.
 2. Allow auto-merge.
 3. Install the Renovate app on the repository.
 4. Enable Dependabot alerts and secret scanning (public repository).
