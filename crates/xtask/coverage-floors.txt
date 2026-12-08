@@ -1,7 +1,0 @@
-# Line coverage floors of the xtask crate (`cargo xtask coverage-gate` reads
-# this file with the root coverage-floors.txt; paths from the repository root).
-# Floors only rise: `cargo xtask ratchet` checks this file like the root one.
-# Command wrappers read files and call a tested module; shell glue starts gh
-# and git. Both run in the CI jobs that call them.
-crates/xtask/src/commands/*.rs 0
-crates/xtask/src/**/shell.rs 0

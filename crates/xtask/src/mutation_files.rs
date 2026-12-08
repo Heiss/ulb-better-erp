@@ -111,6 +111,16 @@ pub fn unmutated(listed: &str, tracked: &str, globs: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// [`unmutated`] with the globs of the `.cargo/mutants.toml` text `config`.
+///
+/// # Errors
+/// The unmutated files, or a broken `exclude_globs`.
+pub fn check(listed: &str, tracked: &str, config: &str) -> Result<(), Vec<String>> {
+    let globs = exclude_globs(config).map_err(|error| vec![error])?;
+    let problems = unmutated(listed, tracked, &globs);
+    if problems.is_empty() { Ok(()) } else { Err(problems) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +178,13 @@ mod tests {
         let problems = unmutated(listed, tracked, &["src/main.rs".to_owned()]);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].starts_with("src/gen/hidden.rs: cargo-mutants does not see this file"));
+    }
+
+    #[test]
+    fn check_reads_the_globs_and_reports() {
+        let config = "exclude_globs = [\"src/main.rs\"]\n";
+        assert_eq!(check("", "src/main.rs\n", config), Ok(()));
+        assert_eq!(check("", "src/a.rs\n", config).map_err(|p| p.len()), Err(1));
+        assert!(check("", "", "x = 1\n").is_err());
     }
 }

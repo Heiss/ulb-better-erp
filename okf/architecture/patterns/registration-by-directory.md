@@ -30,15 +30,15 @@ command `match`, the `mod` list and the usage text.
 * **Limit (found 2026-12-08):** cargo-mutants does not expand `include!`,
   so modules declared in the generated file are invisible to it and their
   code is never mutated. Therefore the generated list holds only the
-  wrappers, which read files and call a tested module; the logic is a module
-  with a real `mod` line in `main.rs` (sorted, one line per command with
+  single-file wrappers, which read files and call a tested module; the logic
+  of a command is a directory `commands/<name>/` with a real `mod` line in
+  `main.rs` (sorted, one line per command with
   logic), process and network glue in a file named `shell.rs`. One glob each
   in `.cargo/mutants.toml` excludes the wrappers and every `shell.rs`.
   `cargo xtask mutation-files` (CI job "Rust lint and tests") fails on any
   Rust file that cargo-mutants does not see and no glob excludes, so a
-  generated `mod` list for code with logic cannot slip in again. Coverage floors take globs too and live per crate
-  (`crates/xtask/coverage-floors.txt`: `crates/xtask/src/commands/*.rs 0`),
-  so a new wrapper edits no shared floors file (#126).
+  generated `mod` list for code with logic cannot slip in again. The coverage gate exempts verified thin wrappers
+  without a floors line (#132), so a new wrapper edits no shared floors file.
 
 # Where it applies next
 

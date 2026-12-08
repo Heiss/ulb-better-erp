@@ -1,6 +1,6 @@
 //! `cargo xtask conflicts`: merge conflicts between the open pull requests,
-//! pairwise with `git merge-tree` (okf/ops/merge-conflicts.md). Declared in
-//! `main.rs`, not in `commands/`, so that cargo-mutants sees it
+//! pairwise with `git merge-tree` (okf/ops/merge-conflicts.md). Declared with a
+//! real `mod` line in `main.rs`, so that cargo-mutants sees it
 //! (okf/architecture/patterns/registration-by-directory.md).
 
 mod model;

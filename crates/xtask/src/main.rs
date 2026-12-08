@@ -7,6 +7,8 @@
 //! edits this file (okf/architecture/patterns/registration-by-directory.md).
 
 mod changes;
+mod classes;
+#[path = "commands/conflicts/mod.rs"]
 mod conflicts;
 mod coverage;
 mod frontmatter;

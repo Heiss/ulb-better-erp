@@ -10,7 +10,5 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
     let listed = read_file(args.first().ok_or_else(usage)?)?;
     let tracked = read_file(args.get(1).ok_or_else(usage)?)?;
     let config = read_file(args.get(2).map_or(".cargo/mutants.toml", String::as_str))?;
-    let globs = mutation_files::exclude_globs(&config).map_err(|error| vec![error])?;
-    let problems = mutation_files::unmutated(&listed, &tracked, &globs);
-    if problems.is_empty() { Ok(()) } else { Err(problems) }
+    mutation_files::check(&listed, &tracked, &config)
 }

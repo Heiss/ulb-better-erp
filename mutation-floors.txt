@@ -14,3 +14,7 @@ src/http/middleware/handle_inertia_requests.rs 0
 src/http/middleware/mod.rs 0
 src/listeners/mod.rs 0
 src/routes/channels.rs 0
+
+# Security files (information classes, #6): floor 90 % (okf/ops/ci.md).
+crates/core/src/class.rs 90
+crates/core/src/v4_flag.rs 90
