@@ -1,8 +1,16 @@
 # cargo-mutants configuration (okf/ops/ci.md).
-# Entry points are covered by the CI jobs that run them, not by unit tests.
+# Entry points, single-file xtask command wrappers and shell glue (every
+# `shell.rs`) are covered by the CI jobs that run them, not by unit tests.
 # `healthcheck` succeeds only against a running server: tests/console.rs
 # covers the failure, the Compose smoke of the job "Image" the success.
-exclude_globs = ["src/main.rs", "crates/xtask/src/main.rs", "build.rs", "src/console/healthcheck.rs"]
+exclude_globs = [
+    "src/main.rs",
+    "crates/xtask/src/main.rs",
+    "build.rs",
+    "crates/xtask/src/commands/*.rs",
+    "**/shell.rs",
+    "src/console/healthcheck.rs",
+]
 exclude_re = [
     # Equivalent: an empty leaked Vec is the same empty slice as the default.
     "replace Bundle::depends_on -> &\\[BundleKey\\] with Vec::leak",

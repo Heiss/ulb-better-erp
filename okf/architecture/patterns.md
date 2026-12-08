@@ -33,3 +33,9 @@ themselves (its patterns 13 to 16) and by append-only files. Adapted **[V]**:
    bundle.
 8. **Feature switch per bundle**, checked by the registry: a switched-off
    bundle's routes and tools refuse, its views hide, data stays.
+
+Each pattern measured and built gets its own page in
+`okf/architecture/patterns/`; the CI measures conflicts between open pull
+requests ([merge conflicts](/ops/merge-conflicts.md)):
+
+* [Registration by directory](/architecture/patterns/registration-by-directory.md)
