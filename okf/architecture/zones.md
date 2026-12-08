@@ -86,6 +86,8 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 9. **Inside V3, per bundle:**
    * AI and MCP: no external LLM (uniGPT is outside the zone); MCP of V3 is
      reachable only from inside the zone; off by default.
+     The rule protects real V3 data: an agent may drive a V3 test
+     environment that holds only synthetic data [D].
    * Mail: V3 sends only through its own relay, only to addresses of the
      organisation, only templates without free personal fields [D].
    * GitLab: V3 does not write to GitLab.
