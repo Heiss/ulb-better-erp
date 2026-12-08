@@ -8,6 +8,8 @@ export default defineConfig({
     testDir: './tests',
     forbidOnly: !!process.env.CI,
     retries: 0,
+    timeout: 30_000,
+    globalTimeout: 5 * 60_000,
     reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
     use: {
         baseURL: process.env.BASE_URL ?? 'http://127.0.0.1:8000',

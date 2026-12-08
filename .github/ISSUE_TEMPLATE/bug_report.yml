@@ -3,41 +3,53 @@ description: Something does not work as decided in okf/.
 title: '[Bug]: '
 labels: [bug]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Write in English. No personal data, passwords or mail addresses: the repository is public.
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area
-      multiple: true
-      options: [Work items and boards, Wiki, Capacity planning, Mail tickets, GitLab, AI and MCP, Accounts and roles, Operations, CI and security, Other]
-    validations:
-      required: true
-  - type: dropdown
-    id: severity
-    attributes:
-      label: Severity
-      options: [Blocks work, Wrong result, Cosmetic]
-    validations:
-      required: true
-  - type: textarea
-    id: steps
-    attributes:
-      label: Steps to reproduce
-      placeholder: |
-        1. …
-    validations:
-      required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected and actual behaviour
-      description: Link the OKF page or issue that defines the expected behaviour.
-    validations:
-      required: true
-  - type: input
-    id: version
-    attributes:
-      label: Version or commit
+    - type: markdown
+      attributes:
+          value: |
+              Write in English. No personal data, passwords or mail addresses: the repository is public.
+    - type: dropdown
+      id: area
+      attributes:
+          label: Area
+          multiple: true
+          options:
+              [
+                  Work items and boards,
+                  Wiki,
+                  Capacity planning,
+                  Mail tickets,
+                  GitLab,
+                  AI and MCP,
+                  Accounts and roles,
+                  Operations,
+                  CI and security,
+                  Other,
+              ]
+      validations:
+          required: true
+    - type: dropdown
+      id: severity
+      attributes:
+          label: Severity
+          options: [Blocks work, Wrong result, Cosmetic]
+      validations:
+          required: true
+    - type: textarea
+      id: steps
+      attributes:
+          label: Steps to reproduce
+          placeholder: |
+              1. …
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: Expected and actual behaviour
+          description: Link the OKF page or issue that defines the expected behaviour.
+      validations:
+          required: true
+    - type: input
+      id: version
+      attributes:
+          label: Version or commit

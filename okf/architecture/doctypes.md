@@ -35,7 +35,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | D3 | Runtime DDL (Frappe makes a table per DocType) would bypass the append-only migration gate of the reference setup | migrations gate | No runtime DDL; `jsonb` for custom data |
 | D4 | Generic React forms cannot cover the board, the flow map or chat | UX-01 "so einfach wie Businessmap" | Generic UI only for DocType bundles; typed pages elsewhere |
 | D5 | User-made DocTypes are not covered by tests | mutation and e2e gates | Test the engine: property tests over generated DocType definitions (fixed seed), one e2e per field type; definitions of standard DocTypes get contract tests |
-| D6 | Field-level rights on personnel data | G1 staff council, RCH-02, KAP-07 | Permission level per field and role in the engine from the start; personnel bundles off by default until the agreement exists |
+| D6 | Field-level rights on personnel data | G1 staff council, RCH-02, KAP-07, SEC-01..04 | Personnel data lives only in the V3 zone with its own engine instance ([Zones](/architecture/zones.md)); field-level rights stay for data inside a zone |
 | D7 | Generic queries on `jsonb` are slower under thousands of users | S10 | Metadata cached per instance; declared indexed fields as columns; load test covers a DocType list |
 | D8 | Customizations made in the browser drift from git | reproducible test environments | Export and import of overlays as files; the test environment loads them from the repository |
 | D9 | Validation scripts in DocTypes (Frappe uses Python server scripts) | AUT-06 JavaScript [E], AUT-07 sandbox | Hooks in JavaScript through the automation sandbox, approved per AUT-09 |

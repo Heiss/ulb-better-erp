@@ -19,6 +19,7 @@ okf_version: "0.2"
 * [Core and feature bundles](/architecture/bundles.md) - the small core, the bundles, their dependency graph and build order
 * [Rust stack](/architecture/stack.md) - framework, data, sandbox, MCP, tests, mapped from the reference project [V]
 * [DocTypes](/architecture/doctypes.md) - user-adaptable document types as a bundle, data in jsonb, no runtime DDL
+* [Security zones](/architecture/zones.md) - zone N and zone V3 for personnel data: two deployments of one code base, separate stores, network separation
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 
 # AI control

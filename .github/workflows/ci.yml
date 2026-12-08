@@ -2,272 +2,280 @@ name: CI
 
 # The required check is the job "CI Gate" (okf/ops/ci.md).
 on:
-  pull_request:
-  merge_group:
-  push:
-    branches: [main]
-  workflow_dispatch:
+    pull_request:
+    merge_group:
+    push:
+        branches: [main]
+    workflow_dispatch:
 
 permissions:
-  contents: read
+    contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    group: ci-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
-  DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+    CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: 0
+    DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
 
 jobs:
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-latest
-    outputs:
-      code: ${{ steps.scope.outputs.code }}
-      base: ${{ steps.scope.outputs.base }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: scope
-        name: Decide the scope
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: |
-          if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "merge_group" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"; echo "base=" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          # A head that does not contain its base fails before any costly job.
-          if ! git merge-base --is-ancestor "$BASE_SHA" HEAD; then
-            echo "::error::The branch does not contain the base commit; merge main into it."; exit 1
-          fi
-          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
-          # Documentation-only changes skip the code jobs.
-          if git diff --name-only "$BASE_SHA" HEAD \
-            | grep -qvE '^(okf/|changes/|[^/]+\.md$|\.github/ISSUE_TEMPLATE/|\.github/PULL_REQUEST_TEMPLATE\.md$)'; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "code=false" >> "$GITHUB_OUTPUT"
-          fi
+    changes:
+        name: Detect changes
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        outputs:
+            code: ${{ steps.scope.outputs.code }}
+            base: ${{ steps.scope.outputs.base }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - id: scope
+              name: Decide the scope
+              env:
+                  EVENT: ${{ github.event_name }}
+                  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+              run: |
+                  if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "merge_group" ]; then
+                    echo "code=true" >> "$GITHUB_OUTPUT"; echo "base=" >> "$GITHUB_OUTPUT"; exit 0
+                  fi
+                  # A head that does not contain its base fails before any costly job.
+                  if ! git merge-base --is-ancestor "$BASE_SHA" HEAD; then
+                    echo "::error::The branch does not contain the base commit; merge main into it."; exit 1
+                  fi
+                  echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+                  # Documentation-only changes skip the code jobs.
+                  if git diff --name-only "$BASE_SHA" HEAD \
+                    | grep -qvE '^(okf/|changes/|[^/]+\.md$|\.github/ISSUE_TEMPLATE/|\.github/PULL_REQUEST_TEMPLATE\.md$)'; then
+                    echo "code=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "code=false" >> "$GITHUB_OUTPUT"
+                  fi
 
-  docs:
-    name: Fragments and OKF log
-    needs: changes
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check fragments and log entries
-        run: |
-          cargo xtask check-changes
-          cargo xtask check-log
-      - name: Log entries are append-only, a fragment exists where needed
-        if: needs.changes.outputs.base != ''
-        env:
-          BASE: ${{ needs.changes.outputs.base }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: |
-          changed=$(git diff --name-status "$BASE" HEAD)
-          if echo "$changed" | grep -E '^(M|D|R[0-9]*)\s+okf/log/' ; then
-            echo "::error::okf/log/ entries are never changed or removed; add a new file."; exit 1
-          fi
-          if echo "$changed" | awk '{print $NF}' | grep -qE '^(src|resources|database|crates/bundles)/' \
-            && ! echo "$changed" | grep -qE '^A\s+changes/[^/]+\.md$' \
-            && ! git diff --name-only "$BASE" HEAD | grep -qE '^changes/[^/]+\.md$' \
-            && [[ ",$LABELS," != *",kein-changelog,"* ]]; then
-            echo "::error::Add a fragment in changes/ or the label kein-changelog (changes/README.md)."; exit 1
-          fi
+    docs:
+        name: Fragments and OKF log
+        needs: changes
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: Check fragments and log entries
+              run: |
+                  cargo xtask check-changes
+                  cargo xtask check-log
+            - name: Log entries are append-only, a fragment exists where needed
+              if: needs.changes.outputs.base != ''
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+                  LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+              run: |
+                  changed=$(git diff --name-status "$BASE" HEAD)
+                  if echo "$changed" | grep -E '^(M|D|R[0-9]*)\s+okf/log/' ; then
+                    echo "::error::okf/log/ entries are never changed or removed; add a new file."; exit 1
+                  fi
+                  if echo "$changed" | awk '{print $NF}' | grep -qE '^(src|resources|database|crates/bundles)/' \
+                    && ! echo "$changed" | grep -qE '^A\s+changes/[^/]+\.md$' \
+                    && ! git diff --name-only "$BASE" HEAD | grep -qE '^changes/[^/]+\.md$' \
+                    && [[ ",$LABELS," != *",kein-changelog,"* ]]; then
+                    echo "::error::Add a fragment in changes/ or the label kein-changelog (changes/README.md)."; exit 1
+                  fi
 
-  rust:
-    name: Rust lint and tests
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: laravel
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Toolchain from rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+    rust:
+        name: Rust lint and tests
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Toolchain from rust-toolchain.toml
+              run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - run: cargo fmt --all --check
+            - run: cargo clippy --workspace --all-targets -- -D warnings
+            - run: cargo test --workspace
 
-  frontend:
-    name: Frontend
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run types:check
-      - run: npm run check
-      - run: npm run build
-      - run: npm audit --audit-level=high
+    frontend:
+        name: Frontend
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - run: npm run types:check
+            - run: npm run check
+            - run: npm run build
+            - run: npm audit --audit-level=high
 
-  e2e:
-    name: E2E (Playwright)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: laravel
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            e2e/package-lock.json
-      - name: Build the application
-        run: |
-          npm ci && npm run build
-          cargo build --locked
-      - name: Start the application on a fresh database
-        run: |
-          cp .env.example .env
-          sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
-          ./target/debug/ulb-better-erp key:generate
-          ./target/debug/ulb-better-erp migrate
-          ./target/debug/ulb-better-erp > server.log 2>&1 &
-          for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
-          cat server.log; exit 1
-      - name: Run Playwright
-        working-directory: e2e
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npx playwright test --trace off
-      - if: failure()
-        run: cat server.log
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report
-          path: e2e/playwright-report
-          retention-days: 7
+    e2e:
+        name: E2E (Playwright)
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+                  cache-dependency-path: |
+                      package-lock.json
+                      e2e/package-lock.json
+            - name: Build the application
+              run: |
+                  npm ci && npm run build
+                  cargo build --locked
+            - name: Start the application on a fresh database
+              run: |
+                  cp .env.example .env
+                  sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
+                  ./target/debug/ulb-better-erp key:generate
+                  ./target/debug/ulb-better-erp migrate
+                  ./target/debug/ulb-better-erp > server.log 2>&1 &
+                  for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
+                  cat server.log; exit 1
+            - name: Run Playwright
+              working-directory: e2e
+              run: |
+                  npm ci
+                  npx playwright install --with-deps --only-shell chromium
+                  npx playwright test --trace off
+            - if: failure()
+              run: cat server.log
+            - if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: playwright-report
+                  path: e2e/playwright-report
+                  retention-days: 7
 
-  mutation:
-    name: Mutation (changed code)
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.base != ''
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: laravel
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s
-          --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-mutants
-      - name: Mutate the lines this pull request changes
-        env:
-          BASE: ${{ needs.changes.outputs.base }}
-        run: |
-          git diff "$BASE" HEAD -- '*.rs' > pr.diff
-          if [ ! -s pr.diff ]; then echo "No Rust change."; exit 0; fi
-          # Missed mutants are judged by the floors below, not by the exit code.
-          cargo mutants --workspace --in-diff pr.diff --no-shuffle || [ $? -eq 2 ]
-          [ -f mutants.out/outcomes.json ] || { echo "No mutants in the diff."; exit 0; }
-          cargo xtask mutation-gate mutants.out/outcomes.json
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mutants
-          path: mutants.out
-          retention-days: 7
-          if-no-files-found: ignore
+    mutation:
+        name: Mutation (changed code)
+        needs: changes
+        if: needs.changes.outputs.code == 'true' && needs.changes.outputs.base != ''
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+              with:
+                  tool: cargo-mutants
+            - name: Mutate the lines this pull request changes
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+              run: |
+                  git diff "$BASE" HEAD -- '*.rs' > pr.diff
+                  if [ ! -s pr.diff ]; then echo "No Rust change."; exit 0; fi
+                  # Missed mutants are judged by the floors below, not by the exit code.
+                  cargo mutants --workspace --in-diff pr.diff --no-shuffle || [ $? -eq 2 ]
+                  [ -f mutants.out/outcomes.json ] || { echo "No mutants in the diff."; exit 0; }
+                  cargo xtask mutation-gate mutants.out/outcomes.json
+            - if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: mutants
+                  path: mutants.out
+                  retention-days: 7
+                  if-no-files-found: ignore
 
-  security:
-    name: Secrets and dependencies
-    needs: changes
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: gitleaks
-        env:
-          BASE: ${{ needs.changes.outputs.base }}
-        run: |
-          range=${BASE:+--log-opts=$BASE..HEAD}
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
-            git /repo --redact --no-banner $range
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny
-      - run: cargo deny check advisories bans sources
+    security:
+        name: Secrets and dependencies
+        needs: changes
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: gitleaks
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+              run: |
+                  range=${BASE:+--log-opts=$BASE..HEAD}
+                  docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
+                    git /repo --redact --no-banner $range
+            - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+              with:
+                  tool: cargo-deny
+            - run: cargo deny check advisories bans sources
 
-  gate:
-    name: CI Gate
-    if: always()
-    needs: [changes, docs, rust, frontend, e2e, mutation, security]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Every job succeeded or was skipped by the scope
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          CODE: ${{ needs.changes.outputs.code }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"' | while read -r job result; do
-            echo "$job: $result"
-            case "$result" in
-              success) ;;
-              skipped)
-                if [ "$CODE" = "true" ] && [ "$job" != "mutation" ]; then
-                  echo "::error::$job was skipped although code changed"; exit 1
-                fi ;;
-              *) echo "::error::$job: $result"; exit 1 ;;
-            esac
-          done
+    gate:
+        name: CI Gate
+        if: always()
+        needs: [changes, docs, rust, frontend, e2e, mutation, security]
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - name: Every job succeeded or was skipped by the scope
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+                  CODE: ${{ needs.changes.outputs.code }}
+              run: |
+                  echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"' | while read -r job result; do
+                    echo "$job: $result"
+                    case "$result" in
+                      success) ;;
+                      skipped)
+                        if [ "$CODE" = "true" ] && [ "$job" != "mutation" ]; then
+                          echo "::error::$job was skipped although code changed"; exit 1
+                        fi ;;
+                      *) echo "::error::$job: $result"; exit 1 ;;
+                    esac
+                  done
