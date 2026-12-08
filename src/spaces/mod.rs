@@ -9,6 +9,7 @@
 //! (`OrgTree::can_see` on the team); who changes it is a manager of the
 //! team or above, until roles (#9) replace the flag.
 
+mod classes;
 mod commands;
 mod console;
 mod models;

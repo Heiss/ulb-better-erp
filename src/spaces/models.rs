@@ -1,6 +1,5 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
-use ulb_core::{Classified, InformationClass};
 
 /// The space of a team (#10). `class` is `V1`, `V2` or `V3`; everything in
 /// the space has at least that class. One space per team (unique index).
@@ -23,15 +22,4 @@ pub struct SpaceSection {
     pub name: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
-}
-
-/// The rows that describe a space are intranet data [D]. A V3 space's rows
-/// exist only in the database of zone V3, because zone N refuses V3 spaces.
-impl Classified for Space {
-    const CLASS: InformationClass = InformationClass::V2;
-}
-
-/// Section names are intranet data, as the space's own row [D].
-impl Classified for SpaceSection {
-    const CLASS: InformationClass = InformationClass::V2;
 }
