@@ -150,22 +150,17 @@ fn new_package(first: &Entry, partners: &[&Entry]) -> Package {
 }
 
 /// The state of the cutting: room under the own pull request limit (stage 1
-/// may go one below zero, reference #710), the used entries by index, the bundles taken.
+/// may go one below zero, reference #710) and the used entries by index.
 #[derive(Debug)]
 struct Cutting {
     room: i64,
     used: BTreeSet<usize>,
-    bundles: BTreeSet<String>,
 }
 
 fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<Package> {
     let entry = &entries[index];
     let floor = i64::from(entry.stage != 1);
-    let bundle_taken = entry
-        .bundle
-        .as_ref()
-        .is_some_and(|bundle| cutting.bundles.contains(bundle));
-    if cutting.room < floor || bundle_taken || cutting.used.contains(&index) {
+    if cutting.room < floor || cutting.used.contains(&index) {
         return None;
     }
     let rest: Vec<(usize, &Entry)> = entries
@@ -181,14 +176,14 @@ fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<
         }
     }
     cutting.used.insert(index);
-    cutting.bundles.extend(entry.bundle.clone());
     cutting.room -= 1;
     Some(new_package(entry, &partners))
 }
 
 /// At most `PACKAGE_LIMIT` packages: stage 1 first, then the own pull requests
-/// that need work, then the other entries in their order. One new package per
-/// bundle, so that two packages never change the same bundle crate.
+/// that need work, then the other entries in their order. Slices of one bundle
+/// may go into several packages; the merge-conflict check of the CI catches
+/// overlap (owner, 2026-12-08).
 #[must_use]
 pub fn packages_of(entries: &[Entry], pulls: &[Pull]) -> Vec<Package> {
     let owned = pulls.iter().filter(|pull| is_own(pull)).count();
@@ -196,7 +191,6 @@ pub fn packages_of(entries: &[Entry], pulls: &[Pull]) -> Vec<Package> {
     let mut cutting = Cutting {
         room,
         used: BTreeSet::new(),
-        bundles: BTreeSet::new(),
     };
     let mut packages = Vec::new();
     let mut take = |stage_one: bool, packages: &mut Vec<Package>| {

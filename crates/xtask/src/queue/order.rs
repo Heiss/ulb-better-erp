@@ -100,8 +100,6 @@ struct Facts<'a> {
     taken: BTreeMap<u64, Vec<u64>>,
     places: BTreeMap<u64, Placement>,
     gates: Vec<Gate>,
-    /// Per bundle the lowest issue that is being built (label or pull request).
-    busy: BTreeMap<String, u64>,
 }
 
 fn is_busy(issue: &Issue, taken: &BTreeMap<u64, Vec<u64>>) -> bool {
@@ -132,14 +130,8 @@ impl<'a> Facts<'a> {
             .map(|issue| (issue.number, placement(issue, graph)))
             .collect();
         let mut gates = Vec::new();
-        let mut busy: BTreeMap<String, u64> = BTreeMap::new();
         for issue in issues {
-            let place = &places[&issue.number];
-            gates.extend(gate_of(issue, place));
-            if let (Some(bundle), true) = (&place.bundle, is_busy(issue, &taken)) {
-                let lowest = busy.entry(bundle.clone()).or_insert(issue.number);
-                *lowest = (*lowest).min(issue.number);
-            }
+            gates.extend(gate_of(issue, &places[&issue.number]));
         }
         gates.sort_by_key(|gate| gate.number);
         Self {
@@ -147,7 +139,6 @@ impl<'a> Facts<'a> {
             taken,
             places,
             gates,
-            busy,
         }
     }
 
@@ -210,13 +201,10 @@ fn reasons_of(issue: &Issue, stage: u8, facts: &Facts) -> Vec<String> {
     }
     let pulls = facts.taken.get(&issue.number).map_or(&[][..], Vec::as_slice);
     reasons.extend(pulls.iter().map(|number| format!("pull request #{number}")));
-    let busy = place
-        .bundle
-        .as_ref()
-        .and_then(|bundle| facts.busy.get(bundle).map(|number| (bundle, *number)));
-    if let Some((bundle, number)) = busy.filter(|(_, number)| *number != issue.number) {
-        reasons.push(format!("bundle `{bundle}` busy with #{number}"));
-    }
+    // Several slices of one bundle may be built at the same time when none
+    // waits for another (blocked-by, above); overlap is caught by the
+    // merge-conflict check of the CI (owner, 2026-12-08: four parallel
+    // build threads; [D] in okf/ops/queue.md).
     reasons
 }
 
