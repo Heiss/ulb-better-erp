@@ -2,24 +2,27 @@
 //! to stderr and exits with 1 when there is any.
 
 mod changes;
+mod coverage;
 mod frontmatter;
 mod log;
 mod mutation;
 mod queue;
+mod ratchet;
 
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str =
-    "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json> [floors] | queue [options]>";
+const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json>... [--floors <file>] | coverage-gate <llvm-cov.json> [changed.txt] [floors] | ratchet <base-floors> <head-floors> | queue [options]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("check-changes") => check_dir("changes", |_, text| changes::check_fragment(text)),
         Some("check-log") => check_dir("okf/log", log::check_entry),
-        Some("mutation-gate") => mutation_gate(args.get(1), args.get(2)),
+        Some("mutation-gate") => mutation_gate(&args[1..]),
+        Some("coverage-gate") => coverage_gate(args.get(1), args.get(2), args.get(3)),
+        Some("ratchet") => ratchet(args.get(1), args.get(2)),
         Some("queue") => queue::run(&args[1..]),
         _ => Err(vec![USAGE.to_owned()]),
     };
@@ -62,14 +65,69 @@ fn check_dir(dir: &str, check: impl Fn(&str, &str) -> Vec<String>) -> Result<(),
     if problems.is_empty() { Ok(()) } else { Err(problems) }
 }
 
-fn mutation_gate(report: Option<&String>, floors: Option<&String>) -> Result<(), Vec<String>> {
-    let read = |path: &str| fs::read_to_string(path).map_err(|error| vec![format!("{path}: {error}")]);
-    let report_path = report.ok_or_else(|| vec![USAGE.to_owned()])?;
-    let report: serde_json::Value =
-        serde_json::from_str(&read(report_path)?).map_err(|error| vec![error.to_string()])?;
-    let floors_text = read(floors.map_or("mutation-floors.txt", String::as_str))?;
-    let floors = mutation::parse_floors(&floors_text).map_err(|error| vec![error])?;
-    let files = mutation::tally(&report).map_err(|error| vec![error])?;
-    let problems = mutation::check(&files, &floors);
+/// `mutation-gate <outcomes.json>... [--floors <file>]`: the shard reports of
+/// one run, merged, against the total threshold and the per-file floors.
+fn mutation_gate(args: &[String]) -> Result<(), Vec<String>> {
+    let mut reports = Vec::new();
+    let mut floors_path = "mutation-floors.txt";
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if arg == "--floors" {
+            floors_path = rest.next().ok_or_else(|| vec![USAGE.to_owned()])?;
+        } else {
+            reports.push(arg);
+        }
+    }
+    if reports.is_empty() {
+        return Err(vec![USAGE.to_owned()]);
+    }
+    let floors = mutation::parse_floors(&read_file(floors_path)?).map_err(|error| vec![error])?;
+    let mut parts = Vec::new();
+    for path in reports {
+        let report: serde_json::Value =
+            serde_json::from_str(&read_file(path)?).map_err(|error| vec![format!("{path}: {error}")])?;
+        parts.push(mutation::tally(&report).map_err(|error| vec![format!("{path}: {error}")])?);
+    }
+    let files = mutation::merge(parts);
+    let mut problems = mutation::check(&files, &floors);
+    problems.extend(mutation::check_total(&files));
+    if problems.is_empty() { Ok(()) } else { Err(problems) }
+}
+
+fn read_file(path: &str) -> Result<String, Vec<String>> {
+    fs::read_to_string(path).map_err(|error| vec![format!("{path}: {error}")])
+}
+
+fn coverage_gate(
+    report: Option<&String>,
+    changed: Option<&String>,
+    floors: Option<&String>,
+) -> Result<(), Vec<String>> {
+    let report: serde_json::Value = serde_json::from_str(&read_file(report.ok_or_else(|| vec![USAGE.to_owned()])?)?)
+        .map_err(|error| vec![error.to_string()])?;
+    let root = std::env::current_dir().map_err(|error| vec![error.to_string()])?;
+    let (files, _) = coverage::read(&report, &root.to_string_lossy()).map_err(|error| vec![error])?;
+    let changed: Vec<String> = match changed {
+        Some(path) => read_file(path)?
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        None => Vec::new(),
+    };
+    let floors = mutation::parse_floors(&read_file(floors.map_or("coverage-floors.txt", String::as_str))?)
+        .map_err(|error| vec![error])?;
+    let total = coverage::counted_total(&files, &floors);
+    eprintln!("workspace: {:.1} % of lines", total.percent());
+    let problems = coverage::check(&files, total, &changed, &floors);
+    if problems.is_empty() { Ok(()) } else { Err(problems) }
+}
+
+fn ratchet(base: Option<&String>, head: Option<&String>) -> Result<(), Vec<String>> {
+    let parse = |path: Option<&String>| -> Result<_, Vec<String>> {
+        mutation::parse_floors(&read_file(path.ok_or_else(|| vec![USAGE.to_owned()])?)?).map_err(|error| vec![error])
+    };
+    let problems = ratchet::check(&parse(base)?, &parse(head)?);
     if problems.is_empty() { Ok(()) } else { Err(problems) }
 }

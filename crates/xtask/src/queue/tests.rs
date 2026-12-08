@@ -292,7 +292,7 @@ fn order_is_stage_red_ci_wave_started_date_number() {
     data.issues[1].geklaert = first.geklaert;
     data.issues[1].created_at = first.created_at;
     data.nightly = vec![Nightly {
-        workflow: "mutation-nightly.yml".to_owned(),
+        workflow: "mutation.yml".to_owned(),
         conclusion: Conclusion::Failure,
         url: "u".to_owned(),
     }];
@@ -301,7 +301,7 @@ fn order_is_stage_red_ci_wave_started_date_number() {
         vec!["48", "47", "46", "44", "52", "43", "40", "41", "45"]
     );
     data.issues.remove(7);
-    assert_eq!(order_of(&data)[..2], ["mutation-nightly".to_owned(), "47".to_owned()]);
+    assert_eq!(order_of(&data)[..2], ["mutation".to_owned(), "47".to_owned()]);
 }
 
 #[test]

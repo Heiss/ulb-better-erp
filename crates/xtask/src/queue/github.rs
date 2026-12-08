@@ -15,7 +15,7 @@ pub trait Rest {
 }
 
 /// The nightly workflows whose last run on `main` is read.
-pub const NIGHTLY: [&str; 1] = ["mutation-nightly.yml"];
+pub const NIGHTLY: [&str; 1] = ["mutation.yml"];
 
 const DECISION_STARTS: [&str; 3] = ["geklärt", "clarified", "owner decision"];
 const PAGE_SIZE: usize = 100;
@@ -303,8 +303,9 @@ pub fn read_nightly(rest: &dyn Rest, repo: &str) -> Vec<Nightly> {
     NIGHTLY
         .iter()
         .filter_map(|workflow| {
-            let path =
-                format!("repos/{repo}/actions/workflows/{workflow}/runs?branch=main&status=completed&per_page=1");
+            let path = format!(
+                "repos/{repo}/actions/workflows/{workflow}/runs?event=schedule&branch=main&status=completed&per_page=1"
+            );
             let found = rest.get(&path).ok()?;
             let run = found.pointer("/workflow_runs/0")?;
             let conclusion = match text(run, "conclusion").as_str() {
@@ -622,7 +623,9 @@ mod tests {
                 json!([{"filename": "src/a.rs"}]),
             ),
             (
-                &format!("{R}/actions/workflows/mutation-nightly.yml/runs?branch=main&status=completed&per_page=1"),
+                &format!(
+                    "{R}/actions/workflows/mutation.yml/runs?event=schedule&branch=main&status=completed&per_page=1"
+                ),
                 json!({"workflow_runs": [{"conclusion": "timed_out", "html_url": "h"}]}),
             ),
             (
@@ -660,7 +663,7 @@ mod tests {
         assert_eq!(
             nightly,
             vec![Nightly {
-                workflow: "mutation-nightly.yml".to_owned(),
+                workflow: "mutation.yml".to_owned(),
                 conclusion: Conclusion::Failure,
                 url: "h".to_owned()
             }]
@@ -673,7 +676,7 @@ mod tests {
     fn nightly_conclusions() {
         let answer = |conclusion: &str| {
             fake(vec![(
-                "repos/o/r/actions/workflows/mutation-nightly.yml/runs?branch=main&status=completed&per_page=1",
+                "repos/o/r/actions/workflows/mutation.yml/runs?event=schedule&branch=main&status=completed&per_page=1",
                 json!({"workflow_runs": [{"conclusion": conclusion, "html_url": "h"}]}),
             )])
         };
@@ -690,9 +693,20 @@ mod tests {
             Conclusion::None
         );
         let empty = fake(vec![(
-            "repos/o/r/actions/workflows/mutation-nightly.yml/runs?branch=main&status=completed&per_page=1",
+            "repos/o/r/actions/workflows/mutation.yml/runs?event=schedule&branch=main&status=completed&per_page=1",
             json!({"workflow_runs": []}),
         )]);
         assert_eq!(read_nightly(&empty, "o/r"), Vec::new());
+    }
+
+    #[test]
+    fn every_nightly_workflow_exists_and_runs_on_a_schedule() {
+        // The nightly workflow was renamed once and the queue silently read
+        // nothing (2026-12-08); this keeps the list and the files together.
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+        for workflow in NIGHTLY {
+            let text = std::fs::read_to_string(folder.join(workflow)).unwrap();
+            assert!(text.contains("schedule:"), "{workflow} has no schedule");
+        }
     }
 }

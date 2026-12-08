@@ -188,7 +188,7 @@ pub enum PackageKind {
 /// One pull request of work.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Package {
-    /// The file name of the context pack: `pr-12`, `issue-40-41`, `nightly-mutation-nightly`.
+    /// The file name of the context pack: `pr-12`, `issue-40-41`, `nightly-mutation`.
     pub name: String,
     pub kind: PackageKind,
     pub pull: Option<u64>,
