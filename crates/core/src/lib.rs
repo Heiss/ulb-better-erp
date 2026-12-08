@@ -8,7 +8,9 @@
 //! (`okf/ops/bundles.md`). Time comes from Laravel (`laravel::now()`, and
 //! `app.travel()` in tests), never from the system clock.
 
+pub mod events;
 pub mod mcp;
+pub mod outbox;
 pub mod reference;
 pub mod registry;
 
