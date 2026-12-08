@@ -1,0 +1,61 @@
+use laravel::testing::prelude::*;
+
+fn fresh_dir(name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("ulb-console-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir.to_string_lossy().into_owned()
+}
+
+#[laravel::test]
+async fn secrets_init_writes_once_and_then_keeps_the_files(app: Application) {
+    let dir = fresh_dir("once");
+    app.command_args(["secrets:init", "--dir", &dir])
+        .await
+        .assert_successful()
+        .assert_output_contains("created app_key")
+        .assert_output_contains("created database_url")
+        .assert_output_contains("created db_password");
+    let url = std::fs::read_to_string(format!("{dir}/database_url")).unwrap();
+    assert!(
+        url.starts_with("postgres://ulb:") && url.ends_with("@db:5432/ulb"),
+        "{url}"
+    );
+    app.command_args(["secrets:init", "--dir", &dir])
+        .await
+        .assert_successful()
+        .assert_no_output();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[laravel::test]
+async fn secrets_init_takes_host_and_database_name(app: Application) {
+    let dir = fresh_dir("names");
+    app.command_args(["secrets:init", "--dir", &dir, "--db-host", "pg", "--db-name", "erp"])
+        .await
+        .assert_successful();
+    let url = std::fs::read_to_string(format!("{dir}/database_url")).unwrap();
+    assert!(
+        url.starts_with("postgres://erp:") && url.ends_with("@pg:5432/erp"),
+        "{url}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[laravel::test]
+async fn secrets_init_refuses_half_a_database_secret(app: Application) {
+    let dir = fresh_dir("half");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(format!("{dir}/db_password"), "x").unwrap();
+    app.command_args(["secrets:init", "--dir", &dir])
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("only one of db_password and database_url exists");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// Port 8000 is free in the test job; the success path needs a server and
+// runs in the Compose smoke of the job "Image".
+#[laravel::test]
+async fn healthcheck_fails_without_a_server(app: Application) {
+    app.command("healthcheck").await.assert_exit_code(1);
+}

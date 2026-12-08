@@ -12,6 +12,13 @@ exclude_globs = [
     "**/shell.rs",
     # Skeleton migrations: declarative schema, run by `migrate` in the E2E job.
     "database/migrations/*.rs",
+    # Succeeds only against a running server: tests/console.rs covers the
+    # failure, the Compose smoke of the job "Image" the success.
+    "src/console/healthcheck.rs",
 ]
-# Equivalent mutant: an empty leaked Vec is the same empty slice as the default.
-exclude_re = ["replace Bundle::depends_on -> &\\[BundleKey\\] with Vec::leak"]
+exclude_re = [
+    # Equivalent: an empty leaked Vec is the same empty slice as the default.
+    "replace Bundle::depends_on -> &\\[BundleKey\\] with Vec::leak",
+    # Equivalent: the shifted bytes never share a bit, so | and ^ agree.
+    "replace \\| with \\^ in base64",
+]
