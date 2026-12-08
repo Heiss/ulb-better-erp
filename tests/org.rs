@@ -5,7 +5,7 @@
 
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 /// A two-tier organisation: a central part and two institutes, with one
