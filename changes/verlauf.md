@@ -2,4 +2,4 @@
 art: neu
 ---
 
-Jede Änderung eines Eintrags landet in seinem Verlauf: wer, was, wann, vorher und nachher. Änderungen aus GitLab behalten ihre GitLab-Zeit. Der Verlauf lässt sich nicht nachträglich ändern und ist über die Schnittstelle und MCP lesbar.
+Jede Änderung eines Eintrags steht in seinem Verlauf: wer, was, wann, vorher, nachher. GitLab-Änderungen behalten ihre GitLab-Zeit. Der Verlauf ist unveränderlich; nur auf DSGVO-Antrag lassen sich Werte schwärzen, und auch das steht im Verlauf.

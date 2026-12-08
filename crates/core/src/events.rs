@@ -299,6 +299,88 @@ impl NewEvent {
     }
 }
 
+/// The marker that replaces a redacted value.
+pub const REDACTED: &str = "[gelöscht]";
+
+/// The action of the event a redaction appends.
+pub const REDACTED_ACTION: &str = "redacted";
+
+/// Most characters of a field name in a redaction.
+pub const MAX_FIELD_LEN: usize = 128;
+
+/// Most fields one redaction names.
+pub const MAX_REDACT_FIELDS: usize = 64;
+
+/// Fewest and most characters of a redaction's reason.
+pub const REASON_LEN: std::ops::RangeInclusive<usize> = 10..=500;
+
+/// Why a redaction is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RedactError {
+    /// Neither a field nor the actor's name is to be redacted.
+    #[error("name at least one field or blank the actor's name")]
+    Nothing,
+    /// A field name is empty, too long or holds hidden characters.
+    #[error("`{0}` is no field name")]
+    Field(String),
+    /// More than [`MAX_REDACT_FIELDS`] fields.
+    #[error("at most {MAX_REDACT_FIELDS} fields per redaction")]
+    TooManyFields,
+    /// The reason is too short, too long or holds hidden characters.
+    #[error("the reason needs 10 to 500 printable characters")]
+    Reason,
+    /// Only an account or the system redacts, never an external name.
+    #[error("only an account or the system can redact")]
+    ExternalActor,
+}
+
+/// A request to redact personal data in one stored event (GDPR art. 17;
+/// `okf/architecture/event-log.md`). Values of the named top-level fields
+/// of `before` and `after` become [`REDACTED`]; everything else stays.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Redaction {
+    /// The event to redact.
+    pub event_id: u64,
+    /// Top-level fields whose values go.
+    pub fields: Vec<String>,
+    /// Whether the external actor's name goes too.
+    pub blank_actor_name: bool,
+    /// Why, as the redaction event keeps it; no personal data.
+    pub reason: String,
+    /// Who redacts.
+    pub actor: Actor,
+}
+
+impl Redaction {
+    /// Checks the request; the fields come back sorted, without repeats.
+    ///
+    /// # Errors
+    ///
+    /// A [`RedactError`] for the first rule the request breaks.
+    pub fn check(mut self) -> Result<Self, RedactError> {
+        if let Actor::External(_) = self.actor {
+            return Err(RedactError::ExternalActor);
+        }
+        let reason_len = self.reason.chars().count();
+        if !REASON_LEN.contains(&reason_len) || self.reason.trim() != self.reason || self.reason.chars().any(is_hidden)
+        {
+            return Err(RedactError::Reason);
+        }
+        self.fields.sort();
+        self.fields.dedup();
+        if self.fields.len() > MAX_REDACT_FIELDS {
+            return Err(RedactError::TooManyFields);
+        }
+        if let Some(bad) = self.fields.iter().find(|field| !text_is_valid(field, MAX_FIELD_LEN)) {
+            return Err(RedactError::Field(bad.clone()));
+        }
+        if self.fields.is_empty() && !self.blank_actor_name {
+            return Err(RedactError::Nothing);
+        }
+        Ok(self)
+    }
+}
+
 #[cfg(test)]
 #[path = "events_tests.rs"]
 mod tests;

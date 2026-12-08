@@ -67,23 +67,41 @@ sources:
   `nobody_can_write_events_through_rest`.
 * [D] Erasure of personal data (GDPR art. 17) in old events: **redaction
   in place by one privileged database function**, not crypto-shredding.
-  * A `SECURITY DEFINER` function `artifact_events_redact(event_id,
-    fields)`, owned by a maintenance role, is the only way past the
-    trigger: it sets a transaction-local flag the trigger checks, replaces
-    the named top-level fields of `before`/`after` with the marker
-    `"[gelöscht]"`, may blank `actor_name`, and leaves id, artifact,
-    action, source, times and `fields` untouched. Every redaction appends
-    an event `redacted` (actor, field names, reason; no values).
-  * The runtime role may not execute it; only a console command of the
-    maintenance role (with the owner's approval per case) does.
+  * Built in #149 (migration `add_artifact_events_redaction`). The
+    `SECURITY DEFINER` function `artifact_events_redact(event, fields,
+    blank_actor, reason, actor_id, recorded_at)` runs as the table's owner
+    and is the only way past the trigger: it sets a transaction-local
+    flag, replaces the named top-level fields of `before`/`after` with
+    `"[gelöscht]"`, may blank `actor_name`, and leaves id, artifact, actor
+    account, action, source, external ID, times and `fields` untouched.
+    The trigger lets an UPDATE through only with the flag, as the owner,
+    and with those columns unchanged.
+  * Every redaction appends an event `redacted` (source `platform`, the
+    redacting account or the system; `fields` = the named fields;
+    `after` = event ID, reason, whether the name was blanked; no values).
+  * Roles: `ulb_maintenance` may execute the function, nobody else
+    (`REVOKE ... FROM PUBLIC`); `ulb_runtime` is the runtime role of #147.
+    The migration creates both (NOLOGIN) when its account may create
+    roles; otherwise the deployment does.
+  * Operators run `events:redact <event> --field <f> ... --reason <text>
+    [--blank-actor-name] [--by <account>]`; it takes the role
+    `ulb_maintenance` for the one call, so it works only with a database
+    account that is a member of that role. Rules: `ulb_core::events::Redaction`
+    (reason 10 to 500 printable characters, at most 64 fields, accounts or
+    the system only). The reason holds a file number, no personal data.
+  * Tests: `tests/events_redaction.rs` (values replaced and history kept,
+    actor name blanked, refusals change nothing, the flag alone does not
+    open the table, runtime role gets "permission denied", maintenance
+    role cannot UPDATE directly, DELETE still refused, console command).
+  * [U] Until #147, the application connects as the table's owner and
+    could set the flag itself and change values directly; the trigger
+    still refuses any change of the other columns.
   * Reason: the bundles decide which fields hold personal data, so a key
     per data subject (crypto-shredding) would need encryption in every
     bundle, break JSON queries and metrics, and still leak through
     `fields`; pseudonymisation by a separate key only protects the actor,
     which is an account ID already. Redaction keeps history, counts and
     times for metrics (WI-04) and removes only the values.
-  * Issue #149; until it is built, erasure is not possible
-    and is answered manually.
 
 # Reading [D]
 
