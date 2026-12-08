@@ -172,7 +172,12 @@ fn bundle_lines(work: &Package, snapshot: &Snapshot) -> Vec<String> {
         .get(bundle)
         .map(|info| info.depends_on.clone())
         .unwrap_or_default();
-    let mut rows = vec![format!("`{bundle}`: `crates/bundles/{bundle}`")];
+    let path = if bundle == super::graph::CORE {
+        "crates/core".to_owned()
+    } else {
+        format!("crates/bundles/{bundle}")
+    };
+    let mut rows = vec![format!("`{bundle}`: `{path}`")];
     rows.extend(
         deps.iter()
             .map(|dep| format!("depends on `{dep}`: public API only, declared in `Bundle::depends_on`")),

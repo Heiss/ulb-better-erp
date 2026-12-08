@@ -532,6 +532,16 @@ fn a_pull_pack_lists_its_files_and_a_big_pack_warns() {
 }
 
 #[test]
+fn the_core_lives_in_crates_core() {
+    let queue = build_queue(&snapshot(vec![issue(3, &["ready", "bundle:core"])], vec![]));
+    assert!(
+        queue.contexts["issue-3"].contains("## Bundle\n\n- `core`: `crates/core`\n"),
+        "{}",
+        queue.contexts["issue-3"]
+    );
+}
+
+#[test]
 fn a_pack_without_decision_says_so() {
     let mut red = issue(4, &["blocks-ci"]);
     red.decisions = vec![];
