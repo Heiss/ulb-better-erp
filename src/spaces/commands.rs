@@ -20,6 +20,16 @@ use crate::registry::{Call, Command, CommandFuture, Method};
 
 const CLASSES: [&str; 4] = ["V1", "V2", "V3", "V4"];
 
+/// A name of a space or section.
+fn name_property() -> Value {
+    json!({ "type": "string", "minLength": 1, "maxLength": rules::MAX_NAME_CHARS })
+}
+
+/// An id, as path parameters and references carry it.
+fn id_property() -> Value {
+    json!({ "type": "integer", "minimum": 1 })
+}
+
 fn empty_schema() -> Value {
     json!({ "type": "object", "additionalProperties": false })
 }
@@ -27,7 +37,7 @@ fn empty_schema() -> Value {
 fn space_schema() -> Value {
     json!({
         "type": "object",
-        "properties": { "space_id": { "type": "integer", "minimum": 1 } },
+        "properties": { "space_id": id_property() },
         "required": ["space_id"],
         "additionalProperties": false,
     })
@@ -38,7 +48,7 @@ fn new_space_schema() -> Value {
         "type": "object",
         "properties": {
             "team_id": { "type": "integer", "minimum": 1, "description": "The owning team (a unit whose level owns services)" },
-            "name": { "type": "string", "minLength": 1, "maxLength": rules::MAX_NAME_CHARS },
+            "name": name_property(),
             "class": { "type": "string", "enum": CLASSES, "description": "Information class, default V2" },
         },
         "required": ["team_id", "name"],
@@ -50,8 +60,8 @@ fn edit_space_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "space_id": { "type": "integer", "minimum": 1 },
-            "name": { "type": "string", "minLength": 1, "maxLength": rules::MAX_NAME_CHARS },
+            "space_id": id_property(),
+            "name": name_property(),
             "class": { "type": "string", "enum": CLASSES, "description": "Only raised, never lowered" },
         },
         "required": ["space_id"],
@@ -63,8 +73,8 @@ fn new_section_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "space_id": { "type": "integer", "minimum": 1 },
-            "name": { "type": "string", "minLength": 1, "maxLength": rules::MAX_NAME_CHARS },
+            "space_id": id_property(),
+            "name": name_property(),
         },
         "required": ["space_id", "name"],
         "additionalProperties": false,
@@ -75,8 +85,8 @@ fn section_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "space_id": { "type": "integer", "minimum": 1 },
-            "section_id": { "type": "integer", "minimum": 1 },
+            "space_id": id_property(),
+            "section_id": id_property(),
         },
         "required": ["space_id", "section_id"],
         "additionalProperties": false,
@@ -85,7 +95,7 @@ fn section_schema() -> Value {
 
 fn edit_section_schema() -> Value {
     let mut schema = section_schema();
-    schema["properties"]["name"] = json!({ "type": "string", "minLength": 1, "maxLength": rules::MAX_NAME_CHARS });
+    schema["properties"]["name"] = name_property();
     schema["required"] = json!(["space_id", "section_id", "name"]);
     schema
 }

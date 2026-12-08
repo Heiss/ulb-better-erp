@@ -29,7 +29,9 @@ use crate::org::{OrgUnit, load_tree, units_managed_by, units_of};
 /// A bundle's claim on a slot of every space, registered with
 /// `inventory::submit!` in the bundle's own file. `path` contains
 /// `{space_id}` and lies under the bundle's `Views` prefix, so the bundle's
-/// switch hides the page and the slot together (checked at start).
+/// switch hides the page and the slot together. The test
+/// `every_registered_slot_is_valid` runs [`check`] over every claim linked
+/// into the application.
 #[derive(Debug)]
 pub struct SpaceSlot {
     /// The slot it fills.

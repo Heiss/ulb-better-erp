@@ -1,4 +1,5 @@
 //! Spaces of teams and their sections (#10, `okf/architecture/spaces.md`).
+//! New tables, existing data is not touched.
 
 use laravel::db::AnyTransaction;
 
@@ -30,5 +31,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
 
             table.index(["space_id"]);
         })
-        .await
+        .await?;
+
+    // Section names are unique in a space regardless of case (also checked under the lock).
+    tx.query("CREATE UNIQUE INDEX space_sections_unique_name ON space_sections (space_id, lower(name))")
+        .statement()
+        .await?;
+    Ok(())
 }

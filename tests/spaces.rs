@@ -289,14 +289,15 @@ async fn the_navigation_lists_the_users_spaces_by_name(app: Application) -> lara
         .equals(
             "spaces",
             json!([
-                { "id": alpha.id, "name": "alpha", "class": "V1" },
-                { "id": zeta.id, "name": "Zeta", "class": "V2" },
+                { "id": alpha.id, "name": "alpha" },
+                { "id": zeta.id, "name": "Zeta" },
             ]),
         );
-    app.get("/").acting_as(&org.stranger).await.assert_inertia().equals(
-        "spaces",
-        json!([{ "id": institute.id, "name": "Institutsraum", "class": "V2" }]),
-    );
+    app.get("/")
+        .acting_as(&org.stranger)
+        .await
+        .assert_inertia()
+        .equals("spaces", json!([{ "id": institute.id, "name": "Institutsraum" }]));
     Ok(())
 }
 
@@ -519,4 +520,116 @@ async fn operators_make_a_manager_and_a_space_from_the_console(app: Application)
         .await
         .assert_failed();
     Ok(())
+}
+
+/// REST and MCP refuse alike for every spaces command: a hidden space is
+/// `404`, a visible space the caller does not manage is `403` on writes.
+#[laravel::test]
+async fn every_spaces_command_refuses_alike_on_both_doors(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let central = space(&org.team, "Discovery", "V2").await?;
+    let section: Value = app
+        .post(format!("/api/spaces/{}/sections", central.id))
+        .acting_as(&org.lead)
+        .json(json!({ "name": "Katalog" }))
+        .await
+        .assert_created()
+        .json();
+    let (s, x) = (central.id, section["id"].as_u64().unwrap_or_default());
+    let cases: [(&str, Value, u16, u16); 6] = [
+        ("spaces.show", json!({ "space_id": s }), 404, 200),
+        ("spaces.store", json!({ "team_id": org.team.id, "name": "N" }), 403, 403),
+        ("spaces.update", json!({ "space_id": s, "name": "N" }), 404, 403),
+        ("spaces.sections.store", json!({ "space_id": s, "name": "N" }), 404, 403),
+        (
+            "spaces.sections.update",
+            json!({ "space_id": s, "section_id": x, "name": "N" }),
+            404,
+            403,
+        ),
+        (
+            "spaces.sections.destroy",
+            json!({ "space_id": s, "section_id": x }),
+            404,
+            403,
+        ),
+    ];
+    let names: Vec<&str> = app::registry::commands()
+        .iter()
+        .map(|command| command.name)
+        .filter(|name| name.starts_with("spaces.") && *name != "spaces.index")
+        .collect();
+    let mut covered: Vec<&str> = cases.iter().map(|case| case.0).collect();
+    covered.sort_unstable();
+    assert_eq!(names, covered, "every spaces command needs a case here");
+    for (name, input, stranger, member) in cases {
+        let command = app::registry::command(name).expect("registered");
+        for (user, expected) in [(&org.stranger, stranger), (&org.member, member)] {
+            let rest = rest_status(&app, user, command, &input).await;
+            let mcp = mcp_status(&app, user, name, &input).await;
+            assert_eq!((rest, mcp), (expected, expected), "{name}");
+        }
+    }
+    app.assert_database_has("space_sections", json!({ "id": x, "name": "Katalog" }))
+        .await;
+    Ok(())
+}
+
+async fn rest_status(app: &Application, user: &User, command: &app::registry::Command, input: &Value) -> u16 {
+    use app::registry::Method;
+    let mut rest = input.as_object().cloned().unwrap_or_default();
+    let path =
+        ulb_core::registry::path_params(command.path)
+            .into_iter()
+            .fold(command.path.to_owned(), |path, param| {
+                let value = rest.remove(param).map(|value| value.to_string()).unwrap_or_default();
+                path.replace(&format!("{{{param}}}"), &value)
+            });
+    let request = match command.method {
+        Method::Get => app.get(path),
+        Method::Delete => app.delete(path),
+        Method::Post => app.post(path),
+        Method::Put => app.put(path),
+        Method::Patch => app.patch(path),
+    };
+    let request = request.acting_as(user).header("accept", "application/json");
+    let response = if command.method.reads_query() {
+        request.await
+    } else {
+        request.json(Value::Object(rest)).await
+    };
+    response.status().as_u16()
+}
+
+async fn mcp_status(app: &Application, user: &User, name: &str, arguments: &Value) -> u16 {
+    let body: Value = app
+        .post("/mcp")
+        .acting_as(user)
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", name)
+        .json(json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {
+                "name": name, "arguments": arguments,
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                },
+            },
+        }))
+        .await
+        .assert_ok()
+        .json();
+    if body["result"]["isError"] == true {
+        u16::try_from(
+            body["result"]["structuredContent"]["status"]
+                .as_u64()
+                .unwrap_or_default(),
+        )
+        .unwrap_or_default()
+    } else {
+        200
+    }
 }

@@ -30,8 +30,8 @@ describe('spacesOf', () => {
         expect(
             spacesOf({
                 spaces: [
-                    { id: 2, name: 'alpha', class: 'V1' },
-                    { id: 1, name: 'Zeta', class: 'V2' },
+                    { id: 2, name: 'alpha' },
+                    { id: 1, name: 'Zeta' },
                 ],
             }),
         ).toEqual([

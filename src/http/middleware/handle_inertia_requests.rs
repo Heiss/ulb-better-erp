@@ -14,7 +14,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(user) => crate::spaces::visible_spaces(user.id)
                 .await?
                 .into_iter()
-                .map(|space| json!({ "id": space.id, "name": space.name, "class": space.class }))
+                .map(|space| json!({ "id": space.id, "name": space.name }))
                 .collect(),
             None => Vec::new(),
         };

@@ -49,7 +49,7 @@ test('a space shows the services of its team as sections', async ({ page }) => {
     const id = Number(new URL(page.url()).pathname.split('/').pop());
 
     // The managing member adds a service through the same command the MCP tool uses.
-    const service = `Katalog ${test.info().project.name} ${Date.now()}`;
+    const service = `Katalog ${test.info().testId} ${test.info().project.name}`;
     const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
     const response = await page.request.post(`/api/spaces/${id}/sections`, {
         data: { name: service },

@@ -30,7 +30,7 @@ Decided by Claude under the owner's delegation; overridable.
   space (unique index). Other units (departments, institutes) get no
   space; they see the spaces of their teams through the organisation.
 * **Sections:** a section is a named row in a space, unique per space
-  regardless of case. The service catalogue (#92) attaches its services
+  regardless of case (unique index on `lower(name)`). The service catalogue (#92) attaches its services
   to sections; until then a section is just a name.
 * **Class:** V1 or V2 in zone N, V3 only in zone V3, V4 never. Default V2.
   The class is only raised, never lowered: lowering would expose what is
@@ -65,7 +65,9 @@ Decided by Claude under the owner's delegation; overridable.
   bundle's `Views` prefix, so the bundle's switch (instance or space)
   hides the page and the slot together. `space::check_slots` refuses a
   slot claimed twice, an unknown bundle, or a path outside the views; the
-  test `every_registered_slot_is_valid` runs it over every registered claim.
+  test `every_registered_slot_is_valid` runs it over every claim linked
+  into the application (not at boot, to keep `src/app.rs` free of a
+  second check line).
 * A slot is shown only while a bundle fills it and that bundle is on for
   the instance and the space; until the first bundles exist the space page
   says "Noch keine Bereiche eingeschaltet."
@@ -86,7 +88,7 @@ Registry commands (REST and MCP, same name), signed-in users only:
 
 * Page `GET /spaces/{space_id}` (Inertia `spaces/Show`): name, team,
   class, slots, sections.
-* Shared Inertia prop `spaces` (`id`, `name`, `class`), sorted by name;
+* Shared Inertia prop `spaces` (`id`, `name`), sorted by name;
   the shell lists it under "Räume" in the left navigation.
 * Console (operator, until #9 brings an operator role):
   `space:create <name> --team <id|name> [--class V1|V2|V3]` and
@@ -105,3 +107,7 @@ Registry commands (REST and MCP, same name), signed-in users only:
 | S6 | Two requests create two spaces for one team | transaction advisory lock plus unique index |
 | S7 | Navigation cost under 2,000 users: the shared prop loads the tree and the spaces on every page | a few hundred rows; cache when the load test shows a need |
 | S8 | A plain member of a team cannot add its own services | intended until #9: roles decide who keeps sections |
+| S9 | `spaces.store` answers `404` for an unknown team and `403` for a foreign one, so unit ids can be probed | no leak: the organisation chart is readable by every signed-in user ([organisation](/architecture/organisation.md)) |
+| S10 | Mass creation of sections | open: rate limits for write commands come with the registry's rate limiting; only managers can write today |
+| S11 | Rows of a V3 space declared V2 (`Classified` is static) | holds while zone N refuses V3 spaces; #16 must declare the rows of zone V3 as V3 |
+| S12 | REST and MCP differ in a rights check | `every_spaces_command_refuses_alike_on_both_doors` runs every spaces command through both doors and fails for a new command without a case |

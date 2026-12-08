@@ -182,7 +182,8 @@ pub struct SlotClaim {
     pub path: String,
 }
 
-/// A slot claim the application refuses at start.
+/// A slot claim the application refuses (checked by a test over every
+/// registered claim).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SlotError {
     /// Two bundles claim one slot.
