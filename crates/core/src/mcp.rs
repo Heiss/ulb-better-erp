@@ -85,8 +85,6 @@ pub enum Outcome {
         name: String,
         /// Arguments object.
         arguments: Map<String, Value>,
-        /// Whether the request used the stateless revision.
-        modern: bool,
     },
 }
 
@@ -131,14 +129,15 @@ pub fn handle(body: &Value, headers: &Headers<'_>, tools: &[Tool], server: &Serv
 
 /// The JSON-RPC response for a tool run that [`handle`] asked for.
 #[must_use]
-pub fn call_result(id: &Value, modern: bool, result: Result<Value, Failure>) -> Value {
+pub fn call_result(id: &Value, result: Result<Value, Failure>) -> Value {
     match result {
         Ok(value) => {
             let mut body = json!({
                 "content": [{ "type": "text", "text": value.to_string() }],
                 "isError": false,
             });
-            if modern || value.is_object() {
+            // MCP: `structuredContent` is an object; other values stay in the text.
+            if value.is_object() {
                 body["structuredContent"] = value;
             }
             success(id, body)
@@ -205,7 +204,7 @@ fn modern(
             "cacheScope": "private",
         }),
         "tools/list" => json!({ "tools": list(tools), "ttlMs": 0, "cacheScope": "private" }),
-        "tools/call" => return call(id, params, tools, true),
+        "tools/call" => return call(id, params, tools),
         _ => return error_reply(404, id, METHOD_NOT_FOUND, "Method not found", None),
     };
     let mut result = result;
@@ -232,7 +231,7 @@ fn legacy(id: &Value, method: &str, params: &Map<String, Value>, tools: &[Tool],
         }
         "ping" => json!({}),
         "tools/list" => json!({ "tools": list(tools) }),
-        "tools/call" => return call(id, params, tools, false),
+        "tools/call" => return call(id, params, tools),
         _ => return error_reply(200, id, METHOD_NOT_FOUND, "Method not found", None),
     };
     Outcome::Reply {
@@ -272,7 +271,7 @@ fn check_headers(
     Ok(())
 }
 
-fn call(id: &Value, params: &Map<String, Value>, tools: &[Tool], modern: bool) -> Outcome {
+fn call(id: &Value, params: &Map<String, Value>, tools: &[Tool]) -> Outcome {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return error_reply(400, id, INVALID_PARAMS, "params.name must be a string", None);
     };
@@ -288,7 +287,6 @@ fn call(id: &Value, params: &Map<String, Value>, tools: &[Tool], modern: bool) -
         id: id.clone(),
         name: name.to_owned(),
         arguments,
-        modern,
     }
 }
 

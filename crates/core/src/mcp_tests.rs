@@ -97,19 +97,12 @@ fn tools_are_listed_sorted_by_name() {
 fn a_known_tool_is_handed_to_the_application() {
     let body = modern_request(3, "tools/call", json!({ "name": "alpha.run", "arguments": { "x": 1 } }));
     let outcome = handle(&body, &headers("tools/call", Some("alpha.run")), &tools(), &SERVER);
-    let Outcome::Call {
-        id,
-        name,
-        arguments,
-        modern,
-    } = outcome
-    else {
+    let Outcome::Call { id, name, arguments } = outcome else {
         panic!("expected a call, got {outcome:?}");
     };
     assert_eq!(id, json!(3));
     assert_eq!(name, "alpha.run");
     assert_eq!(Value::Object(arguments), json!({ "x": 1 }));
-    assert!(modern);
 }
 
 #[test]
@@ -335,7 +328,7 @@ fn legacy_ping_tools_and_calls_work_with_a_legacy_header() {
 
     let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "zeta.run" } });
     let outcome = handle(&call, &headers, &tools(), &SERVER);
-    assert!(matches!(outcome, Outcome::Call { modern: false, .. }));
+    assert!(matches!(outcome, Outcome::Call { .. }));
 }
 
 #[test]
@@ -347,19 +340,23 @@ fn legacy_unknown_methods_answer_200_with_method_not_found() {
 
 #[test]
 fn a_successful_run_carries_text_and_structured_content() {
-    let response = call_result(&json!(1), true, Ok(json!([1, 2])));
+    let response = call_result(&json!(1), Ok(json!({ "a": [1, 2] })));
     let result = &response["result"];
     assert_eq!(result["isError"], false);
     assert_eq!(result["resultType"], "complete");
-    assert_eq!(result["structuredContent"], json!([1, 2]));
-    assert_eq!(result["content"][0], json!({ "type": "text", "text": "[1,2]" }));
+    assert_eq!(result["structuredContent"], json!({ "a": [1, 2] }));
+    assert_eq!(result["content"][0], json!({ "type": "text", "text": "{\"a\":[1,2]}" }));
 }
 
+/// MCP requires `structuredContent` to be an object: a list or nothing
+/// stays in the text block only.
 #[test]
-fn legacy_clients_get_structured_content_only_for_objects() {
-    let response = call_result(&json!(1), false, Ok(json!([1])));
+fn structured_content_is_only_for_objects() {
+    let response = call_result(&json!(1), Ok(Value::Null));
     assert_eq!(response["result"].get("structuredContent"), None);
-    let response = call_result(&json!(1), false, Ok(json!({ "a": 1 })));
+    let response = call_result(&json!(1), Ok(json!([1])));
+    assert_eq!(response["result"].get("structuredContent"), None);
+    let response = call_result(&json!(1), Ok(json!({ "a": 1 })));
     assert_eq!(response["result"]["structuredContent"], json!({ "a": 1 }));
 }
 
@@ -369,7 +366,7 @@ fn a_refusal_is_a_tool_error_with_the_rest_status() {
         status: 403,
         message: "forbidden".into(),
     };
-    let response = call_result(&json!(2), true, Err(failure));
+    let response = call_result(&json!(2), Err(failure));
     let result = &response["result"];
     assert_eq!(result["isError"], true);
     assert_eq!(
@@ -387,7 +384,7 @@ fn a_server_error_is_an_internal_error_without_details() {
             status,
             message: "secret detail".into(),
         };
-        let response = call_result(&json!(3), true, Err(failure));
+        let response = call_result(&json!(3), Err(failure));
         assert_eq!(response["error"]["code"], -32603);
         assert!(!response.to_string().contains("secret"));
     }
@@ -395,7 +392,7 @@ fn a_server_error_is_an_internal_error_without_details() {
         status: 499,
         message: "client".into(),
     };
-    assert_eq!(call_result(&json!(3), true, Err(failure))["result"]["isError"], true);
+    assert_eq!(call_result(&json!(3), Err(failure))["result"]["isError"], true);
 }
 
 #[test]

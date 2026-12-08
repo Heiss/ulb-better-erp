@@ -1,44 +1,22 @@
 //! Organisation units and institutes (#7, STR-02, ORG-01, GRD-10, GRD-11).
 //!
 //! The rules live in the framework-free core (`ulb_core::org`); this module
-//! stores the rows, loads them into an [`OrgTree`] and offers them over
-//! JSON (REST) under `/api/org`. Decisions: `okf/architecture/organisation.md`.
+//! stores the rows, loads them into an [`OrgTree`] and offers them as
+//! registry commands (REST under `/api/org` and MCP tools, #119).
+//! Decisions: `okf/architecture/organisation.md`.
 
+mod commands;
 mod console;
 mod handlers;
 mod models;
 mod seed;
 
-use laravel::auth::Authenticate;
 use laravel::db;
-use laravel::prelude::*;
 use ulb_core::org::{Kind, OrgError, OrgTree, Share, Unit, UnitId};
 
 pub use console::unit_by_ref;
 pub use models::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 pub use seed::organisation;
-
-/// Registers the JSON routes under `/api/org`; called from
-/// `src/routes/web.rs`. They run in the `web` group (session and CSRF
-/// token), because API tokens come later with #89; a token guard then
-/// mounts the same routes for clients without a session [D].
-pub fn routes(route: &mut Router) {
-    route.prefix("/api/org").middleware(Authenticate).group(|route| {
-        route.get("/kinds", handlers::kinds_index);
-        route.post("/kinds", handlers::kinds_store);
-        route.get("/units", handlers::units_index);
-        route.post("/units", handlers::units_store);
-        route.get("/units/{org_unit}", handlers::units_show);
-        route.patch("/units/{org_unit}", handlers::units_update);
-        route.delete("/units/{org_unit}", handlers::units_destroy);
-        route.get("/units/{org_unit}/members", handlers::members_index);
-        route.post("/units/{org_unit}/members", handlers::members_store);
-        route.delete("/units/{org_unit}/members/{user}", handlers::members_destroy);
-        route.get("/shares", handlers::shares_index);
-        route.post("/shares", handlers::shares_store);
-        route.delete("/shares/{org_unit_share}", handlers::shares_destroy);
-    });
-}
 
 /// Loads every kind, unit and share into a validated tree. The tables hold
 /// a few hundred rows even for a large organisation.
