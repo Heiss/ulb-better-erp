@@ -183,7 +183,18 @@ blocking item is listed in [Open points](/open-points.md).
   training and skills ratings. **[V]** Test data only; the personnel
   bundles are off by default; field-level rights (D6).
 
-## C17 A department tool vs the whole two-tier library - blocks: yes (Q12)
+## C17 A department tool vs the whole two-tier library - settled in part
+
+* **[E]** (owner, 2026-12-08 16:40): "Beides. Eigene Nutzer arbeiten darin
+  und zentral und dezentral werden die Daten bearbeitet." Both columns of
+  the table below apply: institutes are organisation units with their own
+  users, and the central library edits their data too.
+* **[V]** Consequence: every role assignment is scoped to an organisation
+  unit with inheritance downwards (a central role on the root reaches all
+  institutes); DocType overlays per organisation unit.
+* **[U]** Whether one institute may see another's data: default proposed
+  **[V]** no, central yes.
+
 
 * [req] is written for the software engineering department and its
   stakeholders; SVC-10 [E] keeps the service catalog to the ULB.
@@ -201,9 +212,8 @@ blocking item is listed in [Open points](/open-points.md).
 | Load target (Q4) | staff of the central library | plus staff of all institutes; numbers needed |
 | Data protection (G1, C16) | unchanged | processing for other units of the university, separate agreement likely [U] |
 
-* **[V]** Build rights and DocType overlays scoped to an organisation unit
-  from the start, as that is cheap now and expensive later; whether
-  institutes get their own users stays open until Q12.
+* Earlier working decision, now confirmed in its direction: rights and
+  DocType overlays scoped to an organisation unit from the start.
 
 # Conflicts inside the requirements file
 

@@ -33,7 +33,7 @@ Source of every **[E]** below: [owner], 2026-12-08, quoted in German.
 | ERP-06 | Telephony ("telefon"). | [E] | [U] meaning, see Q10 |
 | ERP-07 | All of ERP-01 to ERP-06 can be adapted by the department itself through DocTypes, as in ERPNext: "All diese Dinge möchte ich via doctypes selbst leicht anpassen können wie in Erpnext." | [E] | Which other modules also run on DocTypes: Q8 |
 
-| ORG-01 | The library manages its internal processes with the system, and also its institutes, as a two-tier library system: "Wir als Bibliothek wollen mit dem System unsere internen Abläufe verwalten und auch unsere Institute, da wir ein zweischichtiges sind." (owner, 2026-12-08 16:39 UTC) | [E] | Organisational model of the institutes, Q12 |
+| ORG-01 | The library manages its internal processes with the system, and also its institutes, as a two-tier library system: "Wir als Bibliothek wollen mit dem System unsere internen Abläufe verwalten und auch unsere Institute, da wir ein zweischichtiges sind." (owner, 2026-12-08 16:39 UTC) | [E] | Model answered at 16:40 [E]: institutes have their own users; data is edited centrally and decentrally. Isolation between institutes [U] |
 
 # Answers to earlier questions
 

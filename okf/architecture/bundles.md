@@ -38,7 +38,7 @@ engine is deliberately not in the core (D1 of
 | Part | Requirements | Content |
 |---|---|---|
 | identity | GRD-15, RCH-03, TKT-11 | OIDC sign-in port, sessions, local accounts |
-| organisation | STR-02, GRD-10, ORG-01 | directorate (Direktion), divisions (Dezernate), staff units (Stabsreferate), departments, teams; institutes (model open, Q12) |
+| organisation | STR-02, GRD-10, ORG-01 | directorate (Direktion), divisions (Dezernate), staff units (Stabsreferate), departments, teams; institutes with their own users, central and decentral editing (ORG-01, owner 16:40) |
 | roles | RCH-01, ANF-04, FLV-11, KAD-07, AUT-09, ORG-01 | roles defined at run time, assignment scoped to an organisation unit [V], permission checks |
 | spaces | BRD-05, CHT-08 | spaces (Räume) as the container of board, wiki, files, chat |
 | references | WI-03, UX-05 | typed IDs (`WI-405`), badge resolver registry, links between any artifacts |
