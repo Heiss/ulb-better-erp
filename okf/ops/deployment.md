@@ -26,6 +26,7 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
 | DEP-05 | If possible the whole setup starts with `docker compose up`, with all systems, ready to use. | [E] |
 | DEP-06 | A demo instance starts with something like `docker compose up --env demo`. | [E] |
 | DEP-07 | The minimal and the demo setup run on at most 16 GB RAM and 4 CPU cores: "Es muss aufgesetzt werden können auf max 16gb ram und 4kern cpu." (17:14 UTC), scoped at 17:16 UTC: "Minimal und Demo Setup." | [E] |
+| DEP-09 | 16 GB is the maximum; the demo, with complete data sets and complex flows, should preferably use less: "16gb ist Maximum. Gerne nutzt es für die Demo mit vollständigen Datensätzen und komplexen Abläufen weniger." (owner, 17:16 UTC) | [E] |
 | DEP-08 | The 2,000 concurrent users apply to a production setup with HA servers, for which Compose files and Helm charts are provided: "Die 2k gilt dann für ein Produktionssetup mit HA Servern etc. Wofür wir dann die Compose und Helm Charts bereitstellen werden." (owner, 17:16 UTC) | [E] |
 
 # Design [D]
@@ -68,9 +69,16 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
 * The budget applies to one host running `docker compose up` (minimal) or
   `--profile demo` with zone N and the V3 profile together; GitLab and
   Nextcloud profiles are outside it.
-* Memory limits in Compose: PostgreSQL N 5 GB, app N 2 GB, worker N 1 GB,
-  PostgreSQL V3 2 GB, app and worker V3 1.5 GB, mail stand-in 1 GB, proxy
-  0.25 GB; about 3 GB left for the OS and peaks. CPU is shared.
+* 16 GB is the hard ceiling [E]. Target for the demo with complete seed
+  data (every bundle, both zones, synthetic data for several institutes)
+  and complex flows running: **8 GB peak** [D].
+* Memory limits in the demo Compose: PostgreSQL N 2.5 GB, app N 1 GB,
+  worker N 0.5 GB, PostgreSQL V3 1 GB, app and worker V3 1 GB, mail
+  stand-in 0.5 GB, proxy 0.25 GB; about 6.75 GB with limits, the rest of
+  the 8 GB for the OS and peaks. CPU is shared.
+* The peak memory of the demo stack is measured in CI during the seeded
+  e2e run and recorded in a budget file, like `budgets.json` of the
+  reference project: it may not rise without `owner-review`.
 * A smoke load test of 200 concurrent users [D] runs against this budget
   on a GitHub-hosted standard Linux runner (4 vCPUs, 16 GB for public
   repositories [U, to verify]).
