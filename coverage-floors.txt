@@ -7,6 +7,11 @@ TOTAL 83
 # Entry points run in the E2E job, not in unit tests.
 src/main.rs 0
 crates/xtask/src/main.rs 0
+# Declarative #[model] structs only. Measured 8.3 % (1 of 12 lines) also
+# with a round-trip test (create, find, update!, refresh per model): the
+# 11 lines are closures inside the generated refresh/update_values and the
+# Model::META timestamp entries, which no successful call reaches.
+src/org/models.rs 0
 # Thin shells around gh, git, cargo and the clock; their logic is tested with fakes.
 crates/xtask/src/culprit/shell.rs 0
 crates/xtask/src/queue/shell.rs 0
