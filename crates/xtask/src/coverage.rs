@@ -70,6 +70,19 @@ pub fn read(report: &Value, root: &str) -> Result<(BTreeMap<String, Lines>, Line
     Ok((out, total))
 }
 
+/// The workspace total without the files listed at a floor of 0 (entry
+/// points and thin shells, tested by other jobs or through fakes).
+#[must_use]
+pub fn counted_total(files: &BTreeMap<String, Lines>, floors: &BTreeMap<String, f64>) -> Lines {
+    files
+        .iter()
+        .filter(|(path, _)| floors.get(*path).is_none_or(|floor| *floor > 0.0))
+        .fold(Lines::default(), |sum, (_, lines)| Lines {
+            covered: sum.covered + lines.covered,
+            count: sum.count + lines.count,
+        })
+}
+
 /// One line per failing changed file and for a failing total.
 #[must_use]
 pub fn check(
@@ -181,6 +194,20 @@ mod tests {
         assert_eq!(
             check(&files, total, &["a.rs".to_owned()], &floors(&[("a.rs", 95.0)])).len(),
             1
+        );
+    }
+
+    #[test]
+    fn the_counted_total_leaves_out_files_at_floor_zero() {
+        let (files, _) = read(&report(), "/w").unwrap();
+        assert_eq!(counted_total(&files, &floors(&[])), Lines { covered: 16, count: 20 });
+        assert_eq!(
+            counted_total(&files, &floors(&[("b.rs", 0.0)])),
+            Lines { covered: 9, count: 10 }
+        );
+        assert_eq!(
+            counted_total(&files, &floors(&[("b.rs", 50.0)])),
+            Lines { covered: 16, count: 20 }
         );
     }
 
