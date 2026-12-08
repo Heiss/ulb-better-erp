@@ -344,6 +344,11 @@ fn index_kinds(kinds: Vec<Kind>) -> Result<BTreeMap<String, Kind>, OrgError> {
     Ok(index)
 }
 
+// Roles scoped to organisation units (#9); a submodule, so the hotspot
+// `lib.rs` stays untouched.
+#[path = "roles.rs"]
+pub mod roles;
+
 #[cfg(test)]
 #[path = "org_tests.rs"]
 mod tests;
