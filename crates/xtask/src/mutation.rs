@@ -13,6 +13,10 @@ use serde_json::Value;
 /// Floor of a file that has no line in the floors file, in percent.
 pub const DEFAULT_FLOOR: f64 = 80.0;
 
+/// Total score of a run below which it fails, in percent (the `break`
+/// threshold of the reference project).
+pub const BREAK_TOTAL: f64 = 80.0;
+
 /// Caught and counted mutants of one file.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Tally {
@@ -57,6 +61,36 @@ pub fn tally(report: &Value) -> Result<BTreeMap<String, Tally>, String> {
         }
     }
     Ok(files)
+}
+
+/// Adds the tallies of several shard reports into one.
+#[must_use]
+pub fn merge(parts: Vec<BTreeMap<String, Tally>>) -> BTreeMap<String, Tally> {
+    let mut all: BTreeMap<String, Tally> = BTreeMap::new();
+    for part in parts {
+        for (file, tally) in part {
+            let entry = all.entry(file).or_default();
+            entry.caught += tally.caught;
+            entry.counted += tally.counted;
+        }
+    }
+    all
+}
+
+/// The total of all files, or a failure line when it is below [`BREAK_TOTAL`].
+#[must_use]
+pub fn check_total(files: &BTreeMap<String, Tally>) -> Option<String> {
+    let total = files.values().fold(Tally::default(), |sum, tally| Tally {
+        caught: sum.caught + tally.caught,
+        counted: sum.counted + tally.counted,
+    });
+    let score = total.score();
+    (score < BREAK_TOTAL).then(|| {
+        format!(
+            "total: {score:.1} % ({} of {}) is below the break threshold {BREAK_TOTAL:.1} %",
+            total.caught, total.counted
+        )
+    })
 }
 
 /// Reads `mutation-floors.txt`: `<path> <percent>` per line, `#` comments.
@@ -159,5 +193,36 @@ mod tests {
                 "low.rs: 75.0 % (3 of 4) is below the floor 80.0 %",
             ]
         );
+    }
+
+    fn tally_of(caught: u32, counted: u32) -> Tally {
+        Tally { caught, counted }
+    }
+
+    #[test]
+    fn merge_adds_the_shards() {
+        let a: BTreeMap<String, Tally> = [("x.rs".to_owned(), tally_of(1, 2))].into_iter().collect();
+        let b: BTreeMap<String, Tally> = [("x.rs".to_owned(), tally_of(2, 3)), ("y.rs".to_owned(), tally_of(0, 1))]
+            .into_iter()
+            .collect();
+        let all = merge(vec![a, b]);
+        assert_eq!(all["x.rs"], tally_of(3, 5));
+        assert_eq!(all["y.rs"], tally_of(0, 1));
+    }
+
+    #[test]
+    fn total_breaks_below_eighty() {
+        let pass: BTreeMap<String, Tally> = [("a".to_owned(), tally_of(4, 5)), ("b".to_owned(), tally_of(4, 5))]
+            .into_iter()
+            .collect();
+        assert_eq!(check_total(&pass), None);
+        let fail: BTreeMap<String, Tally> = [("a".to_owned(), tally_of(4, 5)), ("b".to_owned(), tally_of(3, 5))]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            check_total(&fail),
+            Some("total: 70.0 % (7 of 10) is below the break threshold 80.0 %".to_owned())
+        );
+        assert_eq!(check_total(&BTreeMap::new()), None);
     }
 }
