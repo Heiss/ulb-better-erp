@@ -1,0 +1,78 @@
+---
+type: Architecture
+title: Application shell
+description: Layout, navigation, chat column, light/dark switch, translation layer and the V3 zone band of the web client (issue 15).
+tags: [ui, shell, navigation, i18n, theme, chat, v3]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T18:45:00Z }
+sources:
+  - id: req
+    resource: uploads/Anforderungen_Stakeholder-Plattform.md
+    title: Requirements UX-01..06, WI-02, CHT-02
+  - id: zones
+    resource: /architecture/zones.md
+    title: Security zones, Z1 (permanent V3 band)
+---
+
+# Requirements
+
+| ID | Requirement | Where |
+|---|---|---|
+| UX-01, UX-03 | Simple like Businessmap; search and "Mir zugewiesen" at the top left | `resources/js/shell/Shell.tsx`, `navigation.ts` |
+| UX-02 | Light by default, working switch, never follows the system mode | `shell/theme.ts`, `@custom-variant dark` in `resources/css/app.css` |
+| UX-04, UX-06 | German, not technical | `resources/js/i18n/de.ts`, `t()` |
+| WI-02, CHT-02 | Chat right, always visible, collapsible, no floating button, never covered | chat column in `Shell.tsx`, `shell/chat.ts` |
+
+# Decisions
+
+* **[D]** Every visible text goes through `t(key)` from `resources/js/i18n`;
+  only `de.ts` ships. Keys are typed, so a missing key fails `tsc`.
+* **[D]** Forms of address: "Sie".
+* **[D]** Theme choice is stored in the browser (`localStorage` key
+  `ulb.theme`) and applied before the first render; without a stored
+  choice the page is light. Tailwind's `dark:` variant is bound to the
+  class `.dark` on `<html>`, not to `prefers-color-scheme`.
+* **[D]** Chat column: open by default from 768 px width, collapsed to a
+  3 rem strip with the toggle below that; the choice is stored
+  (`ulb.chat`). Collapsed is still a visible column at the right edge, never
+  a floating button. On a phone the open chat takes 85 % of the width
+  beside the work area instead of covering it; the open menu sits above the
+  work area and never covers the chat. Opening the menu collapses the chat
+  for the moment without changing the stored choice.
+* **[D]** Pages use the shell as Inertia persistent layout
+  (`Page.layout = page => <Shell>{page}</Shell>`), so the chat column is not
+  remounted on navigation. Pages without the shell (sign-in) leave it out.
+* **[D]** Zone band: the shell shows a red band "V3 – geschützter Bereich"
+  when the shared page prop `zone` is `v3` (any case). Zone N sends nothing.
+  Who sets the prop comes with the V3 deployment.
+* **[D]** The V3 band shows on every page of the V3 zone, the sign-in page
+  included: a user must see which zone they sign in to (coordinator,
+  2026-12-08). Not built yet: pages without the shell (sign-in) do not show
+  it, and no browser test runs a V3 page. Both come with the V3 build, which
+  provides the prop (follow-up issue).
+* **[D]** Signed-in user and "Abmelden" (POST `/logout`) appear at the foot
+  of the navigation when the shared prop `auth.user` is set (contract with
+  issue 8).
+* **[D]** Routes `/assigned` and `/search?q=` render empty states until
+  work items and search (G4 in conflicts) exist; the search term is cut to
+  200 characters on the server and in the input.
+* **[D]** The tab title is the German page title alone (no application
+  name, which defaults to the framework's name).
+* **[D]** The skeleton's welcome page, its WebGPU terrain and images are
+  removed. The npm packages `vgpu`, `@vgpu/wgsl` and the WGSL Vite plugin
+  stay for now: removing them rewrites `package-lock.json`, a conflict
+  hotspot while four build threads run. Follow-up issue.
+
+# Tests
+
+* Rust feature tests `tests/shell.rs`: pages, German `lang`, search term.
+* Unit tests `npm test` (Vite+ test): theme, chat default, props, navigation order, text table
+  (no empty text, no jargon).
+* Playwright `e2e/tests/shell.spec.ts`, desktop and phone: one test per
+  acceptance criterion, plus axe-core with no violations on every shell page,
+  in light and dark, with menu and chat open.
+
+# Open
+
+* **[U]** How a bundle adds its navigation entries; today it edits
+  `navigation.ts` (one line per entry). Revisit with the first bundle page.

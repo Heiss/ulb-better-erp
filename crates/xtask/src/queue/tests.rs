@@ -1,0 +1,662 @@
+//! Scenario tests of the queue: one snapshot in, the queue out.
+
+use super::compute::{build_queue, question_of};
+use super::model::{
+    BundleInfo, Child, CiGate, Conclusion, EntryKind, Issue, MergeState, Nightly, PackageKind, Phase, Pull, Snapshot,
+};
+use super::order::{named_by, taken_by};
+use super::packages::{pull_status, slug_of};
+use std::collections::BTreeMap;
+
+const MOMENT: &str = "2026-12-10T12:00:00Z";
+
+fn bundles() -> BTreeMap<String, BundleInfo> {
+    let info = |deps: &[&str], wave: u8| BundleInfo {
+        depends_on: deps.iter().map(|dep| (*dep).to_owned()).collect(),
+        wave,
+    };
+    BTreeMap::from([
+        ("core".to_owned(), info(&[], 1)),
+        ("gitlab-sync".to_owned(), info(&["core"], 1)),
+        ("work-items".to_owned(), info(&["gitlab-sync"], 1)),
+        ("board".to_owned(), info(&["work-items"], 1)),
+        ("chat".to_owned(), info(&["core"], 2)),
+        ("wiki".to_owned(), info(&["gitlab-sync"], 2)),
+    ])
+}
+
+fn issue(number: u64, labels: &[&str]) -> Issue {
+    Issue {
+        number,
+        title: format!("Issue {number}"),
+        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
+        created_at: format!("2026-12-01T00:00:{:02}Z", number % 60),
+        geklaert: Some(format!("2026-12-02T00:00:{:02}Z", number % 60)),
+        ..Issue::default()
+    }
+}
+
+fn pull(number: u64, branch: &str) -> Pull {
+    Pull {
+        number,
+        title: format!("Pull {number}"),
+        branch: branch.to_owned(),
+        created_at: format!("2026-12-03T00:00:{:02}Z", number % 60),
+        ci_gate: CiGate::Success,
+        state: MergeState::Clean,
+        ..Pull::default()
+    }
+}
+
+fn snapshot(issues: Vec<Issue>, pulls: Vec<Pull>) -> Snapshot {
+    Snapshot {
+        moment: MOMENT.to_owned(),
+        issues,
+        pulls,
+        bundles: bundles(),
+        ..Snapshot::default()
+    }
+}
+
+fn order_of(data: &Snapshot) -> Vec<String> {
+    build_queue(data)
+        .buildable
+        .iter()
+        .map(|entry| entry.key.clone())
+        .collect()
+}
+
+fn reasons_of(data: &Snapshot, number: u64) -> Vec<String> {
+    build_queue(data)
+        .blocked
+        .into_iter()
+        .find(|item| item.number == number)
+        .map(|item| item.reasons)
+        .unwrap_or_default()
+}
+
+#[test]
+fn ready_issues_need_geklaert_but_stage_one_and_follow_ups_do_not() {
+    let mut plain = issue(1, &["ready"]);
+    plain.geklaert = None;
+    let mut red = issue(2, &["blocks-ci"]);
+    red.geklaert = None;
+    let mut follow = issue(3, &["follow-up"]);
+    follow.geklaert = None;
+    let mut high = issue(4, &["prio:hoch"]);
+    high.geklaert = None;
+    let data = snapshot(vec![plain, red, follow, high, issue(5, &["feature"])], vec![]);
+    assert_eq!(order_of(&data), vec!["2", "3"]);
+    assert_eq!(reasons_of(&data, 1), vec!["no Geklärt"]);
+    assert_eq!(reasons_of(&data, 4), vec!["no Geklärt"]);
+    assert!(build_queue(&data).blocked.iter().all(|item| item.number != 5));
+}
+
+#[test]
+fn reasons_come_in_a_fixed_order() {
+    let mut full = issue(
+        10,
+        &[
+            "ready",
+            "frage-owner",
+            "in progress",
+            "in review",
+            "bundle:board",
+            "wave:x",
+        ],
+    );
+    full.blocked_by = vec![12, 11];
+    full.children = vec![
+        Child {
+            number: 14,
+            closed: false,
+        },
+        Child {
+            number: 13,
+            closed: false,
+        },
+        Child {
+            number: 15,
+            closed: true,
+        },
+    ];
+    full.geklaert = None;
+    let gate = issue(20, &["bundle:work-items", "wave:1"]);
+    let mut pulls = vec![pull(30, "claude/other-10")];
+    pulls[0].closes = vec![10];
+    let data = snapshot(vec![full, gate], pulls);
+    assert_eq!(
+        reasons_of(&data, 10),
+        vec![
+            "frage-owner",
+            "in progress",
+            "in review",
+            "invalid wave `x`",
+            "blocked by #11",
+            "blocked by #12",
+            "needs #20 of bundle `work-items`",
+            "children open: #13, #14",
+            "no Geklärt",
+            "pull request #30",
+        ]
+    );
+}
+
+#[test]
+fn label_problems_block() {
+    let data = snapshot(
+        vec![
+            issue(1, &["ready", "bundle:jira"]),
+            issue(2, &["ready", "bundle:chat", "bundle:wiki"]),
+        ],
+        vec![],
+    );
+    assert_eq!(reasons_of(&data, 1), vec!["unknown bundle `jira`"]);
+    assert_eq!(reasons_of(&data, 2), vec!["several bundle labels"]);
+}
+
+#[test]
+fn an_open_issue_of_a_direct_dependency_in_the_same_or_an_earlier_wave_holds_back() {
+    let data = snapshot(
+        vec![
+            issue(1, &["ready", "bundle:board", "wave:2"]),
+            issue(2, &["bundle:work-items", "wave:2"]),
+            issue(3, &["bundle:work-items", "wave:3"]),
+            issue(4, &["bundle:work-items", "wave:1", "idea"]),
+            issue(5, &["bundle:work-items", "wave:1", "in discussion"]),
+            issue(6, &["bundle:gitlab-sync", "wave:1"]),
+            issue(7, &["bundle:chat", "wave:1"]),
+        ],
+        vec![],
+    );
+    assert_eq!(reasons_of(&data, 1), vec!["needs #2 of bundle `work-items`"]);
+    let inversions = build_queue(&data).inversions;
+    assert_eq!(inversions.len(), 1);
+    assert_eq!(
+        (
+            inversions[0].issue,
+            inversions[0].wave,
+            inversions[0].dependency,
+            inversions[0].dependency_wave
+        ),
+        (1, 2, 3, 3)
+    );
+}
+
+#[test]
+fn a_parent_with_open_children_does_not_hold_back_but_its_children_do() {
+    let mut parent = issue(2, &["bundle:work-items"]);
+    parent.children = vec![Child {
+        number: 3,
+        closed: false,
+    }];
+    let mut child = issue(3, &[]);
+    child.parent = Some(2);
+    let data = snapshot(vec![issue(1, &["ready", "bundle:board"]), parent, child], vec![]);
+    assert_eq!(reasons_of(&data, 1), vec!["needs #3 of bundle `work-items`"]);
+    let mut closed = data.clone();
+    closed.issues[1].children[0].closed = true;
+    closed.issues.pop();
+    assert_eq!(reasons_of(&closed, 1), vec!["needs #2 of bundle `work-items`"]);
+}
+
+#[test]
+fn the_bundle_wave_of_the_build_order_is_the_default() {
+    let data = snapshot(
+        vec![issue(1, &["ready", "bundle:wiki"]), issue(2, &["bundle:gitlab-sync"])],
+        vec![],
+    );
+    assert_eq!(reasons_of(&data, 1), vec!["needs #2 of bundle `gitlab-sync`"]);
+    let later = snapshot(
+        vec![
+            issue(1, &["ready", "bundle:wiki"]),
+            issue(2, &["bundle:gitlab-sync", "wave:3"]),
+        ],
+        vec![],
+    );
+    assert_eq!(order_of(&later), vec!["1"]);
+    assert_eq!(build_queue(&later).buildable[0].wave, 2);
+}
+
+#[test]
+fn a_bundle_being_built_takes_no_second_issue() {
+    let data = snapshot(
+        vec![
+            issue(1, &["ready", "bundle:chat"]),
+            issue(2, &["in progress", "bundle:chat"]),
+            issue(3, &["in progress", "bundle:chat"]),
+        ],
+        vec![],
+    );
+    assert_eq!(reasons_of(&data, 1), vec!["bundle `chat` busy with #2"]);
+    let mut pulls = vec![pull(9, "claude/chat-4")];
+    pulls[0].closes = vec![];
+    let by_pull = snapshot(
+        vec![issue(1, &["ready", "bundle:chat"]), issue(4, &["bundle:chat"])],
+        pulls,
+    );
+    assert_eq!(reasons_of(&by_pull, 1), vec!["bundle `chat` busy with #4"]);
+}
+
+#[test]
+fn a_child_takes_priority_bundle_and_wave_of_its_parent() {
+    let mut parent = issue(1, &["prio:hoch", "bundle:chat", "wave:4"]);
+    parent.children = vec![Child {
+        number: 2,
+        closed: false,
+    }];
+    let mut child = issue(2, &["ready"]);
+    child.parent = Some(1);
+    let queue = build_queue(&snapshot(vec![parent, child], vec![]));
+    let entry = &queue.buildable[0];
+    assert_eq!(
+        (entry.key.as_str(), entry.stage, entry.wave, entry.bundle.as_deref()),
+        ("2", 2, 4, Some("chat"))
+    );
+}
+
+#[test]
+fn order_is_stage_red_ci_wave_started_date_number() {
+    let mut started_parent = issue(50, &["bundle:wiki"]);
+    started_parent.children = vec![
+        Child {
+            number: 51,
+            closed: true,
+        },
+        Child {
+            number: 52,
+            closed: false,
+        },
+    ];
+    let mut started = issue(52, &["ready", "wave:3"]);
+    started.parent = Some(50);
+    started.geklaert = Some("2026-12-09T00:00:00Z".to_owned());
+    let mut old = issue(43, &["ready", "wave:3"]);
+    old.geklaert = Some("2026-12-01T00:00:00Z".to_owned());
+    let mut data = snapshot(
+        vec![
+            issue(40, &["ready", "wave:3"]),
+            issue(41, &["ready", "wave:3"]),
+            old,
+            issue(44, &["ready", "wave:2"]),
+            issue(45, &["prio:niedrig", "wave:1"]),
+            issue(46, &["prio:hoch", "wave:5"]),
+            issue(47, &["bug", "domain:security"]),
+            issue(48, &["blocks-ci"]),
+            started_parent,
+            started,
+        ],
+        vec![],
+    );
+    let first = data.issues[0].clone();
+    data.issues[1].geklaert = first.geklaert;
+    data.issues[1].created_at = first.created_at;
+    data.nightly = vec![Nightly {
+        workflow: "mutation.yml".to_owned(),
+        conclusion: Conclusion::Failure,
+        url: "u".to_owned(),
+    }];
+    assert_eq!(
+        order_of(&data),
+        vec!["48", "47", "46", "44", "52", "43", "40", "41", "45"]
+    );
+    data.issues.remove(7);
+    assert_eq!(order_of(&data)[..2], ["mutation".to_owned(), "47".to_owned()]);
+}
+
+#[test]
+fn only_red_nightly_runs_count() {
+    let mut data = snapshot(vec![], vec![]);
+    data.nightly = vec![
+        Nightly {
+            workflow: "a.yml".to_owned(),
+            conclusion: Conclusion::Success,
+            url: String::new(),
+        },
+        Nightly {
+            workflow: "b.yml".to_owned(),
+            conclusion: Conclusion::None,
+            url: String::new(),
+        },
+    ];
+    assert_eq!(build_queue(&data).buildable, Vec::new());
+    data.nightly[0].conclusion = Conclusion::Failure;
+    let queue = build_queue(&data);
+    assert_eq!(queue.buildable[0].kind, EntryKind::Nightly);
+    assert_eq!(queue.buildable[0].title, "Nightly run red: a.yml ()");
+    assert_eq!(queue.packages[0].name, "nightly-a");
+    assert_eq!(queue.packages[0].branch.as_deref(), Some("claude/nightly-a"));
+    assert_eq!(queue.packages[0].note, "no issue: nightly failure");
+}
+
+#[test]
+fn pull_requests_name_issues() {
+    let mut own = pull(5, "claude/fix-board-12");
+    own.title = "Fix #13 and #14x".to_owned();
+    own.closes = vec![11];
+    assert_eq!(named_by(&own).into_iter().collect::<Vec<_>>(), vec![11, 12, 13, 14]);
+    let mut foreign = pull(6, "renovate/x-15");
+    foreign.title = "#16".to_owned();
+    foreign.closes = vec![17];
+    assert_eq!(named_by(&foreign).into_iter().collect::<Vec<_>>(), vec![17]);
+    let mut first = pull(8, "claude/a-1");
+    first.closes = vec![2];
+    let second = pull(7, "claude/b-2");
+    assert_eq!(taken_by(&[first, second])[&2], vec![7, 8]);
+}
+
+#[test]
+fn statuses_and_slugs() {
+    let cases = [
+        (true, MergeState::Dirty, CiGate::Failure, "draft"),
+        (false, MergeState::Dirty, CiGate::Failure, "conflict"),
+        (false, MergeState::Behind, CiGate::Failure, "ci red"),
+        (false, MergeState::Behind, CiGate::Pending, "ci pending"),
+        (false, MergeState::Behind, CiGate::Success, "behind main"),
+        (false, MergeState::Unknown, CiGate::Success, "state unknown"),
+        (false, MergeState::Blocked, CiGate::None, "no ci"),
+        (false, MergeState::Clean, CiGate::Success, "ready to merge"),
+    ];
+    for (draft, state, ci_gate, expected) in cases {
+        assert_eq!(
+            pull_status(&Pull {
+                draft,
+                ci_gate,
+                state,
+                ..Pull::default()
+            }),
+            expected
+        );
+    }
+    for (status, action) in [
+        ("draft", Some("finish it and mark it ready for review")),
+        ("conflict", Some("resolve the conflict with main")),
+        ("ci red", Some("repair the red CI")),
+        ("behind main", Some("bring it up to date with main")),
+        ("no ci", Some("start its CI")),
+        ("ci pending", None),
+        ("ready to merge", None),
+    ] {
+        assert_eq!(super::packages::pull_action(status), action, "{status}");
+    }
+    assert_eq!(slug_of("Größe: Board -- WIP limits per column!"), "gr-e-board-wip");
+    assert_eq!(
+        slug_of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b"),
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    );
+    assert_eq!(
+        slug_of("abcdefghijklmnopqrstuvwxyzabcdefghijklm- b"),
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklm"
+    );
+}
+
+#[test]
+fn own_pull_requests_need_room_and_come_before_new_work() {
+    let mut pulls: Vec<Pull> = (1..=3)
+        .map(|number| pull(number, &format!("claude/p{number}")))
+        .collect();
+    pulls[1].draft = true;
+    pulls[2].ci_gate = CiGate::Pending;
+    pulls.push(pull(4, "renovate/x"));
+    let issues = vec![
+        issue(10, &["ready", "bundle:chat"]),
+        issue(11, &["ready", "bundle:wiki"]),
+        issue(12, &["blocks-ci"]),
+    ];
+    let queue = build_queue(&snapshot(issues.clone(), pulls.clone()));
+    let names: Vec<&str> = queue.packages.iter().map(|work| work.name.as_str()).collect();
+    assert_eq!(names, vec!["issue-12", "pr-2"]);
+    assert_eq!(queue.packages[1].kind, PackageKind::Pull);
+    assert_eq!(queue.packages[1].note, "finish it and mark it ready for review");
+    assert_eq!(queue.packages[1].reason, "open pull request: draft");
+    assert_eq!(
+        (queue.pulls.owned, queue.pulls.room, queue.pulls.next),
+        (3, true, Some(1))
+    );
+    pulls.push(pull(5, "claude/p5"));
+    let full = build_queue(&snapshot(issues.clone(), pulls.clone()));
+    let names: Vec<&str> = full.packages.iter().map(|work| work.name.as_str()).collect();
+    assert_eq!(names, vec!["issue-12", "pr-2"]);
+    assert!(!full.pulls.room);
+    let mut second_red = issues;
+    second_red.push(issue(13, &["blocks-ci"]));
+    let over = build_queue(&snapshot(second_red, pulls));
+    assert_eq!(
+        over.packages
+            .iter()
+            .filter(|work| work.kind == PackageKind::New)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn at_most_four_packages_one_per_bundle() {
+    let issues = vec![
+        issue(1, &["ready", "bundle:chat", "wave:2"]),
+        issue(2, &["ready", "bundle:chat", "wave:3"]),
+        issue(3, &["ready", "domain:ui"]),
+        issue(4, &["ready", "domain:ai"]),
+        issue(5, &["ready", "domain:mail"]),
+        issue(6, &["ready", "domain:wiki"]),
+    ];
+    let queue = build_queue(&snapshot(issues, vec![]));
+    let names: Vec<&str> = queue.packages.iter().map(|work| work.name.as_str()).collect();
+    assert_eq!(names, vec!["issue-1", "issue-3", "issue-4", "issue-5"]);
+    assert_eq!((queue.builders.limit, queue.builders.free), (4, 4));
+    assert_eq!(queue.phase, Phase::Build);
+    assert_eq!(queue.packages[0].bundle.as_deref(), Some("chat"));
+    assert_eq!(queue.packages[0].branch.as_deref(), Some("claude/issue-1-1"));
+    assert_eq!(queue.packages[0].stage, Some(3));
+    assert_eq!(queue.packages[0].note, "one slice of bundle `chat`: one pull request");
+    assert_eq!(
+        queue.packages[1].note,
+        "one issue: no other buildable issue of its domain in this stage and wave"
+    );
+}
+
+#[test]
+fn bundle_slices_stay_alone_domains_bundle_family_first() {
+    let mut issues: Vec<Issue> = (1..=6)
+        .map(|number| issue(number, &["ready", "domain:ui", "wave:2"]))
+        .collect();
+    issues[5].parent = Some(99);
+    issues[0].parent = Some(99);
+    issues.push(issue(7, &["prio:niedrig", "domain:ui", "wave:2"]));
+    issues.push(issue(8, &["ready", "domain:ui", "wave:3"]));
+    issues.push(issue(9, &["ready", "domain:ai", "wave:2"]));
+    issues.push(issue(10, &["ready", "domain:ui", "bundle:wiki", "wave:2"]));
+    issues.push(issue(11, &["ready", "domain:ui", "bundle:chat", "wave:2"]));
+    issues.push(issue(12, &["ready", "domain:ai", "domain:ui", "wave:2"]));
+    let queue = build_queue(&snapshot(issues, vec![]));
+    assert_eq!(queue.packages[0].issues, vec![1, 6, 2, 3]);
+    assert_eq!(queue.packages[0].note, "bundled by a shared domain label");
+    assert_eq!(queue.packages[1].issues, vec![4, 5, 12]);
+    assert_eq!(queue.packages[2].issues, vec![9]);
+    assert_eq!(queue.buildable.iter().filter(|entry| entry.bundle.is_some()).count(), 2);
+}
+
+#[test]
+fn a_parent_with_all_children_closed_is_its_own_closing_package() {
+    let mut parent = issue(1, &["ready", "bundle:chat"]);
+    parent.children = vec![Child {
+        number: 5,
+        closed: true,
+    }];
+    let queue = build_queue(&snapshot(vec![parent, issue(2, &["ready", "bundle:chat"])], vec![]));
+    assert_eq!(queue.packages[0].issues, vec![1]);
+    assert_eq!(
+        queue.packages[0].note,
+        "closing package of its parent: acceptance, cleanup, OKF"
+    );
+}
+
+#[test]
+fn the_context_pack_holds_decisions_acceptance_ids_pages_bundle_files_gates() {
+    let mut work = issue(7, &["ready", "bundle:wiki"]);
+    work.body = "### Requirement IDs\n\nWI-03, CHT-06 and x-1\n\n### Acceptance criteria\n\n- [ ] page renders\n\n#### detail\n\nmore\n\n### Test plan\n\nsee okf/ops/testing.md.\nchange crates/bundles/wiki/src/lib.rs."
+        .to_owned();
+    work.decisions =
+        vec!["Geklärt: keep it small, okf/architecture/bundles.md\n\n---\n_Generated by [Claude Code](x)_".to_owned()];
+    let mut data = snapshot(vec![work], vec![]);
+    data.gates = vec![super::model::GateFile {
+        file: "mutation-floors.txt".to_owned(),
+        lines: vec!["crates/bundles/wiki/src/lib.rs 90".to_owned(), "other 80".to_owned()],
+    }];
+    let queue = build_queue(&data);
+    let text = &queue.contexts["issue-7"];
+    let expected = "# Context pack issue-7\n\nNew pull request, proposed branch claude/issue-7-7; Closes #7.\n\n## Decisions (Geklärt)\n\n### #7\n\nGeklärt: keep it small, okf/architecture/bundles.md\n\n## Acceptance criteria\n\n### #7\n\n- [ ] page renders\n\n#### detail\n\nmore\n\n## Requirement IDs (okf/requirements/)\n\n- CHT-06\n- WI-03\n\n## OKF pages (paths only)\n\n- okf/architecture/bundles.md\n- okf/ops/testing.md\n\n## Bundle\n\n- `wiki`: `crates/bundles/wiki`\n- depends on `gitlab-sync`: public API only, declared in `Bundle::depends_on`\n\n## Files\n\n- `crates/bundles/wiki/src/lib.rs`\n\n## Gate lines\n\n- mutation-floors.txt: crates/bundles/wiki/src/lib.rs 90\n";
+    assert_eq!(text, expected);
+    assert_eq!(queue.packages[0].tokens, text.chars().count().div_ceil(4));
+    assert_eq!(queue.packages[0].warning, None);
+}
+
+#[test]
+fn a_pull_pack_lists_its_files_and_a_big_pack_warns() {
+    let mut own = pull(3, "claude/x");
+    own.draft = true;
+    own.files = vec!["src/app.rs".to_owned()];
+    let mut work = issue(8, &["prio:niedrig"]);
+    work.decisions = vec!["Geklärt ".to_owned() + &"word ".repeat(2500)];
+    work.geklaert = Some("2026-12-02T00:00:00Z".to_owned());
+    let queue = build_queue(&snapshot(vec![work], vec![own]));
+    let text = &queue.contexts["pr-3"];
+    assert!(text.starts_with(
+        "# Context pack pr-3\n\nPull request #3 (claude/x): finish it and mark it ready for review; closes no issue.\n"
+    ));
+    assert!(text.contains("## Files\n\n- `src/app.rs`\n"));
+    let big = &queue.packages[1];
+    assert_eq!(
+        big.warning.as_deref(),
+        Some(format!("context pack of about {} tokens, above the budget of 3000", big.tokens).as_str())
+    );
+    assert!(queue.contexts["issue-8"].contains("### #8\n\nGeklärt word"));
+}
+
+#[test]
+fn the_core_lives_in_crates_core() {
+    let queue = build_queue(&snapshot(vec![issue(3, &["ready", "bundle:core"])], vec![]));
+    assert!(
+        queue.contexts["issue-3"].contains("## Bundle\n\n- `core`: `crates/core`\n"),
+        "{}",
+        queue.contexts["issue-3"]
+    );
+}
+
+#[test]
+fn a_pack_without_decision_says_so() {
+    let mut red = issue(4, &["blocks-ci"]);
+    red.decisions = vec![];
+    let queue = build_queue(&snapshot(vec![red], vec![]));
+    assert!(queue.contexts["issue-4"].contains("### #4\n\n(no \"Geklärt\" comment)"));
+}
+
+#[test]
+fn idle_lists_what_to_clarify_questions_and_stale_work() {
+    let mut unclear = issue(1, &["ready"]);
+    unclear.geklaert = None;
+    let mut asked = issue(2, &["ready", "frage-owner"]);
+    asked.body = "### Open decisions for the owner\n\n1. Exchange?\n   - a\n2. Rooms? (a) yes (b) no\n\n### Other\n\n3. not this".to_owned();
+    let mut waiting = issue(3, &["ready", "bundle:chat"]);
+    waiting.geklaert = Some("2026-12-07T00:00:00Z".to_owned());
+    waiting.blocked_by = vec![9];
+    let mut fresh = issue(4, &["ready", "bundle:wiki"]);
+    fresh.geklaert = Some("2026-12-08T00:00:00Z".to_owned());
+    fresh.blocked_by = vec![9];
+    let mut forgotten = issue(5, &["in progress"]);
+    forgotten.progress_since = Some("2026-12-01T00:00:00Z".to_owned());
+    let mut working = issue(6, &["in progress"]);
+    working.progress_since = Some("2026-12-01T00:00:00Z".to_owned());
+    let mut recent = issue(7, &["in progress"]);
+    recent.progress_since = Some("2026-12-09T00:00:00Z".to_owned());
+    let mut data = snapshot(vec![unclear, asked, waiting, fresh, forgotten, working, recent], vec![]);
+    data.branches = vec!["claude/thing-6".to_owned()];
+    let queue = build_queue(&data);
+    assert_eq!(queue.phase, Phase::Idle);
+    assert_eq!(queue.next, None);
+    assert_eq!(queue.to_clarify, vec![1]);
+    assert_eq!(queue.questions.len(), 1);
+    assert_eq!(queue.questions[0].start, "2. Rooms? (a) yes (b) no");
+    assert_eq!(queue.stale.issues, vec![(3, 3)]);
+    assert_eq!(queue.stale.progress, vec![(5, 9)]);
+    assert_eq!((queue.builders.active, queue.builders.free), (2, 2));
+}
+
+#[test]
+fn question_sections() {
+    assert_eq!(question_of("## Offene Fragen\n1. a\n10. b"), Some("10. b".to_owned()));
+    assert_eq!(question_of("## Open questions\n- a"), None);
+    assert_eq!(question_of("nothing"), None);
+    assert_eq!(
+        question_of("## Open questions\n1. a\n2 b\n. c\n3.c"),
+        Some("1. a".to_owned())
+    );
+    assert_eq!(
+        question_of(&format!("# Open questions\n1. {}", "x".repeat(200))).map(|text| text.chars().count()),
+        Some(160)
+    );
+    let mut given = issue(1, &["frage-owner"]);
+    given.question = Some("stored".to_owned());
+    given.body = "## Open questions\n1. body".to_owned();
+    assert_eq!(build_queue(&snapshot(vec![given], vec![])).questions[0].start, "stored");
+}
+
+#[test]
+fn same_snapshot_same_queue_and_markdown() {
+    let mut pulls = vec![pull(3, "claude/x"), pull(2, "claude/y")];
+    pulls[0].ci_gate = CiGate::Failure;
+    let issues = vec![
+        issue(1, &["ready", "bundle:chat"]),
+        issue(5, &["ready", "bundle:wiki", "wave:1"]),
+        issue(6, &["bundle:gitlab-sync"]),
+    ];
+    let data = snapshot(issues, pulls);
+    let text = super::render::markdown(&build_queue(&data));
+    assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
+    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 4\nBuilders: 0 of 4 (4 free)\n\n## Packages\n\n\
+1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
+2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
+## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
+## Own pull requests\n\n- #2 Pull 2: ready to merge\n- #3 Pull 3: ci red\n\n\
+## Blocked\n\n- #5 Issue 5: needs #6 of bundle `gitlab-sync`\n\n\
+## Stale\n\n- #1: ready with Geklärt for 8 days, no pull request\n- #5: ready with Geklärt for 8 days, no pull request\n";
+    assert_eq!(text, expected);
+    let json = serde_json::to_value(super::render::terse(&build_queue(&data))).unwrap();
+    assert_eq!(json["phase"], "build");
+    assert_eq!(json["packages"][1]["issues"][0], 1);
+    assert!(json.get("buildable").is_none());
+}
+
+#[test]
+fn markdown_lists_every_section() {
+    let mut unclear = issue(1, &["ready"]);
+    unclear.geklaert = None;
+    let mut asked = issue(2, &["frage-owner"]);
+    asked.question = Some("1. which?".to_owned());
+    let mut stale = issue(3, &["ready", "bundle:board", "wave:1"]);
+    stale.geklaert = Some("2026-12-01T00:00:00Z".to_owned());
+    let mut forgotten = issue(4, &["in progress"]);
+    forgotten.progress_since = Some("2026-12-01T00:00:00Z".to_owned());
+    let late = issue(5, &["bundle:work-items", "wave:2"]);
+    let mut pulls: Vec<Pull> = (6..=9)
+        .map(|number| pull(number, &format!("claude/z{number}")))
+        .collect();
+    pulls[0].ci_gate = CiGate::Pending;
+    let text = super::render::markdown(&build_queue(&snapshot(
+        vec![unclear, asked, stale, forgotten, late],
+        pulls,
+    )));
+    for part in [
+        "Phase: **idle**",
+        "Own pull requests: 4 of 4 (no room)",
+        "## Order of the buildable work\n\n- #3 Issue 3 (stage 3, wave 1, bundle board: ready, Geklärt)",
+        "## Clarify next (ready without Geklärt)\n\n#1\n",
+        "## Questions for the owner\n\n- #2 Issue 2: 1. which?",
+        "## Blocked\n\n- #1 Issue 1: no Geklärt",
+        "## Wave inversions (fix the labels)\n\n- #3 (wave 1) needs #5 (wave 2)",
+        "## Stale\n\n- #3: ready with Geklärt for 9 days, no pull request\n- #4: in progress for 9 days, no branch or pull request",
+        "Builders: 0 of 4 (4 free)",
+    ] {
+        assert!(text.contains(part), "{part}\n---\n{text}");
+    }
+}

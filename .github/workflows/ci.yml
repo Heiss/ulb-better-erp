@@ -161,6 +161,7 @@ jobs:
             # vp check also type-checks e2e/, which needs its own dependencies.
             - run: npm ci --prefix e2e
             - run: npm run types:check
+            - run: npm test
             - run: npm run check
             - run: npm run build
             - run: npm audit --audit-level=high
