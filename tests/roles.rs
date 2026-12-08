@@ -11,7 +11,8 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
-const MODERN: &str = "2026-07-28";
+mod doors;
+
 const MANAGE: &str = "core.roles.manage";
 const ASSIGN: &str = "core.roles.assign";
 const PEOPLE: &str = "org.people.view";
@@ -154,75 +155,14 @@ enum Door {
 
 const DOORS: [Door; 2] = [Door::Rest, Door::Mcp];
 
-/// Calls a command through one door; returns the REST status (MCP maps its
-/// tool error back to it) and the body.
+/// Calls a command through one door (`tests/doors`); returns the REST
+/// status (MCP maps its tool error back to it) and the body.
 async fn call(app: &Application, door: Door, user: &User, name: &str, input: Value) -> (u16, Value) {
-    match door {
-        Door::Rest => rest(app, user, name, input).await,
-        Door::Mcp => mcp(app, user, name, input).await,
-    }
-}
-
-async fn rest(app: &Application, user: &User, name: &str, input: Value) -> (u16, Value) {
     let command = app::registry::command(name).unwrap_or_else(|| panic!("{name} is registered"));
-    let mut rest = input.as_object().cloned().unwrap_or_default();
-    let path =
-        ulb_core::registry::path_params(command.path)
-            .into_iter()
-            .fold(command.path.to_owned(), |path, param| {
-                let value = rest.remove(param).map(|v| v.to_string()).unwrap_or_default();
-                path.replace(&format!("{{{param}}}"), &value)
-            });
-    let response = match command.method {
-        app::registry::Method::Get => {
-            let query: Vec<String> = rest.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            app.get(format!("{path}?{}", query.join("&")))
-                .acting_as(user)
-                .header("accept", "application/json")
-                .await
-        }
-        app::registry::Method::Delete => {
-            app.delete(path)
-                .acting_as(user)
-                .header("accept", "application/json")
-                .await
-        }
-        app::registry::Method::Post => app.post(path).acting_as(user).json(Value::Object(rest)).await,
-        app::registry::Method::Patch => app.patch(path).acting_as(user).json(Value::Object(rest)).await,
-        app::registry::Method::Put => app.put(path).acting_as(user).json(Value::Object(rest)).await,
-    };
-    (response.status().as_u16(), response.json())
-}
-
-async fn mcp(app: &Application, user: &User, name: &str, input: Value) -> (u16, Value) {
-    let command = app::registry::command(name).unwrap();
-    let body = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {
-            "name": name, "arguments": input,
-            "_meta": {
-                "io.modelcontextprotocol/protocolVersion": MODERN,
-                "io.modelcontextprotocol/clientCapabilities": {},
-            },
-        },
-    });
-    let response = app
-        .post("/mcp")
-        .acting_as(user)
-        .header("accept", "application/json, text/event-stream")
-        .header("mcp-protocol-version", MODERN)
-        .header("mcp-method", "tools/call")
-        .header("mcp-name", name)
-        .json(body)
-        .await;
-    let body: Value = response.json();
-    assert_eq!(response.status().as_u16(), 200, "{body}");
-    let result = &body["result"];
-    if result["isError"] == true {
-        let status = result["structuredContent"]["status"].as_u64().unwrap_or_default();
-        return (u16::try_from(status).unwrap(), result["structuredContent"].clone());
+    match door {
+        Door::Rest => doors::rest(app, user, command, &input).await,
+        Door::Mcp => doors::tool(app, user, command, &input).await,
     }
-    (command.status, result["structuredContent"].clone())
 }
 
 async fn assignments_of(user: &User) -> laravel::Result<u64> {
@@ -807,5 +747,192 @@ async fn the_console_needs_an_organisation(app: Application) -> laravel::Result<
         .await
         .assert_exit_code(1);
     let _ = (OrgUnit::query(), OrgUnitKind::query());
+    Ok(())
+}
+
+// RCH-02: the level above sees no persons of the teams below -----------------
+
+/// Every read command that shows persons, with the input that asks for the
+/// persons of a unit (`{unit}` is replaced by the unit id). A new GET
+/// command must be listed here or in [`WITHOUT_PERSONS`], so nobody adds a
+/// view of persons without the RCH-02 test.
+const PERSON_VIEWS: &[(&str, &str)] = &[
+    ("org.members.index", r#"{"org_unit": {unit}}"#),
+    ("core.roles.assignments.index", r#"{"org_unit_id": {unit}}"#),
+];
+
+/// Read commands that show no persons, each with the reason.
+const WITHOUT_PERSONS: &[(&str, &str)] = &[
+    ("core.permissions.index", "permission keys only"),
+    ("core.registry.show", "bundles, switches and commands"),
+    ("core.roles.index", "role names and keys, no holders"),
+    ("org.kinds.index", "levels of the organisation"),
+    ("org.units.index", "the chart: unit names, visible to all (RCH-02 [D])"),
+    ("org.units.show", "one unit of the chart"),
+    ("org.shares.index", "releases between units"),
+];
+
+#[test]
+fn every_read_command_is_classified_for_persons() {
+    for command in app::registry::commands()
+        .into_iter()
+        .filter(|c| c.method == app::registry::Method::Get)
+    {
+        let listed = PERSON_VIEWS.iter().any(|(name, _)| *name == command.name)
+            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name);
+        assert!(
+            listed,
+            "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test) or in \
+             WITHOUT_PERSONS with a reason",
+            command.name
+        );
+    }
+}
+
+/// A division member with a role that may manage and assign roles there,
+/// but without `org.people.view`.
+async fn division_head(org: &Org) -> laravel::Result<User> {
+    let user = member(&org.division).await?;
+    let division_role = role(&org.root, "Dezernat", &[MANAGE, ASSIGN]).await?;
+    give(&division_role, &user, &org.division).await?;
+    Ok(user)
+}
+
+fn people_input(template: &str, unit: &OrgUnit) -> Value {
+    serde_json::from_str(&template.replace("{unit}", &unit.id.to_string())).unwrap()
+}
+
+#[laravel::test]
+async fn the_division_sees_no_persons_of_the_teams_below(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let division = division_head(&org).await?;
+    let viewer_role = role(&org.root, "Viewer", &[]).await?;
+    give(&viewer_role, &org.worker, &org.team).await?;
+    for door in DOORS {
+        for (name, template) in PERSON_VIEWS {
+            for unit in [&org.department, &org.team] {
+                let (status, body) = call(&app, door, &division, name, people_input(template, unit)).await;
+                let empty = status == 404 || body == json!([]);
+                assert!(empty, "{door:?} {name} unit {}: {status} {body}", unit.name);
+            }
+            // The responsible head of the department sees them.
+            let (status, body) = call(&app, door, &org.head, name, people_input(template, &org.team)).await;
+            assert_eq!(status, 200, "{door:?} {name}");
+            assert!(
+                body.to_string().contains(&org.worker.id.to_string()),
+                "{door:?} {name}: the department head sees the team: {body}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_division_cannot_give_itself_sight_of_persons(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let division = division_head(&org).await?;
+    for door in DOORS {
+        let (status, body) = call(
+            &app,
+            door,
+            &division,
+            "core.roles.store",
+            json!({ "org_unit_id": org.division.id, "name": format!("Look {door:?}"), "permissions": [PEOPLE] }),
+        )
+        .await;
+        assert_eq!(status, 403, "{door:?} {body}");
+        let (status, _) = call(
+            &app,
+            door,
+            &division,
+            "core.roles.assign",
+            json!({ "role_id": org.lead.id, "user_id": division.id, "org_unit_id": org.team.id }),
+        )
+        .await;
+        assert_eq!(status, 403, "{door:?}");
+    }
+    Ok(())
+}
+
+// Organisation actions need keys (#7 manager flag replaced) -------------------
+
+#[laravel::test]
+async fn an_isolated_sub_unit_needs_its_own_key(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let institute_kind = OrgUnitKind::query()
+        .filter(OrgUnitKind::key.eq("institute"))
+        .first()
+        .await?
+        .unwrap();
+    let team_kind = OrgUnitKind::query()
+        .filter(OrgUnitKind::key.eq("team"))
+        .first()
+        .await?
+        .unwrap();
+    let builder = member(&org.department).await?;
+    let units_only = role(&org.root, "Units", &["org.units.manage"]).await?;
+    give(&units_only, &builder, &org.department).await?;
+    for door in DOORS {
+        let input = |kind: &OrgUnitKind, name: String| json!({ "parent_id": org.department.id, "kind_id": kind.id, "name": name });
+        let (status, body) = call(
+            &app,
+            door,
+            &builder,
+            "org.units.store",
+            input(&team_kind, format!("T {door:?}")),
+        )
+        .await;
+        assert_eq!(status, 201, "{door:?} {body}");
+        let (status, _) = call(
+            &app,
+            door,
+            &builder,
+            "org.units.store",
+            input(&institute_kind, format!("Hidden {door:?}")),
+        )
+        .await;
+        assert_eq!(status, 403, "{door:?}: an isolated unit would hide data from peers");
+        let (status, _) = call(
+            &app,
+            door,
+            &org.admin,
+            "org.units.store",
+            input(&institute_kind, format!("Allowed {door:?}")),
+        )
+        .await;
+        assert_eq!(status, 201, "{door:?}");
+        // Units only: no members, no releases.
+        let (status, _) = call(
+            &app,
+            door,
+            &builder,
+            "org.members.store",
+            json!({ "org_unit": org.team.id, "user_id": org.other.id }),
+        )
+        .await;
+        assert_eq!(status, 403, "{door:?}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_the_last_administrator_from_the_root_is_refused(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    for door in DOORS {
+        let (status, body) = call(
+            &app,
+            door,
+            &org.admin,
+            "org.members.destroy",
+            json!({ "org_unit": org.root.id, "user": org.admin.id }),
+        )
+        .await;
+        assert_eq!(status, 409, "{door:?} {body}");
+    }
+    app.assert_database_has(
+        "org_unit_members",
+        json!({ "org_unit_id": org.root.id, "user_id": org.admin.id }),
+    )
+    .await;
     Ok(())
 }

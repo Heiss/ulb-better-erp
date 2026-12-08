@@ -2,17 +2,17 @@
 //! `/api/org` and as MCP tools (#119). Every check runs on the server against
 //! the tree loaded inside the request (`okf/architecture/organisation.md`):
 //! reading the chart needs a sign-in, reading members and releases follows
-//! `OrgTree::can_see`, every change needs a managing membership
-//! (`OrgTree::can_manage`) and runs under the organisation write lock.
+//! `OrgTree::can_see`, persons need membership or `org.people.view`
+//! (RCH-02), every change needs the matching key of a role (#9,
+//! `super::permissions`) and runs under the organisation write lock.
 
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
 use serde::Serialize;
 
-use super::{
-    OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare, load_tree, locked, rejected, require_manager, units_of,
-};
+use super::permissions::{KINDS_MANAGE, MEMBERS_MANAGE, PEOPLE_VIEW, SHARES_MANAGE, UNITS_ISOLATE, UNITS_MANAGE};
+use super::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare, load_tree, locked, rejected, require_key, units_of};
 use crate::models::User;
 
 #[laravel::input(fills = OrgUnitKind)]
@@ -30,11 +30,12 @@ pub async fn kinds_index() -> laravel::Result<Vec<OrgUnitKind>> {
     OrgUnitKind::query().order_by(OrgUnitKind::id).get().await
 }
 
-/// Levels change how visibility works, so only managers of the root add them.
+/// Levels change how visibility works, so only roles of the root with
+/// `org.kinds.manage` (a root-only key) add them.
 pub async fn kinds_store(user: User, input: NewKind) -> laravel::Result<OrgUnitKind> {
     locked(async || {
         let root = load_tree().await?.root().or_abort(403)?;
-        require_manager(user.id, root).await?;
+        require_key(user.id, KINDS_MANAGE, root).await?;
         create!(OrgUnitKind { ..input }).await
     })
     .await
@@ -66,11 +67,16 @@ pub async fn units_index() -> laravel::Result<Vec<OrgUnit>> {
     OrgUnit::query().order_by(OrgUnit::id).get().await
 }
 
-/// Creates a unit below a parent the user manages. The API never creates a
-/// root: the organisation itself comes from the seeder or the console.
+/// Creates a unit below a parent the user manages. A unit of an isolated
+/// level (an institute) hides its data from its peers and needs
+/// `org.units.isolate` too. The API never creates a root: the organisation
+/// itself comes from the seeder or the console.
 pub async fn units_store(user: User, input: NewUnit) -> laravel::Result<OrgUnit> {
     locked(async || {
-        require_manager(user.id, input.parent_id).await?;
+        require_key(user.id, UNITS_MANAGE, input.parent_id).await?;
+        if is_isolated(input.kind_id).await? {
+            require_key(user.id, UNITS_ISOLATE, input.parent_id).await?;
+        }
         create!(OrgUnit { ..input }).await
     })
     .await
@@ -80,9 +86,12 @@ pub async fn units_store(user: User, input: NewUnit) -> laravel::Result<OrgUnit>
 /// new parent, and must keep the tree a tree.
 pub async fn units_update(user: User, mut org_unit: OrgUnit, input: EditUnit) -> laravel::Result<OrgUnit> {
     locked(async || {
-        let tree = require_manager(user.id, org_unit.id).await?;
+        let tree = require_key(user.id, UNITS_MANAGE, org_unit.id).await?;
         if let Sometimes::Present(parent_id) = input.parent_id {
-            require_manager(user.id, parent_id).await?;
+            require_key(user.id, UNITS_MANAGE, parent_id).await?;
+            if is_isolated(org_unit.kind_id).await? {
+                require_key(user.id, UNITS_ISOLATE, parent_id).await?;
+            }
             tree.check_move(org_unit.id, parent_id)
                 .map_err(|error| rejected(&error))?;
             update!(org_unit { parent_id: parent_id }).await?;
@@ -99,7 +108,7 @@ pub async fn units_update(user: User, mut org_unit: OrgUnit, input: EditUnit) ->
 /// Deletes a unit without sub-units, members or releases; never the root.
 pub async fn units_destroy(user: User, org_unit: OrgUnit) -> laravel::Result<()> {
     locked(async || {
-        require_manager(user.id, org_unit.id).await?;
+        require_key(user.id, UNITS_MANAGE, org_unit.id).await?;
         if org_unit.parent_id.is_none() {
             laravel::abort!(422, "the root unit cannot be deleted");
         }
@@ -121,11 +130,17 @@ pub async fn units_destroy(user: User, org_unit: OrgUnit) -> laravel::Result<()>
     .await
 }
 
+async fn is_isolated(kind_id: u64) -> laravel::Result<bool> {
+    Ok(OrgUnitKind::query()
+        .find(kind_id)
+        .await?
+        .is_some_and(|kind| kind.isolated))
+}
+
 #[derive(Debug, Serialize)]
 pub struct MemberView {
     pub id: u64,
     pub name: String,
-    pub manages: bool,
 }
 
 #[laravel::input]
@@ -133,16 +148,23 @@ pub struct MemberView {
 pub struct NewMember {
     #[validate(required, exists(User::id))]
     pub user_id: u64,
-    #[serde(default)]
-    pub manages: bool,
 }
 
-/// Who works in a unit is data of that unit: hidden (`404`) outside the
-/// visibility rules, so another institute does not learn who works there.
+/// Who works in a unit is data of that unit: visible to its own members,
+/// to units it was released to, and to holders of `org.people.view` for
+/// it; hidden (`404`) for everyone else. So another institute does not learn who works there, and the
+/// level above (a division) sees no persons of the teams below (RCH-02).
 pub async fn members_index(user: User, org_unit: OrgUnit) -> laravel::Result<Vec<MemberView>> {
     let tree = load_tree().await?;
-    let viewer = units_of(user.id).await?;
-    laravel::abort_unless(tree.can_see(&viewer, org_unit.id), 404)?;
+    let actor = crate::roles::actor(user.id).await?;
+    let released = OrgUnitShare::all().await?.iter().any(|share| {
+        tree.is_within(org_unit.id, share.from_unit_id)
+            && actor.units.iter().any(|own| tree.is_within(*own, share.to_unit_id))
+    });
+    laravel::abort_unless(
+        actor.units.contains(&org_unit.id) || released || actor.holds(&tree, PEOPLE_VIEW, org_unit.id),
+        404,
+    )?;
     let memberships = OrgUnitMember::query()
         .filter(OrgUnitMember::org_unit_id.eq(org_unit.id))
         .get()
@@ -155,22 +177,20 @@ pub async fn members_index(user: User, org_unit: OrgUnit) -> laravel::Result<Vec
         .order_by(User::id)
         .get()
         .await?;
-    let manages = |id: u64| memberships.iter().any(|m| m.user_id == id && m.manages);
     Ok(users
         .into_iter()
         .map(|member| MemberView {
-            manages: manages(member.id),
             id: member.id,
             name: member.name,
         })
         .collect())
 }
 
-/// Adds a member; only a manager of the unit, and the manager flag is
-/// handed on explicitly (`manages`, default `false`).
+/// Adds a member: needs `org.members.manage`. Membership gives sight of the
+/// unit's data, never rights; rights come only from roles.
 pub async fn members_store(user: User, org_unit: OrgUnit, input: NewMember) -> laravel::Result<OrgUnitMember> {
     locked(async || {
-        require_manager(user.id, org_unit.id).await?;
+        require_key(user.id, MEMBERS_MANAGE, org_unit.id).await?;
         let existing = OrgUnitMember::query()
             .filter(OrgUnitMember::org_unit_id.eq(org_unit.id) & OrgUnitMember::user_id.eq(input.user_id))
             .count()
@@ -178,17 +198,18 @@ pub async fn members_store(user: User, org_unit: OrgUnit, input: NewMember) -> l
         laravel::abort_if(existing > 0, 409)?;
         create!(OrgUnitMember {
             org_unit_id: org_unit.id,
-            user_id: input.user_id,
-            manages: input.manages
+            user_id: input.user_id
         })
         .await
     })
     .await
 }
 
+/// Removes a member: needs `org.members.manage`; refused (`409`) when it
+/// would remove the last administrator (rights need membership, #9).
 pub async fn members_destroy(viewer: User, org_unit: OrgUnit, user: User) -> laravel::Result<()> {
-    locked(async || {
-        require_manager(viewer.id, org_unit.id).await?;
+    crate::roles::keeping_administrator(async |_tree| {
+        require_key(viewer.id, MEMBERS_MANAGE, org_unit.id).await?;
         let deleted = OrgUnitMember::query()
             .filter(OrgUnitMember::org_unit_id.eq(org_unit.id) & OrgUnitMember::user_id.eq(user.id))
             .delete()
@@ -219,11 +240,11 @@ pub async fn shares_index(user: User) -> laravel::Result<Vec<OrgUnitShare>> {
         .collect())
 }
 
-/// Only a manager of the data releases it (sharing between institutes only
+/// Only a holder of `org.shares.manage` for the data releases it (sharing between institutes only
 /// by explicit release, Q12); central managers manage institutes too.
 pub async fn shares_store(user: User, input: NewShare) -> laravel::Result<OrgUnitShare> {
     locked(async || {
-        require_manager(user.id, input.from_unit_id).await?;
+        require_key(user.id, SHARES_MANAGE, input.from_unit_id).await?;
         let existing = OrgUnitShare::query()
             .filter(OrgUnitShare::from_unit_id.eq(input.from_unit_id) & OrgUnitShare::to_unit_id.eq(input.to_unit_id))
             .count()
@@ -236,7 +257,7 @@ pub async fn shares_store(user: User, input: NewShare) -> laravel::Result<OrgUni
 
 pub async fn shares_destroy(user: User, org_unit_share: OrgUnitShare) -> laravel::Result<()> {
     locked(async || {
-        require_manager(user.id, org_unit_share.from_unit_id).await?;
+        require_key(user.id, SHARES_MANAGE, org_unit_share.from_unit_id).await?;
         org_unit_share.delete().await
     })
     .await
