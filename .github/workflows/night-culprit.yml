@@ -9,8 +9,8 @@ name: Night culprit
 # or quarantines anything. A red night is fixed first.
 on:
     # Safe here: runs only after a red scheduled run on main of this
-    # repository, checks out that commit of main, never pull request code,
-    # and may only write an issue.
+    # repository, checks out main itself (the default ref of workflow_run,
+    # never a ref from the event), and may only write an issue.
     workflow_run: # zizmor: ignore[dangerous-triggers]
         workflows: [Mutation tests (complete)]
         branches: [main]
@@ -59,7 +59,6 @@ jobs:
         steps:
             - uses: actions/checkout@v7
               with:
-                  ref: ${{ github.event.workflow_run.head_sha }}
                   fetch-depth: 0
                   persist-credentials: false
             - run: rustup show active-toolchain || rustup toolchain install
@@ -67,9 +66,9 @@ jobs:
             - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
               with:
                   tool: cargo-mutants
-            # The xtask of the red commit runs every step, from a copy: the
-            # checkout moves to older commits while the search goes on.
-            - name: Build the search tool of the red commit
+            # The xtask of main runs every step, from a copy: the checkout
+            # moves to the commits of the search while it goes on.
+            - name: Build the search tool of main
               run: |
                   cargo build -p xtask
                   cp target/debug/xtask "$RUNNER_TEMP/xtask"
