@@ -6,6 +6,7 @@
 //! Decisions: `okf/architecture/organisation.md`.
 
 mod commands;
+mod console;
 mod handlers;
 mod models;
 mod seed;
@@ -13,6 +14,7 @@ mod seed;
 use laravel::db;
 use ulb_core::org::{Kind, OrgError, OrgTree, Share, Unit, UnitId};
 
+pub use console::unit_by_ref;
 pub use models::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 pub use seed::organisation;
 

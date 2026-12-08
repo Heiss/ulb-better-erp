@@ -1,0 +1,85 @@
+import { Link, useForm } from '@inertiajs/react';
+import type { FormEvent, ReactNode } from 'react';
+
+import { t } from '../../i18n';
+import Badge from '../../references/Badge';
+import { type BadgeInfo, badgeStore } from '../../references/badges';
+import RefText from '../../references/RefText';
+import Page from '../../shell/Page';
+import Shell from '../../shell/Shell';
+
+interface Props {
+    badge: BadgeInfo;
+    links: { other: BadgeInfo }[];
+}
+
+/** One artifact with its links on both sides (WI-03); the full page of types without their own. */
+export default function Show({ badge, links }: Props) {
+    badgeStore.seed([badge, ...links.map((link) => link.other)]);
+    const form = useForm({ to: '' });
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(`/references/${badge.id}/links`, { preserveScroll: true, onSuccess: () => form.reset() });
+    };
+    return (
+        <Page title={`${badge.id} ${badge.title}`}>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                {badge.kind} · {t('references.class', { class: badge.class })}
+            </p>
+            <p className="mt-2">
+                <RefText text={badge.summary} />
+            </p>
+            <h2 className="mt-6 mb-2 text-lg font-semibold">{t('references.links')}</h2>
+            {links.length === 0 ? (
+                <p className="text-zinc-700 dark:text-zinc-300">{t('references.noLinks')}</p>
+            ) : (
+                <ul aria-label={t('references.links')} className="flex flex-col gap-2">
+                    {links.map(({ other }) => (
+                        <li key={other.id} className="flex flex-wrap items-center gap-2">
+                            <Badge badge={other} />
+                            <span>{other.title}</span>
+                            <Link
+                                href={`/references/${badge.id}/links/${other.id}`}
+                                method="delete"
+                                as="button"
+                                preserveScroll
+                                aria-label={t('references.unlink', { ref: other.id })}
+                                className="ml-auto rounded-md px-2 py-1 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                            >
+                                ✕
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1">
+                    <span className="text-sm">{t('references.linkTo')}</span>
+                    <input
+                        name="to"
+                        value={form.data.to}
+                        onChange={(event) => form.setData('to', event.target.value)}
+                        maxLength={22}
+                        aria-invalid={form.errors.to !== undefined}
+                        aria-describedby={form.errors.to !== undefined ? 'link-error' : undefined}
+                        className="rounded-md border border-zinc-300 bg-white px-2 py-1 font-mono dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                </label>
+                <button
+                    type="submit"
+                    disabled={form.processing}
+                    className="rounded-md bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800 disabled:opacity-50"
+                >
+                    {t('references.link')}
+                </button>
+                {form.errors.to !== undefined && (
+                    <p id="link-error" role="alert" className="w-full text-sm text-red-700 dark:text-red-400">
+                        {form.errors.to}
+                    </p>
+                )}
+            </form>
+        </Page>
+    );
+}
+
+Show.layout = (page: ReactNode) => <Shell>{page}</Shell>;

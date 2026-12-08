@@ -253,6 +253,7 @@ pub fn check() -> Result<(), String> {
     problems.extend(rules::check(&specs, &keys).iter().map(ToString::to_string));
     let views: Vec<(&str, &str)> = views().iter().map(|views| (views.bundle, views.prefix)).collect();
     problems.extend(rules::check_views(&views, &keys).iter().map(ToString::to_string));
+    problems.extend(crate::references::problems(&keys));
     if problems.is_empty() {
         Ok(())
     } else {

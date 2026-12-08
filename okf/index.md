@@ -23,10 +23,12 @@ okf_version: "0.2"
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
 * [Identity](/architecture/identity.md) - sign-in through OIDC, local accounts for test and demo, account kinds, sessions, red-team
 * [Organisation units and institutes](/architecture/organisation.md) - one tree, levels as data, visibility between institutes, central and decentral editing, REST endpoints
+* [References and badges](/architecture/references.md) - typed IDs like WI-405, badge resolvers per type, short info, links on both sides, no leak of hidden data
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 * [Registry, REST and MCP parity](/architecture/registry.md) - commands, views and switches registered by bundles; one command for REST and MCP; the MCP endpoint
 * [Runtime self-registration](/architecture/patterns/runtime-self-registration.md) - inventory::submit! instead of shared route and tool lists
 * [Registration by directory](/architecture/patterns/registration-by-directory.md) - a new entry is a new file; a build script generates the list
+* [Spaces](/architecture/spaces.md) - one space per team, services as sections, class of a space, slots that bundles fill, navigation
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
 # AI control
