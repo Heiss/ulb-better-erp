@@ -72,7 +72,7 @@ engine is deliberately not in the core (D1 of
 | 19 | flight-levels | FLV-01..12 | strategy-okr, board | - |
 | 20 | cadences-calendar | KAD-01..10, CRM-10, SVC-05 | chat, mail-gateway, capacity | - |
 | 21 | metrics-reports | KPI-01..05 | gitlab-sync, approvals | - |
-| 22 | crm | CRM-01..09 | service-catalog, tickets, files | - |
+| 22 | customer-relations | CRM-01..09 | service-catalog, tickets, files | - |
 | 23 | doctype-engine | ERP-01, ERP-07 | workflows | ERPNext/Frappe DocTypes |
 | 24 | personnel | ERP-02, KAP-02 (absences) | doctype-engine | SAP HR |
 | 25 | skills | ERP-04 | personnel | SAP / ERPNext skill map |
@@ -93,7 +93,7 @@ its commands through both.
 
 Bundles 23 to 28 come from the owner's message of 2026-12-08 16:37 UTC
 ([ERP scope](/requirements/erp-scope.md)); the engine is described in
-[DocType engine](/architecture/doctypes.md). Whether further bundles (crm,
+[DocType engine](/architecture/doctypes.md). Whether further bundles (customer-relations,
 service-catalog, capacity) also store their data as DocTypes is Q8.
 
 The MCP server (GRD-14) is not a bundle: core owns the MCP endpoint, every
@@ -153,7 +153,7 @@ graph TD
   cap --> kad
   gitlab --> kpi[metrics-reports]
   approvals --> kpi
-  svc --> crm
+  svc --> crm[customer-relations]
   tickets --> crm
   files --> crm
 ```
@@ -168,7 +168,7 @@ Topological, the first slice delivers one usable flow per replaced tool:
 4. doctype-engine, personnel, capacity, skills, training, facilities, telephony (the "SAP" part; training needs approvals of step 3)
 5. requirements, stakeholder-portal, penpot-link (requirements management)
 6. automation, ai-agent, integrations (automation, AI, API/n8n/webhooks)
-7. service-catalog, crm, strategy-okr, flight-levels, cadences-calendar, metrics-reports (the rest)
+7. service-catalog, customer-relations, strategy-okr, flight-levels, cadences-calendar, metrics-reports (the rest)
 
 Telephony lives in zone N: numbers hang on accounts of the core and on
 rooms, not on personnel files (V3), so it does not depend on personnel.
