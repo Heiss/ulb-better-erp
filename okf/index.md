@@ -46,6 +46,7 @@ okf_version: "0.2"
 * [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
+* [Container image and Compose](/ops/docker.md) - scratch image, own CLI as entry point, NAME_FILE secrets, image checks in CI
 * [Merge conflicts](/ops/merge-conflicts.md) - cargo xtask conflicts: pairwise conflicts of open pull requests, when a PR fails, ratchet
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
@@ -54,4 +55,5 @@ okf_version: "0.2"
 # Log
 
 * [2026-12-08 repository setup](/log/2026-12-08-repo-setup.md) - scaffold, tooling, CI
+* [2026-12-08 scratch image](/log/2026-12-08-scratch-image.md) - scratch image with the own CLI, secrets as files, image checks
 * [2026-12-08 requirements analysis](/log/2026-12-08-requirements-analysis.md) - first version of this bundle
