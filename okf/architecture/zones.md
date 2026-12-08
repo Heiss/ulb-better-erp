@@ -23,7 +23,7 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
 | SEC-05 | There are four classes, V1 to V4: "V1 bis V4". (owner, 2026-12-08 16:59 UTC) | [E] |
 | SEC-06 | V4 is data the university may basically never process, because of a very strong impact on its reputation; only with utmost care and measures: "V4 Daten sind, die wir im Grunde niemals verarbeiten dürfen ... Nur mit äußerster Vorsicht und Maßnahmen." (owner, 2026-12-08 16:59 UTC) | [E] |
 | SEC-07 | V1 is open data, V2 is intranet: "V1 sind offene Daten, V2 Intranet". (owner, 2026-12-08 17:00 UTC) | [E] |
-| SEC-08 | Which data beyond personnel data is V3. | [U], not stated |
+| SEC-08 | V3 also covers research data and other internal matters: "V3 sind auch Forschungsdaten oder andere Interna." (owner, 2026-12-08 17:18 UTC). "Andere Interna" is not defined further [U]. | [E] |
 | SEC-09 | Data derived from V3 content can be traced through the system; from a V3 record a V2 or V1 view can be produced, like views in PostgreSQL: "Abgeleitete Daten von V3 Inhalten lassen sich verfolgen durchs System. Also dass man aus einem V3 Datensatz eine V2 oder V1 Sicht erzeugen kann, wie in PostgreSQL die Views." (owner, 2026-12-08 17:04 UTC) | [E] |
 
 # Information class per data element [D]
@@ -133,9 +133,37 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 | Z10 | Several V2 views combined re-identify a person (difference attack) | [U] not fully solvable; views over the same source must use the same groups, and the approval shows the other live views on that source |
 | Z8 | Screenshots, printing, photos | Out of reach of software; covered by policy, not by the platform |
 
+# V3 beyond personnel data (SEC-08) [D]
+
+Research data and "other internals" can appear in any free text or file, so
+V3 is not limited to the personnel bundles:
+
+* **Bundles that can hold V3 content:** wiki, files, chat, tickets,
+  requirements, work items, approvals, flows - every bundle with free text
+  or attachments.
+* **Zone is a property of the deployment, not of the bundle:** the V3 build
+  contains the V3-only bundles **plus** the collaboration bundles (spaces,
+  wiki, files, chat, work items, tickets, requirements, workflows,
+  automation). The N build never contains the V3-only bundles.
+* **Spaces carry a class:** a space (Raum) is V1, V2 or V3; a V3 space
+  exists only in zone V3, and everything in it is V3. A project on
+  research data gets a V3 space.
+* **GitLab in V3:** zone V3 does not write to the GitLab of zone N. Work
+  items of V3 spaces are stored by the platform in V3, or in a separate
+  GitLab inside the V3 zone if one exists. This is an exception to GRD-01
+  and Q1 for V3 data only.
+* **Nextcloud in V3:** the same rule: a V3 file store inside the zone.
+* **Mail (EWS, Q7):** a V3 space has no mail intake from Exchange unless the
+  mailbox itself is V3; tickets with V3 content start in a V3 space.
+* **Wrong space:** content put into an N space that turns out to be V3 is
+  handled like a "möglicherweise V4" flag: hidden at once, a review role
+  moves it to V3 (by copy into V3 and deletion in N) and the action is
+  audited.
+
 # Consequences for the rest of the bundle
 
-* Bundles personnel, skills, training and capacity are V3 bundles.
+* Bundles personnel, skills, training and capacity are V3-only bundles;
+  the collaboration bundles run in both zones (SEC-08).
   Capacity reads work-item throughput from N through the API.
 * Board (KAP-03) and approvals in N receive only released values.
 * Q11 and C16 change: personnel data is not "in the platform" but in the
