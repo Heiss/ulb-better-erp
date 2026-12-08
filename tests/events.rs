@@ -1,13 +1,14 @@
 //! Append-only event log per artifact (#12, WI-04) over the Rust API,
 //! REST and MCP, and the database's refusal of every change. The fixture
 //! type `EV` exists only in this test binary: numbers 1 to 3 exist, 4
-//! exists but is hidden from every viewer. The pure rules are tested in
+//! exists but only the account named [`ALLOWED`] sees it. The pure rules are tested in
 //! `crates/core/src/events_tests.rs`.
 
 use app::events::log::{self, AppendError, ArtifactEvent, PAGE};
 use app::models::User;
 use app::references::{ArtifactType, Badge, Lookup, ResolveFuture};
 use laravel::db;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use ulb_core::InformationClass;
@@ -16,17 +17,23 @@ use ulb_core::registry::CORE;
 
 const MODERN: &str = "2026-07-28";
 
+/// The only account that sees `EV-4`.
+const ALLOWED: &str = "Berechtigte Person";
+
 inventory::submit! {
     ArtifactType { prefix: "EV", bundle: CORE, label: "Ereignisartefakt", class: InformationClass::V2, resolve: fixture }
 }
 
 fn fixture(lookup: Lookup) -> ResolveFuture {
     Box::pin(async move {
+        let allowed = User::find(lookup.user_id)
+            .await?
+            .is_some_and(|user| user.name == ALLOWED);
         Ok(lookup
             .numbers
             .iter()
             .copied()
-            .filter(|number| (1..=3).contains(number))
+            .filter(|number| (1..=3).contains(number) || (*number == 4 && allowed))
             .map(|number| {
                 (
                     number,
@@ -49,6 +56,7 @@ fn change(id: &str, actor: Actor, before: Option<Value>, after: Option<Value>) -
         action: "status.changed".to_owned(),
         source: PLATFORM.to_owned(),
         occurred_at_ms: None,
+        external_id: None,
         before,
         after,
     }
@@ -222,15 +230,24 @@ async fn an_event_of_an_unknown_type_or_against_the_rules_is_not_stored(app: App
 }
 
 #[laravel::test]
-async fn a_hidden_or_unknown_artifact_has_no_history(app: Application) {
+async fn a_hidden_artifact_keeps_its_history_hidden(app: Application) {
     let viewer = user().await;
-    append(change("EV-1", Actor::System, None, Some(json!(1)))).await;
+    let allowed = create!(User::factory() { name: ALLOWED.to_owned() }).await.unwrap();
+    append(change("EV-4", Actor::System, None, Some(json!({ "secret": "x" })))).await;
+
     let hidden = get(&app, &viewer, "/api/events/EV-4").await;
     let unknown = get(&app, &viewer, "/api/events/EV-9").await;
     let malformed = get(&app, &viewer, "/api/events/nonsense").await;
     assert_eq!(hidden.0, 404);
     assert_eq!(hidden, unknown, "a hidden artifact answers like a missing one");
     assert_eq!(hidden, malformed);
+    assert!(!hidden.1.to_string().contains("secret"));
+    let mcp = mcp_tool(&app, &viewer, json!({ "reference": "EV-4" })).await;
+    assert!(!mcp.to_string().contains("secret"), "{mcp}");
+
+    let (status, body) = get(&app, &allowed, "/api/events/EV-4").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["events"][0]["after"], json!({ "secret": "x" }));
 }
 
 #[laravel::test]
@@ -278,7 +295,7 @@ async fn mcp_gives_the_same_answers_as_rest(app: Application) {
     let mcp = mcp_tool(&app, &viewer, json!({ "reference": "EV-1", "before": older })).await;
     assert_eq!(mcp["structuredContent"], rest);
 
-    let hidden = mcp_tool(&app, &viewer, json!({ "reference": "EV-4" })).await;
+    let hidden = mcp_tool(&app, &viewer, json!({ "reference": "EV-9" })).await;
     assert_eq!(hidden["isError"], true);
     assert_eq!(hidden["structuredContent"]["status"], 404);
 }
@@ -319,4 +336,51 @@ async fn a_time_stamp_beyond_the_calendar_is_not_stored(app: Application) {
     let refused = log::append(ancient).await.expect("database").err();
     assert_eq!(refused, Some(AppendError::Time));
     app.assert_database_count("artifact_events", 0).await;
+}
+
+#[laravel::test]
+async fn a_repeated_gitlab_sync_stores_a_change_once(app: Application) {
+    let at = laravel::now().timestamp().as_millisecond() - 60_000;
+    let synced = || NewEvent {
+        actor: Actor::External("jdoe".to_owned()),
+        source: GITLAB.to_owned(),
+        occurred_at_ms: Some(at),
+        external_id: Some("note-4711".to_owned()),
+        ..change(
+            "EV-1",
+            Actor::System,
+            Some(json!({ "title": "A" })),
+            Some(json!({ "title": "B" })),
+        )
+    };
+    let first = append(synced()).await;
+    let again = append(synced()).await;
+    assert_eq!(again.id, first.id);
+    app.assert_database_count("artifact_events", 1).await;
+
+    let other = append(NewEvent {
+        external_id: Some("note-4712".to_owned()),
+        ..synced()
+    })
+    .await;
+    assert_ne!(other.id, first.id);
+    let platform = append(change(
+        "EV-1",
+        Actor::System,
+        Some(json!({ "title": "B" })),
+        Some(json!({ "title": "C" })),
+    ))
+    .await;
+    let platform_again = append(change(
+        "EV-1",
+        Actor::System,
+        Some(json!({ "title": "B" })),
+        Some(json!({ "title": "C" })),
+    ))
+    .await;
+    assert_ne!(
+        platform.id, platform_again.id,
+        "platform events have no external ID and are all kept"
+    );
+    app.assert_database_count("artifact_events", 4).await;
 }

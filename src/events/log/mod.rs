@@ -12,7 +12,7 @@ mod classes;
 mod commands;
 mod model;
 
-use laravel::db::Json;
+use laravel::db::{self, Json};
 use laravel::model::create;
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -45,7 +45,9 @@ fn timestamp(milliseconds: i64) -> Result<Timestamp, AppendError> {
     Timestamp::from_millisecond(milliseconds).map_err(|_| AppendError::Time)
 }
 
-/// Appends `event` with the recording time of Laravel's clock.
+/// Appends `event` with the recording time of Laravel's clock. An event
+/// whose source and external ID are stored already is not stored again:
+/// the stored one is returned, so a repeated sync is harmless.
 ///
 /// # Errors
 ///
@@ -68,27 +70,39 @@ pub async fn append(event: NewEvent) -> laravel::Result<Result<ArtifactEvent, Ap
         actor,
         action,
         source,
+        external_id,
         before,
         after,
         fields,
         ..
     } = checked;
     let (actor_id, actor_name) = actor.columns();
-    let stored = create!(ArtifactEvent {
+    let created = create!(ArtifactEvent {
         artifact_prefix: artifact.prefix().to_owned(),
         artifact_number: artifact.number(),
         actor_id,
         actor_name,
         action,
-        source,
+        source: source.clone(),
+        external_id: external_id.clone(),
         occurred_at,
         recorded_at,
         before: before.map(Json),
         after: after.map(Json),
         fields: Json(fields),
     })
-    .await?;
-    Ok(Ok(stored))
+    .await;
+    match (created, external_id) {
+        (Ok(stored), _) => Ok(Ok(stored)),
+        (Err(error), Some(external_id)) if db::is_unique_violation(&error) => {
+            let stored = ArtifactEvent::query()
+                .filter(ArtifactEvent::source.eq(source) & ArtifactEvent::external_id.eq(external_id))
+                .first()
+                .await?;
+            stored.map(Ok).ok_or(error)
+        }
+        (Err(error), _) => Err(error),
+    }
 }
 
 /// Who caused an event, as the history shows it.
@@ -158,7 +172,9 @@ impl From<ArtifactEvent> for EventView {
     }
 }
 
-/// One page of an artifact's history, newest first.
+/// One page of an artifact's history, newest recorded first: an event
+/// synced late from GitLab comes before older recordings even if it
+/// happened earlier; `occurred_at` tells when it happened.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct History {
     /// The artifact's badge.

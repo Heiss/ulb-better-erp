@@ -32,6 +32,9 @@ pub const MAX_ACTION_LEN: usize = 64;
 /// Most characters of a source key.
 pub const MAX_SOURCE_LEN: usize = 32;
 
+/// Most characters of an external event ID.
+pub const MAX_EXTERNAL_ID_LEN: usize = 128;
+
 /// Most characters of an external actor's name.
 pub const MAX_ACTOR_NAME_LEN: usize = 255;
 
@@ -102,6 +105,13 @@ pub enum EventError {
     /// The platform's own events take the recording time.
     #[error("an event of the platform takes the recording time, not one of its own")]
     OwnTimeOnPlatform,
+    /// An external event ID needs printable characters, at most
+    /// [`MAX_EXTERNAL_ID_LEN`].
+    #[error("an external event ID needs printable characters, at most {MAX_EXTERNAL_ID_LEN}")]
+    ExternalId,
+    /// The platform's own events have no external ID.
+    #[error("an event of the platform has no external ID")]
+    ExternalIdOnPlatform,
     /// The external time stamp lies more than [`MAX_SKEW_MS`] ahead.
     #[error("the time stamp of the source lies in the future")]
     FromTheFuture,
@@ -121,6 +131,10 @@ pub struct NewEvent {
     /// When the change happened in the source, in milliseconds since the
     /// epoch; `None` for the platform's own changes.
     pub occurred_at_ms: Option<i64>,
+    /// The source's own ID of the change, such as a GitLab event ID: one
+    /// change of one source is stored once, so a repeated sync does not
+    /// count it twice. `None` for the platform.
+    pub external_id: Option<String>,
     /// The state before; `None` when the artifact did not exist.
     pub before: Option<Value>,
     /// The state after; `None` when the artifact is gone.
@@ -142,6 +156,8 @@ pub struct CheckedEvent {
     pub occurred_at_ms: i64,
     /// When the platform recorded it.
     pub recorded_at_ms: i64,
+    /// The source's own ID of the change.
+    pub external_id: Option<String>,
     /// The state before.
     pub before: Option<Value>,
     /// The state after.
@@ -175,9 +191,20 @@ pub fn source_is_valid(text: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-fn name_is_valid(name: &str) -> bool {
-    let count = name.chars().count();
-    (1..=MAX_ACTOR_NAME_LEN).contains(&count) && name.trim() == name && !name.chars().any(char::is_control)
+/// Control characters and the invisible format characters that reorder or
+/// hide text (bidi controls, zero-width characters, BOM), so a name from
+/// another system cannot spoof another in the history.
+fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}'
+        )
+}
+
+fn text_is_valid(text: &str, max: usize) -> bool {
+    let count = text.chars().count();
+    (1..=max).contains(&count) && text.trim() == text && !text.chars().any(is_hidden)
 }
 
 fn size(state: Option<&Value>) -> usize {
@@ -204,6 +231,28 @@ pub fn changed_fields(before: Option<&Value>, after: Option<&Value>) -> Vec<Stri
 }
 
 impl NewEvent {
+    /// The external actor's name and the external ID: clean, and only for
+    /// an external source.
+    fn check_external(&self, platform: bool) -> Result<(), EventError> {
+        if let Actor::External(name) = &self.actor {
+            if !text_is_valid(name, MAX_ACTOR_NAME_LEN) {
+                return Err(EventError::ActorName);
+            }
+            if platform {
+                return Err(EventError::ExternalActorOnPlatform);
+            }
+        }
+        if let Some(id) = &self.external_id {
+            if !text_is_valid(id, MAX_EXTERNAL_ID_LEN) {
+                return Err(EventError::ExternalId);
+            }
+            if platform {
+                return Err(EventError::ExternalIdOnPlatform);
+            }
+        }
+        Ok(())
+    }
+
     /// Checks the event against the rules and stamps it with the recording
     /// time `recorded_at_ms` (milliseconds since the epoch, from Laravel).
     ///
@@ -218,14 +267,7 @@ impl NewEvent {
             return Err(EventError::Source(self.source));
         }
         let platform = self.source == PLATFORM;
-        if let Actor::External(name) = &self.actor {
-            if !name_is_valid(name) {
-                return Err(EventError::ActorName);
-            }
-            if platform {
-                return Err(EventError::ExternalActorOnPlatform);
-            }
-        }
+        self.check_external(platform)?;
         if self.before.is_some() && self.before == self.after {
             return Err(EventError::NoChange);
         }
@@ -249,6 +291,7 @@ impl NewEvent {
             source: self.source,
             occurred_at_ms,
             recorded_at_ms,
+            external_id: self.external_id,
             before: self.before,
             after: self.after,
             fields,

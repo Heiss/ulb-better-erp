@@ -11,6 +11,7 @@ fn event() -> NewEvent {
         action: "status.changed".to_owned(),
         source: PLATFORM.to_owned(),
         occurred_at_ms: None,
+        external_id: None,
         before: Some(json!({"status": "open", "title": "A"})),
         after: Some(json!({"status": "done", "title": "A"})),
     }
@@ -21,6 +22,7 @@ fn gitlab(at: i64) -> NewEvent {
         actor: Actor::External("jdoe".to_owned()),
         source: GITLAB.to_owned(),
         occurred_at_ms: Some(at),
+        external_id: Some("gl-4711".to_owned()),
         ..event()
     }
 }
@@ -296,6 +298,8 @@ fn every_refusal_has_its_own_text() {
         EventError::MissingTime("gitlab".to_owned()),
         EventError::OwnTimeOnPlatform,
         EventError::FromTheFuture,
+        EventError::ExternalId,
+        EventError::ExternalIdOnPlatform,
     ]
     .iter()
     .map(ToString::to_string)
@@ -305,4 +309,50 @@ fn every_refusal_has_its_own_text() {
     distinct.dedup();
     assert_eq!(distinct.len(), texts.len(), "{texts:?}");
     assert!(texts.iter().all(|text| text.len() > 10), "{texts:?}");
+}
+
+#[test]
+fn an_external_id_is_kept_checked_and_only_for_external_sources() {
+    let checked = gitlab(NOW).check(NOW).expect("valid event");
+    assert_eq!(checked.external_id.as_deref(), Some("gl-4711"));
+    assert!(
+        NewEvent {
+            external_id: None,
+            ..gitlab(NOW)
+        }
+        .check(NOW)
+        .is_ok()
+    );
+    assert!(
+        NewEvent {
+            external_id: Some("x".repeat(MAX_EXTERNAL_ID_LEN)),
+            ..gitlab(NOW)
+        }
+        .check(NOW)
+        .is_ok()
+    );
+    for bad in [
+        String::new(),
+        " 1".to_owned(),
+        "x".repeat(MAX_EXTERNAL_ID_LEN + 1),
+        "1\u{200B}".to_owned(),
+    ] {
+        assert_eq!(
+            NewEvent {
+                external_id: Some(bad.clone()),
+                ..gitlab(NOW)
+            }
+            .check(NOW),
+            Err(EventError::ExternalId),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        NewEvent {
+            external_id: Some("1".to_owned()),
+            ..event()
+        }
+        .check(NOW),
+        Err(EventError::ExternalIdOnPlatform)
+    );
 }

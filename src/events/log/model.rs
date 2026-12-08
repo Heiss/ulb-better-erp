@@ -17,6 +17,7 @@ pub struct ArtifactEvent {
     pub actor_name: Option<String>,
     pub action: String,
     pub source: String,
+    pub external_id: Option<String>,
     pub occurred_at: Timestamp,
     pub recorded_at: Timestamp,
     pub before: Option<Json<Value>>,

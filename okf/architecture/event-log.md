@@ -26,6 +26,9 @@ sources:
   and `fields`, the top-level fields whose value differs.
 * Actor: an account, an external person known only to the source (such as
   a GitLab user without an account here, by name) or the system.
+* External names and IDs: printable, trimmed, no control characters and no
+  invisible format characters (bidi controls, zero-width, BOM), so a name
+  from another system cannot spoof another in the history.
 * Action: dotted lower-case key such as `status.changed`, at most 64
   characters. Source: `platform`, `gitlab` or another key of 2 to 32
   characters.
@@ -34,6 +37,12 @@ sources:
   must give its time stamp, which may lie at most 5 minutes ahead of the
   recording time (clock drift). Metrics on GitLab work items use
   `occurred_at` (WI-04 assessment).
+* An external source may give its own ID of the change (`external_id`,
+  such as a GitLab note or event ID, at most 128 characters).
+  `(source, external_id)` is unique: a repeated sync stores the change
+  once and `append` returns the stored event, so metrics do not count it
+  twice. Platform events have no external ID. Test:
+  `a_repeated_gitlab_sync_stores_a_change_once`.
 * Refused: an unregistered type prefix, `before` equal to `after`, a side
   over 64 KiB of compact JSON, an external actor on the platform source,
   a time stamp outside the calendar.
@@ -43,8 +52,13 @@ sources:
 # Append-only [D]
 
 * Table `artifact_events`; a PostgreSQL trigger refuses every UPDATE,
-  DELETE and TRUNCATE, so neither model code nor raw SQL of the
-  application can change history. Tests: `tests/events.rs`
+  DELETE and TRUNCATE, so no query of the application (model code or raw
+  SQL) changes history.
+* [U] DDL by the table's owner (`DROP TRIGGER`, `ALTER TABLE ... DISABLE
+  TRIGGER`, `DROP TABLE`) is not stopped: the application connects as the
+  owner (in tests and the demo even as superuser). Closing that needs a
+  runtime role without ownership and a separate migration role; this
+  belongs to the deployment (#110 compose, Helm) and gets its check there. Tests: `tests/events.rs`
   (`the_database_refuses_*`, `the_model_cannot_delete_an_event_either`).
 * `actor_id` has no foreign key: the log outlives a deleted account, and a
   cascade would be an UPDATE the trigger refuses.
@@ -58,17 +72,31 @@ sources:
 # Reading [D]
 
 * Command `events.history` (`GET /api/events/{reference}`, MCP tool of the
-  same name, [registry](/architecture/registry.md)): newest first, 50 per
-  page, `before=<event id>` for the next page.
+  same name, [registry](/architecture/registry.md)): newest recorded first
+  (by event ID), 50 per page, `before=<event id>` for the next page. An
+  event synced late from GitLab comes before older recordings even if it
+  happened earlier; `occurred_at` tells when it happened.
 * Visible only to whoever sees the artifact, as its resolver decides; a
-  hidden, unknown or malformed ID answers the same 404.
+  hidden, unknown or malformed ID answers the same 404. Test:
+  `a_hidden_artifact_keeps_its_history_hidden`.
+* [U] Visibility is the artifact's today, not at the time of the event:
+  when an artifact moves from a closed scope into an open one, its earlier
+  states become visible with it. To be decided with the first bundle that
+  moves artifacts between scopes (for example: such a move appends an
+  event and hides older `before`/`after` from viewers who gained access).
 * Class: event rows are V2 like the artifacts of zone N; a V3 artifact's
   events live only in the database of zone V3 ([zones](/architecture/zones.md)).
 * No page yet: the history view comes with the first artifact page of a
   bundle (work items), with its Playwright test.
 
+* Place: `src/events/log/` beside Laravel's own event classes in
+  `src/events/`; `src/lib.rs` is a central list, and `events` already
+  stands there.
+
 # Abuse potential [V]
 
-* Forged history: no write door; database refuses changes.
+* Forged history: no write door; database refuses changes (owner DDL: [U]
+  above). Spoofed names: invisible characters refused.
+* Double counting: unique external ID per source.
 * Leak through history: same visibility as the artifact, same 404.
 * Flooding: 64 KiB per side; the callers are bundle code, not users.
