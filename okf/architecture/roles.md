@@ -18,7 +18,7 @@ sources:
 | ID | Requirement | Where |
 |---|---|---|
 | RCH-01, ANF-04 | The department head sets up roles and assigns people; approvals follow roles | `core.roles.*` commands, `ulb_core::org::roles` |
-| RCH-02 | The division (Dezernat) sees no teams, persons or utilisation | permission `org.people.view` (second pull request of #9), list of assignments |
+| RCH-02 | The division (Dezernat) sees no teams, persons or utilisation | permission `org.people.view`, members and assignment lists, classification test of every read command |
 | AUT-09, KAD-07, FLV-11 | Release of tools, moderation, boards are roles the organisation gives to several people | the same roles; the bundles declare their own keys |
 
 # Model [D]
@@ -74,16 +74,19 @@ Decided by Claude under the owner's delegation; overridable.
   signed in (V2, organisation slice #7). "Teams" in RCH-02 means team
   *details*: who is in a team, their roles, their utilisation and figures
   per team (KAP-07, KPI-04, KPI-05).
-* Persons of a unit are visible to its own members and to holders of
-  `org.people.view` for that unit; a member of a higher unit (division,
-  directorate) without that key sees none. This replaces the subtree rule
-  for members of #7 and comes with the second pull request of #9.
+* Persons of a unit are visible to its own members, to units it was
+  released to, and to holders of `org.people.view` for that unit; a member
+  of a higher unit (division, directorate) or a sibling team without that
+  key sees none (`404`). This replaces the subtree and domain rule for
+  members of #7.
 * Assignments are listed to the holder and to whoever holds both
   `core.roles.assign` and `org.people.view` for the unit (the right to
   assign alone does not show persons of the teams below).
-* Every later view with persons or utilisation (capacity, reports) checks
-  `org.people.view` or its own key and gets a deterministic test that a
-  member of the level above sees nothing.
+* Every read command is classified in `tests/roles.rs`: `PERSON_VIEWS`
+  (each runs `the_division_sees_no_persons_of_the_teams_below` over REST
+  and MCP) or `WITHOUT_PERSONS` with a reason. A new read command fails
+  `every_read_command_is_classified_for_persons` until it is listed, so
+  capacity and report views cannot skip the RCH-02 test.
 
 # Commands
 
@@ -112,6 +115,9 @@ Invisible units, roles and assignments answer `404`, missing keys `403`.
 | R6 | Level above reads persons through assignments | RCH-02 list rule | `assignments_are_shown_only_to_the_holder_and_to_who_assigns_there` |
 | R7 | REST and MCP differ | one command, every test runs both doors | all of `tests/roles.rs` |
 | R8 | Stale grant after leaving a unit | rights need visibility | `roles_never_widen_visibility` (core) |
+| R9 | Last administrator removed from the root unit | member removal under rule 4 | `removing_the_last_administrator_from_the_root_is_refused` |
+| R10 | Isolated sub-unit hides data from peers | own key `org.units.isolate` | `an_isolated_sub_unit_needs_its_own_key` |
+| R11 | Division gives itself sight of persons | rule 1 | `the_division_cannot_give_itself_sight_of_persons` |
 
 * Deleting an account that holds a role is refused by the database
   (`restrict`), so rule 4 cannot be bypassed that way; accounts are

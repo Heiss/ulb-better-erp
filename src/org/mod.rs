@@ -78,19 +78,6 @@ pub async fn units_of(user_id: u64) -> laravel::Result<Vec<UnitId>> {
         .await
 }
 
-/// The units a user manages; they decide what the user may change.
-///
-/// # Errors
-///
-/// A database error.
-pub async fn units_managed_by(user_id: u64) -> laravel::Result<Vec<UnitId>> {
-    OrgUnitMember::query()
-        .filter(OrgUnitMember::user_id.eq(user_id) & OrgUnitMember::manages.eq(true))
-        .order_by(OrgUnitMember::org_unit_id)
-        .pluck(OrgUnitMember::org_unit_id)
-        .await
-}
-
 /// Advisory lock key shared by every write to the organisation tables.
 const ORG_WRITE_LOCK: i64 = 7;
 
@@ -107,11 +94,15 @@ pub async fn locked<T: Send>(change: impl AsyncFnOnce() -> laravel::Result<T> + 
     .await
 }
 
-/// Loads the tree and refuses (`403`) unless the user manages `unit`.
-async fn require_manager(user_id: u64, unit: UnitId) -> laravel::Result<OrgTree> {
+/// Loads the tree and refuses (`403`) unless the user holds `key` on
+/// `unit` through a role (#9, `okf/architecture/roles.md`). The chart is
+/// visible to everyone signed in, so a missing right is `403`, not `404`.
+async fn require_key(user_id: u64, key: &str, unit: UnitId) -> laravel::Result<OrgTree> {
     let tree = load_tree().await?;
-    let managed = units_managed_by(user_id).await?;
-    laravel::abort_unless(tree.can_manage(&managed, unit), 403)?;
+    crate::roles::actor(user_id)
+        .await?
+        .require(&tree, key, unit)
+        .map_err(|error| crate::roles::refused(&error))?;
     Ok(tree)
 }
 
