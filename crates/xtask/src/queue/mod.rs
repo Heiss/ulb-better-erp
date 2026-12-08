@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-const USAGE: &str =
+pub const USAGE: &str =
     "usage: cargo xtask queue [--json] [--no-write] [--repo owner/name] [--snapshot file] [--save-snapshot file]";
 pub const BUNDLES_PAGE: &str = "okf/architecture/bundles.md";
 const GATE_FILES: [&str; 1] = ["mutation-floors.txt"];

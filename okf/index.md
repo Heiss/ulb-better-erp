@@ -21,7 +21,9 @@ okf_version: "0.2"
 * [DocTypes](/architecture/doctypes.md) - user-adaptable document types as a bundle, data in jsonb, no runtime DDL
 * [Security zones](/architecture/zones.md) - zone N and zone V3 for personnel data: two deployments of one code base, separate stores, network separation
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
+* [Organisation units and institutes](/architecture/organisation.md) - one tree, levels as data, visibility between institutes, central and decentral editing, REST endpoints
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
+* [Registration by directory](/architecture/patterns/registration-by-directory.md) - a new entry is a new file; a build script generates the list
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
 # AI control
@@ -37,6 +39,7 @@ okf_version: "0.2"
 * [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
+* [Merge conflicts](/ops/merge-conflicts.md) - cargo xtask conflicts: pairwise conflicts of open pull requests, when a PR fails, ratchet
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
 * [Testing](/ops/testing.md) - deterministic, mutation, Playwright, load; gates and floors

@@ -10,6 +10,7 @@
 
 mod bundle;
 mod class;
+pub mod org;
 mod v4_flag;
 
 pub use bundle::{Bundle, BundleKey, ResolveError, resolve};
