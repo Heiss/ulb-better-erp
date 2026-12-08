@@ -679,7 +679,10 @@ fn no_input_relies_on_request_authorization() {
         }
     }
     let mut found = Vec::new();
-    scan(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+    scan(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
     assert!(
         found.is_empty(),
         "move these rights checks into the command's run: {found:#?}"
