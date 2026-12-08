@@ -1,0 +1,62 @@
+# The root package is the Laravel for Rust application (generated from the
+# skeleton github.com/laravel/rust at v0.2.0 (46f2828)). Feature bundles are Laravel
+# packages, one crate each under crates/bundles/<key>/ (okf/ops/bundles.md).
+[package]
+name = "ulb-better-erp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "MIT"
+
+# Keep `app` as the library name: Laravel and the tests import it as `app`.
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
+mimalloc = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros"] }
+tracing = "0.1"
+ulb-core = { path = "crates/core" }
+
+[workspace]
+resolver = "3"
+# A glob, so adding a bundle crate does not touch this file.
+members = [".", "crates/core", "crates/xtask", "crates/bundles/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "MIT"
+
+[workspace.dependencies]
+serde_json = "1"
+thiserror = "2"
+
+# Stricter lints for the crates of this repository (core, bundles, xtask);
+# the application crate keeps the skeleton's style.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "deny"
+too_many_lines = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+unwrap_used = "deny"
+expect_used = "warn"
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

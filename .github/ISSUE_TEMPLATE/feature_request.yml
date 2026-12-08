@@ -1,0 +1,81 @@
+name: Feature
+description: A new feature, a bundle, or a change of a rule.
+title: '[Feature]: '
+labels: [feature]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Write in English. Mark every statement as in the OKF bundle: **[E]** decided by the owner, **[V]** proposal, **[U]** unverified.
+              Do not invent requirements: name the source (requirement ID or owner decision), or list the point under "Open decisions".
+    - type: checkboxes
+      id: preflight
+      attributes:
+          label: Preflight
+          options:
+              - label: I searched the existing issues and pull requests for a duplicate.
+                required: true
+              - label: I checked `okf/overview.md` and `okf/open-points.md`.
+                required: true
+    - type: input
+      id: bundle
+      attributes:
+          label: Bundle
+          description: Key of the bundle in `okf/architecture/bundles.md`, or "core".
+      validations:
+          required: true
+    - type: input
+      id: requirements
+      attributes:
+          label: Requirement IDs
+          description: For example BRD-01, TKT-02.
+    - type: textarea
+      id: problem
+      attributes:
+          label: Problem
+          description: What is missing or wrong today, for whom.
+      validations:
+          required: true
+    - type: textarea
+      id: behaviour
+      attributes:
+          label: Rules and behaviour
+          description: The exact behaviour, with source and marker per statement.
+      validations:
+          required: true
+    - type: textarea
+      id: dependencies
+      attributes:
+          label: Dependencies
+          description: Bundles, data, migrations or decisions that must exist first. Link issues with `#number`.
+    - type: textarea
+      id: decisions
+      attributes:
+          label: Open decisions for the owner
+          description: One block per decision with 3 to 5 options, the recommended first.
+    - type: textarea
+      id: acceptance
+      attributes:
+          label: Acceptance criteria
+          placeholder: |
+              - [ ] Given …, when …, then …
+      validations:
+          required: true
+    - type: textarea
+      id: tests
+      attributes:
+          label: Test plan
+          value: |
+              - [ ] Unit and feature tests (`#[laravel::test]`), written first
+              - [ ] Playwright for every acceptance criterion a user can see, desktop and phone
+              - [ ] Mutation score of changed files at or above the floor (new file 80 %)
+              - [ ] OKF updated, log entry added
+      validations:
+          required: true
+    - type: textarea
+      id: abuse
+      attributes:
+          label: Abuse potential
+          description: 'How could users or an AI client abuse this, alone and with other features (rights, data of other teams, mail loops, load)? Name the rule that closes each gap, or "None: reason".'
+      validations:
+          required: true

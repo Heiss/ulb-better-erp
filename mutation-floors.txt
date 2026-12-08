@@ -1,0 +1,16 @@
+# Per-file floors of the mutation score (cargo xtask mutation-gate).
+# <path> <percent>. A file not listed must reach 80 %; a security file 90 %;
+# no file is asked for more than 95 %. Floors are raised from the report of a
+# full CI run, never lowered by hand (okf/ops/ci.md).
+
+# Baseline of 2026-12-08 (CI run 48109445673): example and configuration code
+# of the Laravel for Rust skeleton, which has no tests of its own. Raise each
+# line when the file gets tests or is replaced; never add a line below the
+# measured score (okf/ops/ci.md).
+src/config/cors.rs 0
+src/console/inspire.rs 0
+src/console/mod.rs 0
+src/http/middleware/handle_inertia_requests.rs 0
+src/http/middleware/mod.rs 0
+src/listeners/mod.rs 0
+src/routes/channels.rs 0
