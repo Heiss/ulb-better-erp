@@ -1,12 +1,12 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::shell;
+use crate::http::handlers::{assigned, home, search};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", shell::home);
-    route.get("/assigned", shell::assigned);
-    route.get("/search", shell::search);
+    route.get("/", home::show);
+    route.get("/assigned", assigned::index);
+    route.get("/search", search::index);
 
     route
         .fallback(async || laravel::abort(404))

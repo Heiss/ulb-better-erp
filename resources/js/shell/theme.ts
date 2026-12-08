@@ -1,24 +1,21 @@
 // Light by default, dark by switch; never follows the system mode (UX-02).
+import { readStored, writeStored, type Store } from './storage';
+
 export type Theme = 'light' | 'dark';
 
 export const THEME_KEY = 'ulb.theme';
 
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
-
 export function storedTheme(store: Store | undefined): Theme {
-    try {
-        return store?.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
-    } catch {
-        return 'light';
-    }
+    return readStored(store, THEME_KEY) === 'dark' ? 'dark' : 'light';
 }
 
 export function storeTheme(store: Store | undefined, theme: Theme): void {
-    try {
-        store?.setItem(THEME_KEY, theme);
-    } catch {
-        // Storage may be blocked; the switch still works for this page.
-    }
+    writeStored(store, THEME_KEY, theme);
+}
+
+/** The theme currently applied to the page, the single source the switch shows. */
+export function appliedTheme(root: HTMLElement): Theme {
+    return root.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 
 export function applyTheme(root: HTMLElement, theme: Theme): void {

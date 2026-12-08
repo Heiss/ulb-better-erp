@@ -74,11 +74,29 @@ test('light by default, ignores the system mode, switch to dark persists', async
 test('all texts are German and the page language is German', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await expect(page).toHaveTitle(/Start/);
-    const text = await page.locator('body').innerText();
-    // Words the skeleton or an untranslated UI would show; technical jargon for stakeholders.
-    for (const word of ['Laravel', 'Documentation', 'Search', 'Assigned', 'Dashboard', 'Toggle', 'undefined', 'null']) {
-        expect(text, `"${word}" on the start page`).not.toContain(word);
+    for (const [path, title] of [
+        ['/', 'Start'],
+        ['/assigned', 'Mir zugewiesen'],
+        ['/search?q=Antrag', 'Suche'],
+    ]) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+        await expect(page).toHaveTitle(title);
+        await openNavigation(page);
+        const text = await page.locator('body').innerText();
+        // Words the skeleton or an untranslated UI would show; technical jargon for stakeholders.
+        for (const word of [
+            'Laravel',
+            'Documentation',
+            'Search',
+            'Assigned',
+            'Dashboard',
+            'Toggle',
+            'undefined',
+            'null',
+        ]) {
+            expect(text, `"${word}" on ${path}`).not.toContain(word);
+        }
     }
 });
 
@@ -115,10 +133,37 @@ test('the chat column on the right is never covered and can be collapsed', async
     expect(overlap(await box(nav), await box(chat))).toBe(false);
 });
 
-test('no accessibility violations in light and dark', async ({ page }) => {
+test('no accessibility violations in light and dark, menu and chat open', async ({ page }) => {
+    const axe = async (where: string) =>
+        expect((await new AxeBuilder({ page }).analyze()).violations, where).toEqual([]);
+    for (const path of ['/', '/assigned', '/search?q=Antrag']) {
+        await page.goto(path);
+        await axe(`${path} light`);
+    }
     await page.goto('/');
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await axe('menu open, dark');
+    const toggle = page.getByRole('complementary', { name: 'Chat' }).getByRole('button');
+    await toggle.click();
+    await axe('chat toggled, dark');
+});
+
+test('the switch shows the applied theme after the menu reopens', async ({ page }) => {
+    await page.goto('/');
+    await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
+    if (isPhone(page)) {
+        await page.getByRole('button', { name: 'Menü schließen' }).click();
+        await page.getByRole('button', { name: 'Menü' }).click();
+    }
+    await expect(page.getByRole('switch', { name: 'Dunkles Design' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('opening the menu on a phone does not change the stored chat choice', async ({ page }) => {
+    test.skip(!isPhone(page), 'phone layout only');
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Chat ausklappen' }).click();
+    await page.getByRole('button', { name: 'Menü' }).click();
+    await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('ulb.chat'))).toBe('open');
 });

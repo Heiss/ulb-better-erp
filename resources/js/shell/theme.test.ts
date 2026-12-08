@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { THEME_KEY, storeTheme, storedTheme } from './theme';
+import { memoryStore } from './storage';
 
-function memory(initial: Record<string, string> = {}) {
-    const data = new Map(Object.entries(initial));
-    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
-}
+import { THEME_KEY, storeTheme, storedTheme } from './theme';
 
 const blocked = {
     getItem: () => {
@@ -18,16 +15,16 @@ const blocked = {
 
 describe('theme', () => {
     it('is light without a stored choice', () => {
-        expect(storedTheme(memory())).toBe('light');
+        expect(storedTheme(memoryStore())).toBe('light');
         expect(storedTheme(undefined)).toBe('light');
     });
 
     it('is light for an unknown stored value', () => {
-        expect(storedTheme(memory({ [THEME_KEY]: 'system' }))).toBe('light');
+        expect(storedTheme(memoryStore({ [THEME_KEY]: 'system' }))).toBe('light');
     });
 
     it('remembers dark', () => {
-        const store = memory();
+        const store = memoryStore();
         storeTheme(store, 'dark');
         expect(storedTheme(store)).toBe('dark');
         storeTheme(store, 'light');

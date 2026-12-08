@@ -48,6 +48,7 @@ async fn an_overlong_search_is_cut_to_200_characters(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
+        .component("Search")
         .satisfies("query", |query: String| query.chars().count() == 200);
 }
 
@@ -57,5 +58,6 @@ async fn a_search_without_query_has_an_empty_query(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
+        .component("Search")
         .equals("query", "");
 }

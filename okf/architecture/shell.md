@@ -35,32 +35,40 @@ sources:
 * **[D]** Chat column: open by default from 768 px width, collapsed to a
   3 rem strip with the toggle below that; the choice is stored
   (`ulb.chat`). Collapsed is still a visible column at the right edge, never
-  a floating button. On a phone the open chat takes the whole width instead
-  of covering the work area; the open menu sits above the work area and
-  never covers the chat.
+  a floating button. On a phone the open chat takes 85 % of the width
+  beside the work area instead of covering it; the open menu sits above the
+  work area and never covers the chat. Opening the menu collapses the chat
+  for the moment without changing the stored choice.
 * **[D]** Pages use the shell as Inertia persistent layout
   (`Page.layout = page => <Shell>{page}</Shell>`), so the chat column is not
   remounted on navigation. Pages without the shell (sign-in) leave it out.
 * **[D]** Zone band: the shell shows a red band "V3 – geschützter Bereich"
   when the shared page prop `zone` is `v3` (any case). Zone N sends nothing.
   Who sets the prop comes with the V3 deployment.
+* **[U]** Z1 asks for a *permanent* band. Pages without the shell (sign-in)
+  do not show it yet, and no browser test runs a V3 page. Both come with
+  the V3 deployment, which provides the prop.
 * **[D]** Signed-in user and "Abmelden" (POST `/logout`) appear at the foot
   of the navigation when the shared prop `auth.user` is set (contract with
   issue 8).
 * **[D]** Routes `/assigned` and `/search?q=` render empty states until
   work items and search (G4 in conflicts) exist; the search term is cut to
   200 characters on the server and in the input.
+* **[D]** The tab title is the German page title alone (no application
+  name, which defaults to the framework's name).
 * **[D]** The skeleton's welcome page, its WebGPU terrain and images are
-  removed. Their npm packages (`vgpu`, `@vgpu/wgsl`) stay until a change
-  touches `package.json` anyway, to keep the lock file out of this change.
+  removed. The npm packages `vgpu`, `@vgpu/wgsl` and the WGSL Vite plugin
+  stay for now: removing them rewrites `package-lock.json`, a conflict
+  hotspot while four build threads run. Follow-up issue.
 
 # Tests
 
 * Rust feature tests `tests/shell.rs`: pages, German `lang`, search term.
-* Unit tests `npm test` (Vite+ test): theme, chat default, props, text table
+* Unit tests `npm test` (Vite+ test): theme, chat default, props, navigation order, text table
   (no empty text, no jargon).
 * Playwright `e2e/tests/shell.spec.ts`, desktop and phone: one test per
-  acceptance criterion, plus axe-core with no violations in light and dark.
+  acceptance criterion, plus axe-core with no violations on every shell page,
+  in light and dark, with menu and chat open.
 
 # Open
 

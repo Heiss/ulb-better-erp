@@ -4,96 +4,115 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { NARROW_WIDTH, chatOpen, storeChatOpen } from './chat';
 import { navigation } from './navigation';
-import { applyTheme, storeTheme, storedTheme, type Theme } from './theme';
-import { zoneOf } from './props';
+import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
+import { userName, zoneOf } from './props';
 
-const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+const storage = () => window.localStorage;
 
 /**
  * The application frame: left navigation, the work area, and the chat column on the right
  * that nothing covers (UX-01..06, WI-02, CHT-02). Used as a persistent layout by every page.
  */
 export default function Shell({ children }: { children: ReactNode }) {
-    const props = usePage().props as Record<string, unknown>;
-    const zone = zoneOf(props);
-    const [menuOpen, setMenuOpen] = useState(false);
+    const zone = zoneOf(usePage().props);
     const [chat, setChat] = useState(() => chatOpen(storage(), window.innerWidth));
     const narrow = useNarrow();
-    const url = usePage().url;
-
-    useEffect(() => setMenuOpen(false), [url]);
-
     const toggleChat = () => {
         storeChatOpen(storage(), !chat);
         setChat(!chat);
     };
 
-    // On a phone the chat, when open, takes the whole width; the menu opens above the work area.
-    const columns = narrow
-        ? chat
-            ? 'grid-cols-[minmax(0,1fr)]'
-            : 'grid-cols-[minmax(0,1fr)_3rem]'
-        : chat
-          ? 'grid-cols-[16rem_minmax(0,1fr)_20rem]'
-          : 'grid-cols-[16rem_minmax(0,1fr)_3rem]';
-    const main = (
-        <main className="min-w-0 p-6" id="inhalt">
-            {children}
-        </main>
-    );
-
     return (
         <div className="flex h-dvh flex-col">
             {zone === 'v3' && (
-                <div
-                    role="status"
-                    data-zone="v3"
-                    className="bg-red-800 px-4 py-1 text-center text-sm font-semibold text-white"
-                >
+                <div data-zone="v3" className="bg-red-800 px-4 py-1 text-center text-sm font-semibold text-white">
                     {t('shell.zoneV3')}
                 </div>
             )}
-            {narrow && (
-                <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700">
-                    <button
-                        type="button"
-                        className="rounded px-3 py-2 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                        aria-expanded={menuOpen}
-                        aria-controls="hauptnavigation"
-                        onClick={() => {
-                            setMenuOpen(!menuOpen);
-                            if (!menuOpen && chat) toggleChat();
-                        }}
-                    >
-                        {menuOpen ? t('shell.closeMenu') : t('shell.menu')}
-                    </button>
-                </header>
-            )}
-            <div className={`grid min-h-0 flex-1 ${columns}`}>
-                {!narrow && <Navigation />}
-                {!narrow && <div className="min-w-0 overflow-y-auto">{main}</div>}
-                {narrow && !chat && (
+            {narrow ? (
+                <PhoneLayout chat={chat} setChat={setChat} toggleChat={toggleChat}>
+                    {children}
+                </PhoneLayout>
+            ) : (
+                <div
+                    className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[16rem_minmax(0,1fr)_20rem]' : 'grid-cols-[16rem_minmax(0,1fr)_3rem]'}`}
+                >
+                    <Navigation />
                     <div className="min-w-0 overflow-y-auto">
-                        {menuOpen && <Navigation />}
-                        {main}
+                        <Main>{children}</Main>
                     </div>
-                )}
+                    <ChatColumn open={chat} onToggle={toggleChat} />
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** On a phone the open chat takes most of the width beside the work area; the menu opens above the work area. */
+function PhoneLayout({
+    chat,
+    setChat,
+    toggleChat,
+    children,
+}: {
+    chat: boolean;
+    setChat: (open: boolean) => void;
+    toggleChat: () => void;
+    children: ReactNode;
+}) {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const url = usePage().url;
+    useEffect(() => setMenuOpen(false), [url]);
+
+    return (
+        <>
+            <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700">
+                <button
+                    type="button"
+                    className="rounded px-3 py-2 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    aria-expanded={menuOpen}
+                    aria-controls={menuOpen ? 'hauptnavigation' : undefined}
+                    onClick={() => {
+                        // The menu needs the width; the chat makes room without changing the stored choice.
+                        if (!menuOpen) setChat(false);
+                        setMenuOpen(!menuOpen);
+                    }}
+                >
+                    {menuOpen ? t('shell.closeMenu') : t('shell.menu')}
+                </button>
+            </header>
+            <div
+                className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[minmax(0,1fr)_85%]' : 'grid-cols-[minmax(0,1fr)_3rem]'}`}
+            >
+                <div className={`min-w-0 ${chat ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+                    {menuOpen && <Navigation />}
+                    <Main>{children}</Main>
+                </div>
                 <ChatColumn
                     open={chat}
                     onToggle={() => {
-                        if (narrow) setMenuOpen(false);
+                        setMenuOpen(false);
                         toggleChat();
                     }}
                 />
             </div>
-        </div>
+        </>
+    );
+}
+
+function Main({ children }: { children: ReactNode }) {
+    return (
+        <main className="min-w-0 p-6" id="inhalt">
+            {children}
+        </main>
     );
 }
 
 function Navigation() {
     const { url, props } = usePage();
-    const user = (props as { auth?: { user?: { name?: string } | null } }).auth?.user;
-    const query = new URLSearchParams(url.split('?')[1] ?? '').get('q') ?? '';
+    const user = userName(props);
+    const [path, search = ''] = url.split('?');
+    const query = new URLSearchParams(search).get('q') ?? '';
 
     return (
         <nav
@@ -124,7 +143,7 @@ function Navigation() {
                 />
             </form>
             {navigation.map((entry) => {
-                const current = url.split('?')[0] === entry.href;
+                const current = path === entry.href;
                 return (
                     <Link
                         key={entry.href}
@@ -138,9 +157,9 @@ function Navigation() {
             })}
             <div className="mt-auto flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
                 <ThemeSwitch />
-                {user?.name && (
+                {user && (
                     <>
-                        <span className="px-3 text-sm">{t('shell.signedInAs', { name: user.name })}</span>
+                        <span className="px-3 text-sm">{t('shell.signedInAs', { name: user })}</span>
                         <Link
                             href="/logout"
                             method="post"
@@ -157,7 +176,7 @@ function Navigation() {
 }
 
 function ThemeSwitch() {
-    const [theme, setTheme] = useState<Theme>(() => storedTheme(storage()));
+    const [theme, setTheme] = useState<Theme>(() => appliedTheme(document.documentElement));
     const dark = theme === 'dark';
 
     return (
