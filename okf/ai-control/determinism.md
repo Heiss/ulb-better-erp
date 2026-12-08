@@ -20,10 +20,10 @@ All entries are **[V]** unless marked.
 
 | Source of variance | Fix |
 |---|---|
-| Server time | `Clock` port ([^testing]); adapter `ControlledClock` only in the `test-env` build; `env_start` sets T0, `clock_advance` moves it |
+| Server time | all code reads time through `laravel::now()` (Laravel for Rust); a lint forbids `SystemTime::now`/`Utc::now` elsewhere ([^testing]). In-process tests use the framework's `travel`/`freeze_time`. For the running e2e server, a controlled adapter only in the `test-env` build; `env_start` sets T0, `clock_advance` moves it [U: hook point in the framework unverified] |
 | Browser time | Playwright `page.clock.install({ time: T0 })` per context ([^pw-clock]); `clock_advance` moves server and every browser clock in one step |
 | Time zone, locale | browser `Europe/Berlin`, `de-DE` (UX-06 German); server stores UTC; a second nightly run with `Pacific/Kiritimati` as in nova-imperium |
-| Data | named seed sets, versioned in the repo; seed IDs fixed; seed hash returned by `env_status` |
+| Data | named seed sets as framework seeders, versioned in the repo; seed IDs fixed; seed hash returned by `env_status`; in-process tests use `refresh_database` (one database copy per test) |
 | Randomness | seeded RNG port (Monte Carlo forecast KAP-04); seed per run in the journal |
 | IDs | sequence-based IDs in test env, or UUIDv7 from the controlled clock + seeded RNG |
 | External systems | GitLab, Stalwart, Nextcloud as containers or fakes started per env with fixed fixtures; no internet |

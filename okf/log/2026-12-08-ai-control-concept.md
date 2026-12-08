@@ -1,6 +1,6 @@
 ---
 type: log-entry
-date: 2026-12-08T17:30
+date: 2026-12-08T16:45
 kind: Docs
 issues: []
 ---
@@ -10,3 +10,7 @@ product MCP, AI driver (`tools/ai-driver`) and test-env control kept
 separate; deterministic evaluation per requirement ID; actor and load
 levels with invariants; five layers against use on production; five open
 points for the owner. Concept only, nothing built.
+
+Update: web client decided as Laravel for Rust (beta, owner 2026-12-08);
+concept adapted (Inertia + React client, in-process test harness with
+time travel and seeders, `APP_ENV=testing` in the start guard).

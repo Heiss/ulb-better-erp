@@ -24,6 +24,12 @@ sources:
   - id: pw-clock
     resource: https://playwright.dev/docs/clock
     title: Playwright Clock API
+  - id: laravel-rust
+    resource: https://laravel.com/rust/docs/installation
+    title: Laravel for Rust 0.x (beta) - Axum/Tokio, Inertia + React + TypeScript preconfigured, PostgreSQL default
+  - id: laravel-rust-testing
+    resource: https://laravel.com/rust/docs/testing
+    title: Laravel for Rust testing - acting_as, refresh_database, seeders, factories, travel/freeze_time, fakes, APP_ENV=testing
 ---
 
 Markers: **[E]** owner decided, **[V]** proposal, not confirmed, **[U]** unverified.
@@ -39,6 +45,28 @@ This page is a concept. Nothing here is built.
 * **[V]** Purpose: the AI is an *explorer and reporter*. It never decides
   alone whether a requirement is met; deterministic checks decide
   ([Evaluation](/ai-control/evaluation.md)).
+
+# Framework
+
+* **[E]** Server and web client use Laravel for Rust, although it is beta
+  (owner, 2026-12-08) [^laravel-rust].
+* Consequences for AI control, from its docs:
+  * New apps come with Inertia, React and TypeScript: the web client is a
+    React UI rendered through Inertia. Playwright drives it like any SPA;
+    the driver needs only ARIA roles and names.
+  * The framework has an in-process test harness [^laravel-rust-testing]:
+    HTTP client with `acting_as`, `refresh_database`, seeders, factories,
+    `travel`/`freeze_time` over `laravel::now()`, fakes for mail, queue,
+    notification. **[V]** Checks of the domain and rights view run there
+    first (fast, no browser); the browser checks only what a person sees.
+  * **[V]** Seed sets of the driver are framework seeders, so the
+    in-process tests and the e2e environment load the same data.
+  * **[U]** The docs show time travel only inside tests. Whether
+    `laravel::now()` can be moved in a *running* server is unverified; if
+    not, the test-env clock adapter wraps it (AC-Q1).
+  * **[V]** Beta risk: APIs may break before 1.0. The driver therefore
+    depends only on the browser, HTTP routes by name and the product MCP,
+    never on framework internals.
 
 # Three separate parts
 
@@ -111,4 +139,6 @@ sequenceDiagram
 * [Open points](/ai-control/open-points.md) - what needs the owner
 
 [^owner-goal]: Project goal of the owner, 2026-12-08.
+[^laravel-rust]: laravel.com/rust/docs/installation, docs version 0.x.
+[^laravel-rust-testing]: laravel.com/rust/docs/testing.
 [^scope]: [Scope of 2026-12-08](/requirements/scope-2026-12-08.md).
