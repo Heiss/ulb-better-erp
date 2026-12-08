@@ -48,6 +48,11 @@ All entries are **[V]** unless marked.
   generic checks in Explore mode.
 * **Organisation scope (ORG-01):** every rights check runs with a persona
   in one organisation unit and a negative twin in a sibling unit.
+* **Channel parity (INT-01..04):** a generated check runs the same
+  command through UI, REST API and product MCP (n8n node: through the REST
+  API it calls) on three identical envs and compares resulting state and
+  audit entry; any difference is a finding. Webhook payloads are checked to
+  carry only V1/V2 fields and to exist only in zone N.
 * **Anonymous persona:** every seed set has a persona without sign-in; it
   must see V1 (open data) only and nothing of V2 (default class, intranet),
   checked in UI, product MCP, search and badges.
