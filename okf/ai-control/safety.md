@@ -54,5 +54,5 @@ Each gap gets a rule and a deterministic test, as in nova-imperium.
 * A person with repo write access can enable `test-env` in a release build;
   L1 makes that visible in CI, it cannot prevent a malicious maintainer.
 * L2 trusts the database marker; a restore of a test dump into production
-  would carry it. Mitigation: production config never sets `ULB_ENV=test`,
-  and the release binary has no test-env code (L1).
+  would carry it. Mitigation: production config sets `APP_ENV=production`
+  (the framework requires it before deploying), and the release binary has no test-env code (L1).

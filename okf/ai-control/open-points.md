@@ -16,6 +16,9 @@ nova-imperium [E there]: "Der Server bekommt keinen Testcode und keine
 Testuhr." SLA deadlines (TKT-07), cadences (KAD) and forecasts (KAP-04)
 need time travel; quiescence needs a cursor.
 
+Laravel for Rust offers time travel in in-process tests; for the running
+server it is unverified [U].
+
 1. **Test-env control behind cargo feature `test-env`, absent from release
    builds, guarded by five layers ([Safety](/ai-control/safety.md)).**
 2. No test code: seed data with timestamps relative to the real clock;
@@ -55,8 +58,7 @@ The repository is public.
 
 # Also open elsewhere
 
-* "Laravel rust" as the web client (conflicts C1). This concept is
-  independent of the client framework: the driver needs only ARIA roles and
-  names, which any server-rendered or SPA client must provide for axe WCAG
-  2.1 AA anyway.
+* Decided 2026-12-08: Laravel for Rust (beta) with its Inertia + React
+  client. The concept keeps the driver independent of framework internals
+  ([Concept](/ai-control/concept.md), Framework).
 * Load target number (Q4 of the requirements analysis).
