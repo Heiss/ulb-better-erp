@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
+use crate::identity::account::{AccountKind, normalize_email};
 use laravel::console::{Console, command};
 use laravel::model::create;
-use ulb_core::identity::{AccountKind, normalize_email};
 
 /// The shortest password `user:create` accepts.
 const MIN_PASSWORD_CHARS: usize = 12;

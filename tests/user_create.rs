@@ -3,9 +3,9 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use app::identity::account::AccountKind;
 use app::models::User;
 use laravel::testing::prelude::*;
-use ulb_core::identity::AccountKind;
 
 /// A password file in the temp directory, removed when dropped.
 struct PasswordFile(PathBuf);

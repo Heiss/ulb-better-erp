@@ -1,7 +1,7 @@
 //! Limits on failed password sign-ins (I3 in okf/architecture/identity.md).
 
+use crate::identity::account::normalize_email;
 use laravel::rate_limit::Limit;
-use ulb_core::identity::normalize_email;
 
 /// The window of a [`Throttle`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

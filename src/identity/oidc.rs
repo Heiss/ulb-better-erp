@@ -1,6 +1,6 @@
+use crate::identity::account::{AccountKind, normalize_email};
 use laravel::auth::social::{self, Driver, Profile, Provider, Tokens};
 use laravel::model::{create, update};
-use ulb_core::identity::{AccountKind, normalize_email};
 
 use super::OidcEndpoints;
 

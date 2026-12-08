@@ -1,10 +1,10 @@
 //! Sign-in with local accounts, sessions and sign-out (issue #8,
 //! okf/architecture/identity.md).
 
+use app::identity::account::AccountKind;
 use app::models::User;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use ulb_core::identity::AccountKind;
 
 use std::sync::OnceLock;
 

@@ -23,11 +23,13 @@ sources:
 
 # Design
 
-Code: the rules bundles share (account kinds, `normalize_email`) in
-`crates/core/src/identity.rs` (framework-free); everything only the sign-in
-uses (throttles, provider settings, accounts of the provider) in the
-application crate, `src/identity/`, because only the application can
-register an authentication guard ([bundles](/ops/bundles.md)).
+Code: `src/identity/` in the application crate, because only the
+application can register an authentication guard
+([bundles](/ops/bundles.md)). The account rules (`account.rs`: kinds,
+`may_sign_in`, `normalize_email`) are framework-free and move into
+`ulb-core` when the first bundle needs them (gitlab-sync, #18) [D]; until
+then no shared `crates/core/src/lib.rs` line is edited (merge-conflict
+check, #118).
 
 * **Framework first [D]:** Laravel's session guard, `Auth::validate` and
   `Auth::login` (new session ID on sign-in), `logout` (new session ID and

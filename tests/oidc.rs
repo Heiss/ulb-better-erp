@@ -1,11 +1,11 @@
 //! Sign-in through the organisation's identity provider (issue #8,
 //! okf/architecture/identity.md).
 
+use app::identity::account::AccountKind;
 use app::models::User;
 use laravel::auth::social;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use ulb_core::identity::AccountKind;
 
 const IDP: &str = "https://idp.example.test";
 

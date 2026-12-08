@@ -1,9 +1,9 @@
+use crate::identity::account::{self as identity, AccountKind, SignInRefusal};
 use laravel::auth::social::Provider;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
-use ulb_core::identity::{self, AccountKind, SignInRefusal};
 
 /// An account: staff, stakeholder or requester (okf/architecture/identity.md).
 #[model]

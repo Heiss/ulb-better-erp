@@ -1,9 +1,6 @@
-//! Account rules of the identity part of the core (GRD-15, RCH-03, TKT-11).
-//!
-//! The web application stores accounts and runs the sign-in; the rules
-//! about who may sign in and who may hold rights in GitLab live here, free
-//! of the framework, so that every bundle asks the same functions
-//! (`okf/architecture/identity.md`).
+//! Account rules (GRD-15, RCH-03, TKT-11): who may sign in and who may hold
+//! rights in GitLab. Free of the framework; they move into `ulb-core` once a
+//! bundle needs them (okf/architecture/identity.md).
 
 /// What an account is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
