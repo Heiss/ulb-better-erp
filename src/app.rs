@@ -34,6 +34,8 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
+        // Wrong bundle or command declarations stop the start (#13).
+        .booted(|_| async { crate::registry::check().map_err(|problems| laravel::abort_with(500, problems)) })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))

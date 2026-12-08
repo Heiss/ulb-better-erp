@@ -62,14 +62,34 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
         match (words.next(), words.next(), words.next()) {
             (None, _, _) => {}
             (Some("max-pairs"), Some(value), None) if max_pairs.is_none() => {
-                max_pairs = Some(value.parse().map_err(|_| format!("line {}: `{value}` is no count", index + 1))?);
+                max_pairs = Some(
+                    value
+                        .parse()
+                        .map_err(|_| format!("line {}: `{value}` is no count", index + 1))?,
+                );
             }
             (Some("hotspot"), Some(path), None) => hotspots.push(path.to_owned()),
-            _ => return Err(format!("line {}: expected `max-pairs <n>` or `hotspot <path>`", index + 1)),
+            _ => {
+                return Err(format!(
+                    "line {}: expected `max-pairs <n>` or `hotspot <path>`",
+                    index + 1
+                ));
+            }
         }
     }
     let max_pairs = max_pairs.ok_or("no `max-pairs <n>` line")?;
     Ok(Config { max_pairs, hotspots })
+}
+
+/// The conflicting files that both pull requests edit in their own diff. A
+/// file that only one of them carries from a newer `main` (a merge of `main`
+/// into its branch) is the other one's conflict with `main`, not with it.
+#[must_use]
+pub fn own_edits(files: Vec<String>, first: &[String], second: &[String]) -> Vec<String> {
+    files
+        .into_iter()
+        .filter(|file| first.contains(file) && second.contains(file))
+        .collect()
 }
 
 /// The conflicting files from `git merge-tree --write-tree --name-only
@@ -106,7 +126,10 @@ pub fn failures(focus: u64, prs: &[Pr], conflicts: &[Conflict], config: &Config)
             (_, true) => conflict.a,
             _ => continue,
         };
-        let Some(older) = prs.iter().find(|pr| pr.number == other && !pr.draft && is_older(pr, me)) else {
+        let Some(older) = prs
+            .iter()
+            .find(|pr| pr.number == other && !pr.draft && is_older(pr, me))
+        else {
             continue;
         };
         for file in conflict.files.iter().filter(|file| !config.is_hotspot(file)) {

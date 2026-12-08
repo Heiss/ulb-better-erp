@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Organisation units and institutes
-description: The organisation tree with levels as data, institutes as isolated domains, visibility, central and decentral editing, releases, and the REST endpoints of core slice #7.
+description: The organisation tree with levels as data, institutes as isolated domains, visibility, central and decentral editing, releases, and the commands (REST and MCP) of core slices #7 and #119.
 tags: [architecture, core, organisation, institutes, visibility]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-08T19:00:00Z }
@@ -87,7 +87,9 @@ top.
 
 # Interfaces
 
-JSON under `/api/org` (`src/org/`), signed-in users only:
+Registry commands (`src/org/commands.rs`, names `org.<area>.<action>`), each a
+REST route under `/api/org` and an MCP tool with the same checks;
+signed-in users only:
 
 | Method and path | Who |
 |---|---|
@@ -102,9 +104,10 @@ JSON under `/api/org` (`src/org/`), signed-in users only:
 * **[D]** The routes run in the `web` group (session and CSRF token),
   because the `api` group is stateless and API tokens come only with #89.
   #89 mounts the same routes behind its token guard.
-* **[D]** MCP: the MCP endpoint and the REST/MCP parity test belong to the
-  registry slice #13. The organisation commands are registered there; a
-  follow-up issue tracks it, so #7 closes with REST only.
+* **[D]** MCP (#119): every endpoint is a registry command of the core
+  (no switch). `tests/org.rs` `rest_and_mcp_apply_the_same_checks` runs
+  reads, writes, `can_see` (`404`), `can_manage` (`403`), `409` and `422`
+  through both doors.
 * No page yet: the shell (#15) brings the layout; a page for the chart and
   its Playwright test come with the first organisation view.
 

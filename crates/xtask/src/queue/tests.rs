@@ -388,6 +388,37 @@ fn statuses_and_slugs() {
 }
 
 #[test]
+fn a_time_stamp_at_the_end_of_a_branch_is_no_issue() {
+    let mut stamped = pull(1, "claude/central-lists-1796761426");
+    stamped.draft = true;
+    let mut numbered = pull(2, "claude/core-spaces-10");
+    numbered.draft = true;
+    let queue = build_queue(&snapshot(vec![issue(10, &["in progress"])], vec![stamped, numbered]));
+    let issues: Vec<Vec<u64>> = queue.packages.iter().map(|work| work.issues.clone()).collect();
+    assert_eq!(issues, vec![Vec::<u64>::new(), vec![10]]);
+}
+
+#[test]
+fn infrastructure_pull_requests_leave_the_build_slots_free() {
+    let mut pulls: Vec<Pull> = (1..=6)
+        .map(|number| pull(number, &format!("claude/p{number}")))
+        .collect();
+    let issues = vec![issue(10, &["ready", "bundle:chat"])];
+    let full = build_queue(&snapshot(issues.clone(), pulls.clone()));
+    assert!(!full.pulls.room);
+    assert!(full.packages.iter().all(|work| work.kind != PackageKind::New));
+    for pull in &mut pulls[..3] {
+        pull.labels = vec!["infrastructure".to_owned()];
+    }
+    pulls[3].labels = vec!["documentation".to_owned()];
+    let freed = build_queue(&snapshot(issues, pulls));
+    assert_eq!((freed.pulls.owned, freed.pulls.room), (3, true));
+    assert_eq!(freed.pulls.lines.len(), 6);
+    let names: Vec<&str> = freed.packages.iter().map(|work| work.name.as_str()).collect();
+    assert_eq!(names, vec!["issue-10"]);
+}
+
+#[test]
 fn own_pull_requests_need_room_and_come_before_new_work() {
     let mut pulls: Vec<Pull> = (1..=3)
         .map(|number| pull(number, &format!("claude/p{number}")))

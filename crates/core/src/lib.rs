@@ -8,9 +8,17 @@
 //! (`okf/ops/bundles.md`). Time comes from Laravel (`laravel::now()`, and
 //! `app.travel()` in tests), never from the system clock.
 
+pub mod events;
+pub mod mcp;
+pub mod outbox;
+pub mod reference;
+pub mod registry;
+pub mod zone;
+
 mod bundle;
 mod class;
 pub mod org;
+pub mod space;
 mod v4_flag;
 
 pub use class::{ClassError, Classified, Definition, InformationClass, UnknownClass, Zone};
@@ -18,3 +26,6 @@ pub use v4_flag::{ActorId, AuditEvent, FlagError, FlagState, Viewer};
 // Further `pub use` lines go above this one, `pub mod` lines below it,
 // so parallel pull requests touch different lines.
 pub use bundle::{Bundle, BundleKey, ResolveError, resolve};
+pub mod env_files;
+pub mod health;
+pub mod secrets;

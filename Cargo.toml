@@ -13,7 +13,9 @@ license = "MIT"
 [lib]
 name = "app"
 
+
 [dependencies]
+inventory = "0.3"
 laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
@@ -60,3 +62,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# The container image ships one binary; symbols only make it larger.
+[profile.release]
+strip = true

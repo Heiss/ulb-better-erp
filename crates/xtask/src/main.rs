@@ -6,13 +6,19 @@
 //! registers it under its file name (`_` becomes `-`). Adding a command never
 //! edits this file (okf/architecture/patterns/registration-by-directory.md).
 
+mod central_lists;
 mod changes;
 mod classes;
+mod conflict_markers;
+#[path = "commands/conflicts/mod.rs"]
+mod conflicts;
 mod coverage;
 mod culprit;
 mod frontmatter;
+mod image;
 mod log;
 mod mutation;
+mod mutation_files;
 mod queue;
 mod ratchet;
 

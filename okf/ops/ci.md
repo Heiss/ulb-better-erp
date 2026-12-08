@@ -18,12 +18,13 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 
 | Job | Checks |
 |---|---|
-| Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
-| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
-| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate` |
+| Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431); on a pull request the base of every diff is the first parent of the merge commit, not the event's `base.sha`, which is stale when main moved before the checkout |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
+| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
 | Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards, then `cargo xtask mutation-gate` on the merged reports |
+| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image ([image](/ops/docker.md)) |
 | Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
@@ -73,11 +74,35 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   coverage-gate` fails a pull request when a Rust file it adds or changes
   has less than **80 %** of its lines covered (listed exceptions in
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
-  floor (83 %, raised as coverage grows). The total leaves out the
-  files listed at 0: entry points and thin shells around gh, git and cargo,
-  whose logic is tested through fakes. `cargo xtask ratchet` fails when a pull request lowers or removes
+  floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`.
+  the label `owner-review`. Labels are read live from the API (step
+  "Labels of the pull request, read live"), never from the event payload:
+  the payload is frozen at the start of a run and a `merge_group` event has
+  none (test `no_workflow_reads_labels_from_the_event_payload`). For `coverage-floors.txt` the ratchet is
+  strict [D]: a path without a line has the default floor (80 %), so a
+  new line below it is a lowering, and removing a line below it is a
+  raise. `mutation-floors.txt` holds measured baselines: there only
+  existing lines must not drop.
+* **[D]** A file that holds nothing but `#[model]` structs is exempt from
+  the coverage gate and from its `TOTAL`, without a line in
+  `coverage-floors.txt`. llvm-cov counts the macro expansion (closures in
+  the generated `refresh`/`update_values` and the `Model::META` timestamp
+  entries), which no successful call runs: `src/org/models.rs` stayed at
+  8.3 % with a round-trip test of every model. `coverage::is_model_only`
+  verifies the source (only comments, `use`, `#[model]`/`#[default]`/
+  `#[serde]` attributes, `pub struct` headers and `pub` fields), so the
+  exemption cannot cover a file with logic, and a manual exception needs
+  the owner. Each model still needs its round-trip test
+  ([Testing](/ops/testing.md)).
+* **[D]** The same holds for a thin wrapper at a wrapper path (a module
+  in `crates/xtask/src/commands/` or a `shell.rs`; `coverage::is_thin_wrapper`):
+  at most 30 code lines and no `if`, `else`, `match`, `for`, `while`,
+  `loop` or `unsafe`, so only straight calls into tested code. A wrapper
+  that grows a branch loses the exemption by itself; a short handler in
+  `src/` keeps its floor, because straight code can still be wrong. Pattern lines such
+  as `**/shell.rs 0` were rejected: they would also exempt a future file
+  with real logic.
 * **[V]** Red team: line coverage shows that code ran, not that a test
   checks its result; an assertion-free test passes the gate. Mitigations:
   the code-review skill checks assertions in review; the nightly complete mutation

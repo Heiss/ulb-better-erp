@@ -1,0 +1,22 @@
+{
+    "comment": "IDs found in a text. Run by crates/core/src/reference_tests.rs and resources/js/references/ids.test.ts, so the server and the browser agree.",
+    "cases": [
+        { "text": "", "ids": [] },
+        { "text": "WI-405", "ids": ["WI-405"] },
+        { "text": "Siehe WI-405 und ORG-3.", "ids": ["WI-405", "ORG-3"] },
+        { "text": "(WI-1), [KB-22]: #TK-7!", "ids": ["WI-1", "KB-22", "TK-7"] },
+        { "text": "WI-1,WI-2;WI-3", "ids": ["WI-1", "WI-2", "WI-3"] },
+        { "text": "Zeile 1\nWI-9\tWI-10", "ids": ["WI-9", "WI-10"] },
+        { "text": "UX-05 hat eine führende Null, WI-0 ist keine Nummer", "ids": [] },
+        { "text": "wi-405 ist klein geschrieben, Wi-405 auch", "ids": [] },
+        { "text": "abcWI-4 WI-4-2 WI-4_x x_WI-4 WI-4a 1WI-4", "ids": [] },
+        { "text": "W-1 ist zu kurz, ABCDEFG-1 zu lang, ABCDEF-1 passt", "ids": ["ABCDEF-1"] },
+        { "text": "1A-1 beginnt mit einer Ziffer, A1-1 nicht", "ids": ["A1-1"] },
+        { "text": "WI-123456789012345 passt, WI-1234567890123456 nicht", "ids": ["WI-123456789012345"] },
+        { "text": "ÄWI-1 und WI-1ß kleben am Wort, «WI-2» nicht", "ids": ["WI-2"] },
+        { "text": "Emoji 😀WI-3😀 trennt", "ids": ["WI-3"] },
+        { "text": "https://example.test/WI-8 und mail@WI-9", "ids": ["WI-8", "WI-9"] },
+        { "text": "WI- und -405 und WI--405", "ids": [] },
+        { "text": "ISO-8601 und UTF-8 sehen aus wie IDs", "ids": ["ISO-8601", "UTF-8"] }
+    ]
+}

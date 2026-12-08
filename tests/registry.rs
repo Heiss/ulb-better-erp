@@ -1,0 +1,690 @@
+//! Registry (#13): commands reach REST and MCP alike, the MCP endpoint lists
+//! only switched-on bundles, and every switch blocks every command and view
+//! of its bundle. The fixture bundle `demo-notes` exists only in this test
+//! binary; the generic tests run over whatever the registry holds, so they
+//! cover every bundle that registers itself later.
+
+use app::models::User;
+use app::registry::{self, BundleEntry, Call, Command, CommandFuture, Method, Views};
+use laravel::testing::prelude::*;
+use serde::Deserialize;
+use serde_json::Value;
+
+mod doors;
+use doors::{MODERN, mcp, mcp_request, rest, tool};
+
+const BUNDLE: &str = "demo-notes";
+
+/// Routes under `/api/` that are not commands, each with its reason. Every
+/// entry is a parity gap that MCP cannot reach.
+const NOT_COMMANDS: &[(&str, &str)] = &[
+    // Skeleton route of Laravel for Rust, framework version only.
+    ("GET", "/api/version"),
+    // The api group's fallback: answers 404 for every unknown path.
+    ("ANY", "/api/{fallback}"),
+];
+
+/// Route prefixes that predate the registry and are being moved into it,
+/// each with its issue. Remove the line in the pull request that does it.
+const MOVING_TO_COMMANDS: &[(&str, &str)] = &[];
+
+inventory::submit! {
+    BundleEntry { key: BUNDLE, depends_on: &[], description: "Fixture of tests/registry.rs" }
+}
+
+fn note_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "note": { "type": "integer" },
+            "text": { "type": "string" },
+            "q": { "type": "string" },
+        },
+        "required": ["note"],
+        "additionalProperties": false,
+    })
+}
+
+fn space_note_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "space_id": { "type": "integer" }, "note": { "type": "integer" } },
+        "required": ["space_id", "note"],
+        "additionalProperties": false,
+    })
+}
+
+inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.echo", method: Method::Post, path: "/api/demo-notes/{note}",
+        status: 201, description: "Echo", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.show", method: Method::Get, path: "/api/demo-notes/{note}",
+        status: 200, description: "Show", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.replace", method: Method::Put, path: "/api/demo-notes/{note}",
+        status: 200, description: "Replace", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.touch", method: Method::Patch, path: "/api/demo-notes/{note}",
+        status: 200, description: "Touch", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.remove", method: Method::Delete, path: "/api/demo-notes/{note}",
+        status: 200, description: "Remove", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! {
+    Command {
+        bundle: BUNDLE, name: "demo_notes.space_echo", method: Method::Post,
+        path: "/api/spaces/{space_id}/demo-notes/{note}",
+        status: 201, description: "Echo in a space", input_schema: space_note_schema, run: space_echo,
+    }
+}
+inventory::submit! {
+    Views {
+        bundle: BUNDLE,
+        prefix: "/demo-notes",
+        routes: |route| {
+            route.get("/", async || "notes");
+            route.get("/spaces/{space_id}", async || "space notes");
+        },
+    }
+}
+
+/// The fixture's space command needs its space, as every real one will.
+fn space_echo(call: Call) -> CommandFuture {
+    Box::pin(async move {
+        let _: SpaceNote = call.input()?;
+        echo(call).await
+    })
+}
+
+#[derive(Deserialize)]
+#[allow(dead_code)]
+struct SpaceNote {
+    space_id: u64,
+    note: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Note {
+    note: u64,
+    text: Option<String>,
+    space_id: Option<u64>,
+    q: Option<String>,
+}
+
+/// Echoes its input with the caller; `note` 403/404/500 and `text`
+/// "forbidden" fail like a real command's checks would.
+fn echo(call: Call) -> CommandFuture {
+    Box::pin(async move {
+        let note: Note = call.input()?;
+        match note.note {
+            403 => laravel::abort!(403, "not yours"),
+            404 => laravel::abort!(404, "no such note"),
+            500 => laravel::abort!(500, "secret detail"),
+            _ => {}
+        }
+        Ok(
+            json!({ "note": note.note, "text": note.text, "space_id": note.space_id, "q": note.q, "caller": call.user.id }),
+        )
+    })
+}
+
+async fn tool_names(app: &Application, user: &User) -> Vec<String> {
+    let (status, body) = mcp(app, user, "tools/list", None, json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    body["result"]["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn fixture(name: &str) -> &'static Command {
+    registry::command(name).unwrap_or_else(|| panic!("fixture command {name} is registered"))
+}
+
+#[laravel::test]
+async fn the_declarations_are_valid(_app: Application) {
+    assert_eq!(registry::check(), Ok(()));
+    assert!(registry::bundles().iter().any(|bundle| bundle.key == BUNDLE));
+}
+
+#[laravel::test]
+async fn every_api_route_is_a_command_and_every_command_a_route(app: Application) {
+    let routes: Vec<(String, String)> = app
+        .routes()
+        .iter()
+        .flat_map(|route| route.methods.iter().map(|method| (method.clone(), route.uri.clone())))
+        .collect();
+    let specs: Vec<_> = registry::commands().into_iter().map(registry::spec).collect();
+    let gaps: Vec<(String, String)> = ulb_core::registry::parity_gaps(&routes, &specs)
+        .into_iter()
+        .filter(|(method, path)| !NOT_COMMANDS.contains(&(method.as_str(), path.as_str())))
+        .filter(|(_, path)| !MOVING_TO_COMMANDS.iter().any(|(prefix, _)| path.starts_with(prefix)))
+        .collect();
+    assert_eq!(gaps, [] as [(String, String); 0], "REST routes MCP cannot reach");
+    for command in registry::commands() {
+        assert!(
+            routes.contains(&(command.method.as_str().to_owned(), command.path.to_owned())),
+            "{} has no REST route",
+            command.name
+        );
+    }
+}
+
+#[laravel::test]
+async fn mcp_lists_every_command_while_all_bundles_are_on(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let names: Vec<String> = registry::commands()
+        .iter()
+        .map(|command| command.name.to_owned())
+        .collect();
+    assert_eq!(tool_names(&app, &user).await, names);
+}
+
+#[laravel::test]
+async fn rest_and_mcp_answer_alike(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let cases = [
+        ("demo_notes.echo", json!({ "note": 1, "text": "hello" })),
+        ("demo_notes.echo", json!({ "note": 403 })),
+        ("demo_notes.echo", json!({ "note": 404 })),
+        ("demo_notes.echo", json!({ "note": 1, "unknown": true })),
+        ("demo_notes.show", json!({ "note": 2, "q": "x" })),
+        ("demo_notes.replace", json!({ "note": 3, "text": "t" })),
+        ("demo_notes.touch", json!({ "note": 4 })),
+        ("demo_notes.remove", json!({ "note": 5 })),
+        ("demo_notes.remove", json!({ "note": 404 })),
+    ];
+    for (name, input) in cases {
+        let command = fixture(name);
+        let (rest_status, rest_body) = rest(&app, &user, command, &input).await;
+        let (mcp_status, mcp_body) = tool(&app, &user, command, &input).await;
+        assert_eq!(
+            rest_status, mcp_status,
+            "{name} {input}: REST {rest_body} MCP {mcp_body}"
+        );
+        if rest_status < 300 {
+            assert_eq!(rest_body, mcp_body, "{name} {input}");
+            assert_eq!(rest_body["caller"], user.id, "runs with the caller");
+        }
+    }
+}
+
+#[laravel::test]
+async fn every_get_command_answers_alike_on_both_doors(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    for command in registry::commands().into_iter().filter(|c| c.method == Method::Get) {
+        let input: serde_json::Map<String, Value> = ulb_core::registry::path_params(command.path)
+            .into_iter()
+            .map(|param| (param.to_owned(), json!(1)))
+            .collect();
+        let input = Value::Object(input);
+        let (rest_status, rest_body) = rest(&app, &user, command, &input).await;
+        let (mcp_status, mcp_body) = tool(&app, &user, command, &input).await;
+        assert_eq!(rest_status, mcp_status, "{}", command.name);
+        if rest_status < 300 {
+            assert_eq!(rest_body, mcp_body, "{}", command.name);
+        }
+    }
+}
+
+#[laravel::test]
+async fn a_server_error_reaches_mcp_without_details(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let params = json!({ "name": "demo_notes.echo", "arguments": { "note": 500 } });
+    let (status, body) = mcp(&app, &user, "tools/call", Some("demo_notes.echo"), params).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["error"]["code"], -32603);
+    assert!(!body.to_string().contains("secret"));
+}
+
+#[laravel::test]
+async fn a_path_that_contradicts_the_body_is_refused(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    app.post("/api/demo-notes/1")
+        .acting_as(&user)
+        .json(json!({ "note": 2 }))
+        .await
+        .assert_status(422);
+}
+
+/// The views of a bundle: every route under its prefix, parameters set to 1.
+/// The view paths of a bundle with `{space_id}` set to 7 and every other
+/// parameter to 1; `true` marks a view in a space.
+fn view_paths(app: &Application, prefix: &str) -> Vec<(String, bool)> {
+    app.routes()
+        .iter()
+        .filter(|route| route.methods.iter().any(|method| method == "GET"))
+        .filter(|route| ulb_core::registry::prefix_contains(prefix, &route.uri))
+        .map(|route| {
+            let path = route
+                .uri
+                .split('/')
+                .map(|segment| match segment {
+                    "{space_id}" => "7",
+                    _ if segment.starts_with('{') => "1",
+                    _ => segment,
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            (path, route.uri.contains("{space_id}"))
+        })
+        .collect()
+}
+
+/// Generic over every registered bundle: switched off, each of its
+/// commands is refused on both doors, its tools disappear and each of its
+/// views is gone; switched on again, none of that holds. A bundle whose
+/// switch blocks nothing fails here.
+#[laravel::test]
+async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    for bundle in registry::bundles() {
+        let commands: Vec<&Command> = registry::commands()
+            .into_iter()
+            .filter(|command| command.bundle == bundle.key)
+            .collect();
+        let views: Vec<(String, bool)> = registry::views()
+            .into_iter()
+            .filter(|views| views.bundle == bundle.key)
+            .flat_map(|views| view_paths(&app, views.prefix))
+            .collect();
+        assert!(
+            !commands.is_empty() || !views.is_empty(),
+            "bundle {} offers nothing to switch",
+            bundle.key
+        );
+
+        registry::set_switch(bundle.key, 0, false).await.unwrap();
+        let refusal = json!({ "status": 403, "message": format!("bundle `{}` is switched off", bundle.key) });
+        let listed = tool_names(&app, &user).await;
+        for command in &commands {
+            let input = generic_input(command);
+            let (status, _) = rest(&app, &user, command, &input).await;
+            assert_eq!(status, 403, "REST {} while off", command.name);
+            assert_eq!(
+                tool(&app, &user, command, &input).await,
+                (403, refusal.clone()),
+                "MCP {}",
+                command.name
+            );
+            assert!(
+                !listed.contains(&command.name.to_owned()),
+                "{} listed while off",
+                command.name
+            );
+        }
+        for (path, _) in &views {
+            app.get(path).acting_as(&user).await.assert_not_found();
+        }
+
+        registry::set_switch(bundle.key, 0, true).await.unwrap();
+        assert_space_switch_blocks(&app, &user, bundle.key, &commands, &views).await;
+        let listed = tool_names(&app, &user).await;
+        for command in &commands {
+            let (status, body) = tool(&app, &user, command, &generic_input(command)).await;
+            assert_ne!(
+                (status, body),
+                (403, refusal.clone()),
+                "{} still refused when on",
+                command.name
+            );
+            assert!(listed.contains(&command.name.to_owned()));
+        }
+        for (path, _) in &views {
+            assert_ne!(
+                app.get(path).acting_as(&user).await.status().as_u16(),
+                404,
+                "{path} when on"
+            );
+        }
+    }
+}
+
+/// Input for a generic call: `note` 1, and `space_id` 7 for commands in a
+/// space.
+fn generic_input(command: &Command) -> Value {
+    let mut input = json!({ "note": 1 });
+    if ulb_core::registry::path_params(command.path).contains(&"space_id") {
+        input["space_id"] = json!(7);
+    }
+    input
+}
+
+/// Space 7 switched off: every space-scoped command and view of the bundle
+/// in space 7 is refused, the same in space 8 is not.
+async fn assert_space_switch_blocks(
+    app: &Application,
+    user: &User,
+    bundle: &str,
+    commands: &[&Command],
+    views: &[(String, bool)],
+) {
+    registry::set_switch(bundle, 7, false).await.unwrap();
+    for command in commands.iter().filter(|c| c.path.contains("{space_id}")) {
+        let input = generic_input(command);
+        assert_eq!(
+            tool(app, user, command, &input).await.0,
+            403,
+            "{} in space 7",
+            command.name
+        );
+        assert_eq!(
+            rest(app, user, command, &input).await.0,
+            403,
+            "{} in space 7",
+            command.name
+        );
+        let mut other = input.clone();
+        other["space_id"] = json!(8);
+        assert_ne!(
+            tool(app, user, command, &other).await.0,
+            403,
+            "{} in space 8",
+            command.name
+        );
+    }
+    for (path, _) in views.iter().filter(|(_, in_space)| *in_space) {
+        app.get(path).acting_as(user).await.assert_not_found();
+        let other = path.replacen("/7", "/8", 1);
+        assert_ne!(app.get(&other).acting_as(user).await.status().as_u16(), 404, "{other}");
+    }
+    registry::set_switch(bundle, 7, true).await.unwrap();
+}
+
+#[laravel::test]
+async fn a_space_switch_blocks_only_that_space(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    let echo = fixture("demo_notes.space_echo");
+    assert_eq!(
+        rest(&app, &user, echo, &json!({ "note": 1, "space_id": 7 })).await.0,
+        403
+    );
+    assert_eq!(
+        tool(&app, &user, echo, &json!({ "note": 1, "space_id": 7 })).await.0,
+        403
+    );
+    assert_eq!(
+        rest(&app, &user, echo, &json!({ "note": 1, "space_id": 8 })).await.0,
+        201
+    );
+    assert_eq!(
+        tool(&app, &user, echo, &json!({ "note": 1 })).await.0,
+        422,
+        "the space cannot be left out"
+    );
+    assert!(!fixture("demo_notes.echo").path.contains("space"));
+    assert!(
+        tool_names(&app, &user)
+            .await
+            .contains(&"demo_notes.space_echo".to_owned()),
+        "listed: on for the instance"
+    );
+    app.get("/demo-notes/spaces/7")
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.get("/demo-notes/spaces/8")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see("space notes");
+    app.get("/demo-notes").acting_as(&user).await.assert_ok();
+}
+
+#[laravel::test]
+async fn the_registry_lists_bundles_switches_and_commands(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    let response = app
+        .get("/api/registry")
+        .acting_as(&user)
+        .header("accept", "application/json")
+        .await;
+    response.assert_ok();
+    let body = response.json();
+    let bundle = body["bundles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|bundle| bundle["key"] == BUNDLE)
+        .cloned();
+    assert_eq!(
+        bundle,
+        Some(json!({
+            "key": BUNDLE, "description": "Fixture of tests/registry.rs", "depends_on": [],
+            "on": true, "spaces": [{ "space_id": 7, "on": false }],
+        }))
+    );
+    assert!(body["commands"].as_array().into_iter().flatten().any(|command| {
+        *command
+            == json!({
+                "name": "demo_notes.echo", "bundle": BUNDLE, "method": "POST",
+                "path": "/api/demo-notes/{note}", "description": "Echo",
+            })
+    }));
+}
+
+#[laravel::test]
+async fn commands_and_mcp_need_a_signed_in_caller(app: Application) {
+    app.get("/api/registry")
+        .header("accept", "application/json")
+        .await
+        .assert_unauthorized();
+    app.post("/mcp")
+        .json(mcp_request(1, "tools/list", json!({})))
+        .await
+        .assert_unauthorized();
+}
+
+#[laravel::test]
+async fn the_endpoint_speaks_the_stateless_revision(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let (status, body) = mcp(&app, &user, "server/discover", None, json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["result"]["supportedVersions"], json!([MODERN]));
+    assert_eq!(
+        body["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+        "ulb-better-erp"
+    );
+
+    let (status, body) = mcp(
+        &app,
+        &user,
+        "tools/call",
+        Some("other"),
+        json!({ "name": "demo_notes.echo" }),
+    )
+    .await;
+    assert_eq!((status, body["error"]["code"].clone()), (400, json!(-32020)));
+
+    let (status, body) = mcp(
+        &app,
+        &user,
+        "tools/call",
+        Some("missing.tool"),
+        json!({ "name": "missing.tool" }),
+    )
+    .await;
+    assert_eq!((status, body["error"]["code"].clone()), (400, json!(-32602)));
+}
+
+#[laravel::test]
+async fn the_endpoint_refuses_other_origins_get_and_delete(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    app.post("/mcp")
+        .acting_as(&user)
+        .header("origin", "https://evil.example")
+        .json(mcp_request(1, "tools/list", json!({})))
+        .await
+        .assert_forbidden();
+    // No sign-in needed to learn that only POST exists.
+    app.get("/mcp").await.assert_status(405).assert_header("allow", "POST");
+    app.delete("/mcp")
+        .await
+        .assert_status(405)
+        .assert_header("allow", "POST");
+    let accepted = app
+        .post("/mcp")
+        .acting_as(&user)
+        .json(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .await;
+    accepted.assert_status(202);
+    assert_eq!(accepted.text(), "");
+}
+
+#[laravel::test]
+async fn a_legacy_client_initializes_without_a_session(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let response = app
+        .post("/mcp")
+        .acting_as(&user)
+        .json(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-11-25" } }),
+        )
+        .await;
+    response.assert_ok().assert_header_missing("mcp-session-id");
+    assert_eq!(response.json()["result"]["protocolVersion"], "2025-11-25");
+}
+
+#[laravel::test]
+async fn the_console_switches_bundles(app: Application) {
+    app.command(&format!("bundle:switch {BUNDLE} off"))
+        .await
+        .assert_successful()
+        .assert_error_output_contains("is off for the instance");
+    assert_eq!(
+        registry::switches_of(BUNDLE).await.unwrap(),
+        [ulb_core::registry::Switch {
+            bundle: BUNDLE.into(),
+            space: 0,
+            enabled: false
+        }]
+    );
+    app.command(&format!("bundle:switch {BUNDLE} on --space 7"))
+        .await
+        .assert_successful()
+        .assert_error_output_contains("is on for space 7");
+    app.command(&format!("bundle:switch {BUNDLE} off --space 7"))
+        .await
+        .assert_successful();
+    app.command("bundle:list")
+        .await
+        .assert_successful()
+        .assert_output_contains(&format!("{BUNDLE} off Fixture of tests/registry.rs (space 7: off)"));
+    app.command(&format!("bundle:switch {BUNDLE} on"))
+        .await
+        .assert_successful();
+    app.command("bundle:list")
+        .await
+        .assert_output_contains(&format!("{BUNDLE} on Fixture"));
+    app.command(&format!("bundle:switch {BUNDLE} maybe"))
+        .await
+        .assert_exit_code(1);
+    app.command("bundle:switch core off").await.assert_exit_code(1);
+}
+
+/// A value of the declared type for every required property: what a client
+/// that reads only the schema sends.
+fn schema_input(command: &Command) -> Value {
+    let schema = (command.input_schema)();
+    let required = schema["required"].as_array().cloned().unwrap_or_default();
+    let input: serde_json::Map<String, Value> = required
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|name| {
+            let value = match schema["properties"][name]["type"].as_str() {
+                Some("integer" | "number") => json!(1),
+                Some("boolean") => json!(false),
+                Some("array") => json!([]),
+                Some("object") => json!({}),
+                _ => json!("abcd"),
+            };
+            (name.to_owned(), value)
+        })
+        .collect();
+    Value::Object(input)
+}
+
+/// The schema is the contract MCP clients read: a field the command needs
+/// but the schema does not mark `required` must not exist. A call with
+/// exactly the required fields may be refused for its values, never for a
+/// field it left out.
+#[laravel::test]
+async fn every_needed_field_is_declared_required(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    for command in registry::commands() {
+        let input = schema_input(command);
+        let (status, body) = rest(&app, &user, command, &input).await;
+        if status != 422 {
+            continue;
+        }
+        let message = body["message"].as_str().unwrap_or_default();
+        assert!(
+            !message.contains("missing field"),
+            "{}: {message} (declare it in input_schema.required)",
+            command.name
+        );
+        let undeclared: Vec<&String> = body["errors"]
+            .as_object()
+            .into_iter()
+            .flat_map(|errors| errors.keys())
+            .filter(|field| input.get(field.as_str()).is_none())
+            .collect();
+        assert!(
+            undeclared.is_empty(),
+            "{}: refused for {undeclared:?}, which the schema does not require: {body}",
+            command.name
+        );
+    }
+}
+
+/// `Call::valid` checks an input's rules, not its request-level
+/// `authorize`: commands have no HTTP request on the MCP door. Rights
+/// checks therefore live in the command's `run` (okf/architecture/registry.md
+/// R11); an input that relies on `authorize` would pass unchecked on both
+/// doors.
+#[test]
+fn no_input_relies_on_request_authorization() {
+    fn scan(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).expect("readable source dir").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).expect("readable source file");
+                for (number, line) in text.lines().enumerate() {
+                    if line.contains("validate(authorize") || line.contains("impl ValidatesRequest") {
+                        found.push(format!("{}:{}: {}", path.display(), number + 1, line.trim()));
+                    }
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    scan(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
+    assert!(
+        found.is_empty(),
+        "move these rights checks into the command's run: {found:#?}"
+    );
+}

@@ -7,9 +7,19 @@ pub mod identity;
 pub mod listeners;
 pub mod models;
 pub mod org;
+pub mod outbox;
+pub mod references;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
+pub mod spaces;
 pub mod testing;
+pub mod zones;
+
+// Own group, so slices that add a module above do not touch this line.
+pub mod registry;
+
+// Roles (#9), declared ahead of the slice (central-lists pattern).
+pub mod roles;
 
 pub use app::{configure, create};

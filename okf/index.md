@@ -23,8 +23,14 @@ okf_version: "0.2"
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
 * [Identity](/architecture/identity.md) - sign-in through OIDC, local accounts for test and demo, account kinds, sessions, red-team
 * [Organisation units and institutes](/architecture/organisation.md) - one tree, levels as data, visibility between institutes, central and decentral editing, REST endpoints
+* [References and badges](/architecture/references.md) - typed IDs like WI-405, badge resolvers per type, short info, links on both sides, no leak of hidden data
+* [Event log per artifact](/architecture/event-log.md) - append-only history: who, what, when, before/after; GitLab time stamps; refused by the database on change
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
+* [Registry, REST and MCP parity](/architecture/registry.md) - commands, views and switches registered by bundles; one command for REST and MCP; the MCP endpoint
+* [Runtime self-registration](/architecture/patterns/runtime-self-registration.md) - inventory::submit! instead of shared route and tool lists
 * [Registration by directory](/architecture/patterns/registration-by-directory.md) - a new entry is a new file; a build script generates the list
+* [Central lists stay alone](/architecture/patterns/central-lists.md) - a change of a mod list or route file stays alone; modules are declared first as stubs
+* [Spaces](/architecture/spaces.md) - one space per team, services as sections, class of a space, slots that bundles fill, navigation
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
 # AI control
@@ -33,6 +39,7 @@ okf_version: "0.2"
 
 # Operations
 
+* [Standing rules](/ops/standing-rules.md) - read first: every problem becomes a deterministic test or CI check; build threads only from the queue
 * [How we work](/ops/workflow.md) - roles, issues and labels, pull requests, review, merge, release, Renovate; adapted from nova-imperium
 * [Repository layout and bundles](/ops/bundles.md) - Laravel application at the root, framework-free core, one Laravel package per bundle
 * [Laravel for Rust](/ops/laravel.md) - framework version, conventions, commands, where it conflicts with the bundle layout
@@ -40,6 +47,7 @@ okf_version: "0.2"
 * [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
+* [Container image and Compose](/ops/docker.md) - scratch image, own CLI as entry point, NAME_FILE secrets, image checks in CI
 * [Merge conflicts](/ops/merge-conflicts.md) - cargo xtask conflicts: pairwise conflicts of open pull requests, when a PR fails, ratchet
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
@@ -48,4 +56,5 @@ okf_version: "0.2"
 # Log
 
 * [2026-12-08 repository setup](/log/2026-12-08-repo-setup.md) - scaffold, tooling, CI
+* [2026-12-08 scratch image](/log/2026-12-08-scratch-image.md) - scratch image with the own CLI, secrets as files, image checks
 * [2026-12-08 requirements analysis](/log/2026-12-08-requirements-analysis.md) - first version of this bundle
