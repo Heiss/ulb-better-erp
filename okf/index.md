@@ -20,7 +20,7 @@ okf_version: "0.2"
 * [Rust stack](/architecture/stack.md) - framework, data, sandbox, MCP, tests, mapped from the reference project [V]
 * [DocTypes](/architecture/doctypes.md) - user-adaptable document types as a bundle, data in jsonb, no runtime DDL
 * [Security zones](/architecture/zones.md) - zone N and zone V3 for personnel data: two deployments of one code base, separate stores, network separation
-* [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, n8n node, signed webhooks, document workflow engine
+* [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 
 # AI control
