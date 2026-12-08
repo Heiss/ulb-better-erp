@@ -1,0 +1,13 @@
+//! Small core of ULB-BETTER-ERP, free of the web framework.
+//!
+//! It holds the bundle contract ([`Bundle`]) and the resolution of the
+//! dependencies between bundles ([`resolve`]). A bundle crate under
+//! `crates/bundles/<key>/` implements [`Bundle`] next to its Laravel
+//! `ServiceProvider`; the application checks the declared dependencies with
+//! [`resolve`] before it registers the providers in that order
+//! (`okf/ops/bundles.md`). Time comes from Laravel (`laravel::now()`, and
+//! `app.travel()` in tests), never from the system clock.
+
+mod bundle;
+
+pub use bundle::{Bundle, BundleKey, ResolveError, resolve};

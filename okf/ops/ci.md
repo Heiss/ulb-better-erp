@@ -1,0 +1,85 @@
+---
+type: Policy
+title: CI, gates and ratchets
+description: The CI jobs, the required CI Gate, mutation floors, what runs when, and the repository settings only the owner sets.
+tags: [ci, gates, mutation, ratchets, security]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
+---
+
+# The CI Gate
+
+* **[V]** `.github/workflows/ci.yml`, job **CI Gate**, is the one required
+  check (as in the reference). It passes only when every job succeeded, or
+  was skipped because the change touches documentation only (`okf/`,
+  `changes/`, top-level Markdown, issue and PR templates). Mutation may be
+  skipped on a push to `main`.
+* Jobs:
+
+| Job | Checks |
+|---|---|
+| Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`; `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change |
+| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` against PostgreSQL 18 |
+| Frontend | `npm run types:check`, `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
+| E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
+| Mutation (changed code) | `cargo mutants --in-diff` on the lines the PR changes, then `cargo xtask mutation-gate` |
+| Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
+
+* Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;
+  `security-extended`), `mutation-nightly.yml` (whole workspace in 4
+  shards, 02:23 UTC).
+
+# Quality limits
+
+* **[V]** Crates of this repository (`crates/*`) use the workspace lints:
+  clippy `all` denied, `pedantic` warned (and so failing under
+  `-D warnings`), cognitive complexity ≤ 10 and functions ≤ 50 lines
+  (`clippy.toml`, mirroring the ESLint limits of the reference),
+  `unwrap_used` denied outside tests, `unsafe_code` forbidden.
+* **[V]** The application crate at the root keeps the skeleton's clippy
+  defaults until its first own code; then it moves to the workspace lints.
+
+# Mutation floors
+
+* **[V]** cargo-mutants replaces Stryker. Score of a file = caught /
+  (caught + missed + timeout); unviable mutants do not count.
+* **[V]** Floors per file in `mutation-floors.txt`: a file not listed must
+  reach **80 %**; a security file gets a line with **90 %**; no file is
+  asked for more than **95 %** (reference #338). Floors are raised from the
+  report of a full nightly run, never lowered by hand; a raise of a floor
+  only by the owner with the label `owner-review`.
+* **[V]** Excluded from mutation (`.cargo/mutants.toml`): entry points
+  (`src/main.rs`, `crates/xtask/src/main.rs`, `build.rs`) and named
+  equivalent mutants, each with its reason.
+* State 2026-12-08: `ulb-core` and `xtask`, 93 mutants, 92 caught,
+  1 unviable, 0 missed.
+
+# Ratchets and budgets
+
+* **[V]** Same rule as the reference: a ratchet file lists today's findings;
+  a new finding fails, a removed one is taken off in the same PR; only the
+  owner raises a line (`owner-review`). No ratchet file exists yet: the
+  code base starts clean, so every check starts as a hard error.
+
+# Repository settings the owner sets
+
+Claude does not change repository settings. To do in GitHub, by the owner:
+
+1. Branch protection or ruleset on `main`: pull request required, required
+   check **CI Gate** (and CodeQL), squash merge only, no force push.
+2. Merge queue on `main` (group size 1), auto-merge allowed.
+3. Install the Renovate app on the repository.
+4. Create the labels of [How we work](/ops/workflow.md#issues).
+5. Enable Dependabot alerts and secret scanning (public repository).
+
+# Open
+
+* **[U]** Check "Sources of decisions" (every PR names an issue with a
+  `Geklärt` comment) is not built yet.
+* **[U]** Release workflow (release PR from fragments, CalVer, tag, image to
+  ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
+  85 % branches) and the accessibility check (axe) are not built yet; they
+  follow in their own PRs.
+* **[U]** CI time budget (reference: about 5 minutes per PR) is not
+  measured yet; the Laravel build is the expected long pole.

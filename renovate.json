@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "minimumReleaseAge": "3 days",
+  "timezone": "UTC",
+  "automerge": false,
+  "platformAutomerge": false,
+  "rebaseWhen": "conflicted",
+  "packageRules": [
+    {
+      "description": "A major update waits for the owner's tick in the Dependency Dashboard (okf/ops/workflow.md).",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Below 1.0 a minor update counts like a major one; this covers laravel-rust 0.x.",
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "<1.0.0",
+      "dependencyDashboardApproval": true
+    }
+  ],
+  "vulnerabilityAlerts": {
+    "description": "Security pull requests do not wait for approval and are never merged by Renovate itself.",
+    "dependencyDashboardApproval": false,
+    "automerge": false,
+    "labels": ["security"],
+    "rebaseWhen": "behind-base-branch"
+  },
+  "customManagers": [
+    {
+      "description": "gitleaks, run by docker in the CI.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": ["(?<depName>zricethezav/gitleaks):(?<currentValue>v?[0-9][0-9.]*)"],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

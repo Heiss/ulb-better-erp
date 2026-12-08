@@ -1,0 +1,4 @@
+# Per-file floors of the mutation score (cargo xtask mutation-gate).
+# <path> <percent>. A file not listed must reach 80 %; a security file 90 %;
+# no file is asked for more than 95 %. Floors are raised from the report of a
+# full CI run, never lowered by hand (okf/ops/ci.md).
