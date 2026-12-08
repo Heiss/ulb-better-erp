@@ -1,0 +1,160 @@
+name: Mutation tests (complete)
+
+# The complete cargo-mutants run of the workspace in 12 shards, as in the
+# reference project (nova-imperium, mutation.yml). It runs every night on main
+# as the safety net, and for the release pull request; pull requests, the
+# merge queue and pushes to main run no mutation tests (owner, 2026-12-08;
+# okf/ops/ci.md). ci.yml calls it for a pull request whose head is release/*;
+# "Run workflow" runs it on any branch by hand. A red night on main opens or
+# updates one issue; that issue is fixed first, before other work.
+on:
+    schedule:
+        - cron: '23 2 * * *'
+    workflow_call:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+env:
+    CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: 0
+    DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+
+jobs:
+    mutation-shard:
+        name: Mutation tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 120
+        strategy:
+            fail-fast: false
+            matrix:
+                # The number of shards lives here only; cargo-mutants numbers
+                # them from 0 (`--shard k/n`).
+                shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+              with:
+                  tool: cargo-mutants
+            # Missed mutants are judged by the gate job, not by the exit code.
+            - name: Mutate shard ${{ matrix.shard }}
+              env:
+                  SHARD: ${{ matrix.shard }}
+                  TOTAL: ${{ strategy.job-total }}
+              run: cargo mutants --workspace --shard "$SHARD/$TOTAL" --no-shuffle || [ $? -eq 2 ]
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: mutation-shard-${{ matrix.shard }}
+                  path: mutants.out/outcomes.json
+                  if-no-files-found: error
+                  overwrite: true
+                  retention-days: 7
+
+    # The same gate as the reference: total score (80 %) and every file floor
+    # on the merged report. The shard reports are kept as the artifact
+    # "mutation-report" for 30 days: the source for raising the floors.
+    mutation:
+        name: Mutation tests (complete)
+        needs: mutation-shard
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        outputs:
+            gate: ${{ steps.gate.outcome }}
+        permissions:
+            contents: read
+            issues: write # the issue for a file below its floor (last step)
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - uses: actions/download-artifact@v8
+              with:
+                  pattern: mutation-shard-*
+                  path: reports
+            - name: Total score and no file below its floor (mutation-floors.txt)
+              id: gate
+              run: cargo xtask mutation-gate reports/*/outcomes.json
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: mutation-report
+                  path: reports
+                  overwrite: true
+                  retention-days: 30
+            # A file a pull request lowered is found here, since pull
+            # requests run no mutation tests. One issue, updated every night
+            # until the run is green. Only the schedule on main.
+            - name: Open or update the issue for the files below their floor
+              if: always() && steps.gate.outcome == 'failure' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+                  TITLE: Mutation floor missed on main
+              run: |
+                  # The gate has failed already: its exit code does not count here.
+                  cargo xtask mutation-gate reports/*/outcomes.json 2>&1 | sed 's/^/- /' > failures.txt || true
+                  {
+                    printf 'The nightly complete mutation run of main (%s) found a file below its floor in mutation-floors.txt, or a total below 80 %%:\n\n' "$RUN"
+                    cat failures.txt
+                    printf '\nPull requests run no mutation tests, so this run finds weak tests. Raise the tests of the file, or revert the change that lowered it. Updated every night until the run is green; close this issue when it is.\n'
+                  } > body.md
+                  number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+                  if [ -z "$number" ]; then
+                    gh issue create --title "$TITLE" --body-file body.md --label blocks-ci
+                  else
+                    gh issue edit "$number" --body-file body.md
+                  fi
+
+    # A night that fails before the gate (a shard, the merge) opens its own
+    # issue, so floors are never hidden behind a broken run (reference #844).
+    failure-issue:
+        name: Issue for a night that failed before the gate
+        needs: [mutation-shard, mutation]
+        if: >-
+            always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+            (needs.mutation-shard.result == 'failure' ||
+            (needs.mutation.result == 'failure' && needs.mutation.outputs.gate != 'failure'))
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            issues: write # the issue for a run that failed before the gate
+        steps:
+            - name: Open or update the issue for the failed run
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+                  TITLE: Nightly mutation run failed before the gate
+                  SHARDS: ${{ needs.mutation-shard.result }}
+                  MERGE: ${{ needs.mutation.result }}
+              run: |
+                  {
+                    printf 'The nightly complete mutation run of main (%s) failed before the gate, so no file was checked against its floor:\n\n' "$RUN"
+                    printf -- '- Mutation shards: %s\n- Merge and gate job: %s\n' "$SHARDS" "$MERGE"
+                    printf '\nFind the failing step in the log of the run. Updated every night until the run is green; close this issue when it is.\n'
+                  } > body.md
+                  number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+                  if [ -z "$number" ]; then
+                    gh issue create --title "$TITLE" --body-file body.md --label blocks-ci
+                  else
+                    gh issue edit "$number" --body-file body.md
+                  fi
