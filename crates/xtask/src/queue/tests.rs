@@ -219,7 +219,7 @@ fn the_bundle_wave_of_the_build_order_is_the_default() {
 }
 
 #[test]
-fn a_bundle_being_built_takes_no_second_issue() {
+fn slices_of_a_bundle_being_built_stay_buildable_unless_blocked() {
     let data = snapshot(
         vec![
             issue(1, &["ready", "bundle:chat"]),
@@ -228,14 +228,11 @@ fn a_bundle_being_built_takes_no_second_issue() {
         ],
         vec![],
     );
-    assert_eq!(reasons_of(&data, 1), vec!["bundle `chat` busy with #2"]);
-    let mut pulls = vec![pull(9, "claude/chat-4")];
-    pulls[0].closes = vec![];
-    let by_pull = snapshot(
-        vec![issue(1, &["ready", "bundle:chat"]), issue(4, &["bundle:chat"])],
-        pulls,
-    );
-    assert_eq!(reasons_of(&by_pull, 1), vec!["bundle `chat` busy with #4"]);
+    assert_eq!(reasons_of(&data, 1), Vec::<String>::new());
+    let mut waiting = issue(1, &["ready", "bundle:chat"]);
+    waiting.blocked_by = vec![2];
+    let blocked = snapshot(vec![waiting, issue(2, &["in progress", "bundle:chat"])], vec![]);
+    assert_eq!(reasons_of(&blocked, 1), vec!["blocked by #2"]);
 }
 
 #[test]
@@ -405,7 +402,8 @@ fn own_pull_requests_need_room_and_come_before_new_work() {
     ];
     let queue = build_queue(&snapshot(issues.clone(), pulls.clone()));
     let names: Vec<&str> = queue.packages.iter().map(|work| work.name.as_str()).collect();
-    assert_eq!(names, vec!["issue-12", "pr-2"]);
+    assert_eq!(names, vec!["issue-12", "pr-2", "issue-10", "issue-11"]);
+    assert_eq!(queue.pulls.limit, 6);
     assert_eq!(queue.packages[1].kind, PackageKind::Pull);
     assert_eq!(queue.packages[1].note, "finish it and mark it ready for review");
     assert_eq!(queue.packages[1].reason, "open pull request: draft");
@@ -413,7 +411,7 @@ fn own_pull_requests_need_room_and_come_before_new_work() {
         (queue.pulls.owned, queue.pulls.room, queue.pulls.next),
         (3, true, Some(1))
     );
-    pulls.push(pull(5, "claude/p5"));
+    pulls.extend((5..=7).map(|number| pull(number, &format!("claude/p{number}"))));
     let full = build_queue(&snapshot(issues.clone(), pulls.clone()));
     let names: Vec<&str> = full.packages.iter().map(|work| work.name.as_str()).collect();
     assert_eq!(names, vec!["issue-12", "pr-2"]);
@@ -431,7 +429,7 @@ fn own_pull_requests_need_room_and_come_before_new_work() {
 }
 
 #[test]
-fn at_most_four_packages_one_per_bundle() {
+fn at_most_four_packages_and_slices_of_one_bundle_in_parallel() {
     let issues = vec![
         issue(1, &["ready", "bundle:chat", "wave:2"]),
         issue(2, &["ready", "bundle:chat", "wave:3"]),
@@ -442,15 +440,16 @@ fn at_most_four_packages_one_per_bundle() {
     ];
     let queue = build_queue(&snapshot(issues, vec![]));
     let names: Vec<&str> = queue.packages.iter().map(|work| work.name.as_str()).collect();
-    assert_eq!(names, vec!["issue-1", "issue-3", "issue-4", "issue-5"]);
+    assert_eq!(names, vec!["issue-1", "issue-2", "issue-3", "issue-4"]);
     assert_eq!((queue.builders.limit, queue.builders.free), (4, 4));
+    assert_eq!(queue.packages[1].bundle.as_deref(), Some("chat"));
     assert_eq!(queue.phase, Phase::Build);
     assert_eq!(queue.packages[0].bundle.as_deref(), Some("chat"));
     assert_eq!(queue.packages[0].branch.as_deref(), Some("claude/issue-1-1"));
     assert_eq!(queue.packages[0].stage, Some(3));
     assert_eq!(queue.packages[0].note, "one slice of bundle `chat`: one pull request");
     assert_eq!(
-        queue.packages[1].note,
+        queue.packages[2].note,
         "one issue: no other buildable issue of its domain in this stage and wave"
     );
 }
@@ -613,7 +612,7 @@ fn same_snapshot_same_queue_and_markdown() {
     let data = snapshot(issues, pulls);
     let text = super::render::markdown(&build_queue(&data));
     assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
-    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 4\nBuilders: 0 of 4 (4 free)\n\n## Packages\n\n\
+    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 6\nBuilders: 0 of 4 (4 free)\n\n## Packages\n\n\
 1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
 2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
 ## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
@@ -638,7 +637,7 @@ fn markdown_lists_every_section() {
     let mut forgotten = issue(4, &["in progress"]);
     forgotten.progress_since = Some("2026-12-01T00:00:00Z".to_owned());
     let late = issue(5, &["bundle:work-items", "wave:2"]);
-    let mut pulls: Vec<Pull> = (6..=9)
+    let mut pulls: Vec<Pull> = (6..=11)
         .map(|number| pull(number, &format!("claude/z{number}")))
         .collect();
     pulls[0].ci_gate = CiGate::Pending;
@@ -648,7 +647,7 @@ fn markdown_lists_every_section() {
     )));
     for part in [
         "Phase: **idle**",
-        "Own pull requests: 4 of 4 (no room)",
+        "Own pull requests: 6 of 6 (no room)",
         "## Order of the buildable work\n\n- #3 Issue 3 (stage 3, wave 1, bundle board: ready, Geklärt)",
         "## Clarify next (ready without Geklärt)\n\n#1\n",
         "## Questions for the owner\n\n- #2 Issue 2: 1. which?",

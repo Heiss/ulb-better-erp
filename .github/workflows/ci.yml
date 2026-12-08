@@ -262,10 +262,33 @@ jobs:
                   tool: cargo-deny
             - run: cargo deny check advisories bans sources
 
+    conflicts:
+        name: Merge conflicts
+        # Only a pull request has others to conflict with; the queue and main skip it.
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        permissions:
+            contents: read
+            pull-requests: read
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            # Pairwise git merge-tree of all open pull requests (okf/ops/merge-conflicts.md).
+            - name: Conflicts with older open pull requests
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PR: ${{ github.event.pull_request.number }}
+              run: cargo xtask conflicts --pr "$PR" --summary "$GITHUB_STEP_SUMMARY"
+
     gate:
         name: CI Gate
         if: always()
-        needs: [changes, docs, rust, frontend, e2e, mutation, security]
+        needs: [changes, docs, rust, frontend, e2e, mutation, security, conflicts]
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
@@ -279,7 +302,7 @@ jobs:
                     case "$result" in
                       success) ;;
                       skipped)
-                        if [ "$CODE" = "true" ] && [ "$job" != "mutation" ]; then
+                        if [ "$CODE" = "true" ] && [ "$job" != "mutation" ] && [ "$job" != "conflicts" ]; then
                           echo "::error::$job was skipped although code changed"; exit 1
                         fi ;;
                       *) echo "::error::$job: $result"; exit 1 ;;
