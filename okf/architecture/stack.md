@@ -41,7 +41,7 @@ All entries are **[V]** unless marked. Versions were checked on 2026-12-08.
 | Jobs | the framework's queue (database table) | Outbox, mail intake, GitLab webhook processing |
 | GitLab | REST + GraphQL client, webhooks into a read model | GRD-01 with TKT-04 speed (C2) |
 | Mail and calendar | the platform speaks SMTP and Exchange itself [E owner 2026-12-08]: SMTP out (framework mail [U: driver]), Exchange as client via EWS or Graph (Q7); Stalwart 1.2 as Exchange stand-in in CI [^stalwart] [U] | C4 |
-| JS sandbox | `deno_core` (V8) per run in an isolated worker process/container, tools as ops only | AUT-06 JavaScript [E], AUT-07 isolation [E]; the prototype assumed a Deno-like runtime |
+| JS sandbox | QuickJS via `rquickjs`, one isolated worker process per run, tools as host functions only [D] | AUT-06 JavaScript [E], AUT-07 isolation [E]; builds for musl, so the image can be `scratch` (DEP-03, [Deployment](/ops/deployment.md) P1) |
 | MCP | `rmcp` 3.x [^rmcp], streamable HTTP, rights of the calling person | GRD-14 [E] |
 | Config | fails hard on an invalid value, `NAME` and `NAME_FILE` exclusive | As nova-imperium [E there] |
 
