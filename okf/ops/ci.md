@@ -53,7 +53,11 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   (`src/main.rs`, `crates/xtask/src/main.rs`, `build.rs`) and named
   equivalent mutants, each with its reason.
 * State 2026-12-08: `ulb-core` and `xtask`, 93 mutants, 92 caught,
-  1 unviable, 0 missed.
+  1 unviable, 0 missed. The skeleton's example and configuration files
+  (`src/config/cors.rs`, `src/console/`, `src/http/middleware/`,
+  `src/listeners/mod.rs`, `src/routes/channels.rs`) have no tests; they
+  are listed in `mutation-floors.txt` at their measured 0 % as a baseline
+  **[V]**, raised when they get tests or are replaced.
 
 # Ratchets and budgets
 
@@ -81,5 +85,11 @@ Claude does not change repository settings. To do in GitHub, by the owner:
   ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
   85 % branches) and the accessibility check (axe) are not built yet; they
   follow in their own PRs.
+* **[V]** Security zones ([zones](/architecture/zones.md)): once the first
+  V3-only bundle exists, a job builds and tests both zones (default = N,
+  `--features zone-v3`), a check fails when the dependency tree of the N
+  build (`cargo tree`) contains a V3 bundle crate, and the stack smoke test
+  proves that zone N cannot reach the stores of zone V3. Not built yet: no
+  bundle exists.
 * **[U]** CI time budget (reference: about 5 minutes per PR) is not
   measured yet; the Laravel build is the expected long pole.
