@@ -8,6 +8,10 @@ use ulb_core::identity::AccountKind;
 
 const PASSWORD: &str = "correct horse battery";
 
+fn without_local_accounts() -> Application {
+    app::testing::configure().with_env("AUTH_LOCAL_ACCOUNTS", "false").create()
+}
+
 fn local_accounts() -> Application {
     app::testing::configure()
         .with_env("AUTH_LOCAL_ACCOUNTS", "true")
@@ -27,7 +31,7 @@ async fn guests_are_sent_to_the_login_page(app: Application) {
     app.get("/").await.assert_redirect_to("/login");
 }
 
-#[laravel::test]
+#[laravel::test(app = without_local_accounts)]
 async fn the_login_page_offers_no_password_form_unless_local_accounts_are_on(app: Application) {
     app.get("/login")
         .await
@@ -38,7 +42,7 @@ async fn the_login_page_offers_no_password_form_unless_local_accounts_are_on(app
         .equals("oidc", false);
 }
 
-#[laravel::test]
+#[laravel::test(app = without_local_accounts)]
 async fn password_sign_in_is_off_unless_local_accounts_are_on(app: Application) -> laravel::Result<()> {
     let user = account(AccountKind::Staff).await?;
 
@@ -165,6 +169,7 @@ async fn an_account_disabled_while_signed_in_is_signed_out(app: Application) -> 
         .with_cookies_from(&response)
         .await
         .assert_redirect_to("/login")
+        .assert_session_has("status", app::http::handlers::auth::BLOCKED)
         .assert_guest();
 
     Ok(())
@@ -292,4 +297,22 @@ async fn guests_share_no_user(app: Application) {
         .await
         .assert_inertia()
         .equals("auth.user", serde_json::Value::Null);
+}
+
+#[laravel::test]
+async fn requesters_are_stored_without_password_or_provider(app: Application) -> laravel::Result<()> {
+    let requester = create!(User {
+        name: "Mail Requester",
+        email: "requester@example.test",
+        kind: AccountKind::Requester.as_str(),
+    })
+    .await?;
+
+    assert!(requester.password.is_none());
+    assert!(requester.provider.is_none());
+    assert_eq!(requester.account_kind(), AccountKind::Requester);
+    assert!(requester.may_sign_in().is_err());
+    app.assert_model_exists(&requester).await;
+
+    Ok(())
 }

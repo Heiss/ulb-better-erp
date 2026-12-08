@@ -23,9 +23,11 @@ sources:
 
 # Design
 
-Code: rules in `crates/core/src/identity.rs` (framework-free), the rest in
-the application crate, because only the application can register an
-authentication guard ([bundles](/ops/bundles.md)).
+Code: the rules bundles share (account kinds, `normalize_email`) in
+`crates/core/src/identity.rs` (framework-free); everything only the sign-in
+uses (throttles, provider settings, accounts of the provider) in the
+application crate, `src/identity/`, because only the application can
+register an authentication guard ([bundles](/ops/bundles.md)).
 
 * **Framework first [D]:** Laravel's session guard, `Auth::validate` and
   `Auth::login` (new session ID on sign-in), `logout` (new session ID and
@@ -33,18 +35,30 @@ authentication guard ([bundles](/ops/bundles.md)).
   OIDC (state, PKCE, code exchange). Nothing of this is rebuilt.
 * **Account kinds [D]** (`users.kind`): `staff`, `stakeholder`,
   `requester`. Only `staff` may hold GitLab rights
-  (`AccountKind::may_hold_gitlab_rights`, to be used by gitlab-sync);
+  (`AccountKind::may_hold_gitlab_rights`). Enforcing it, the technical
+  GitLab account and the audit naming the person (C6) belong to gitlab-sync
+  (#18), which must call this function;
   requesters never sign in; an unknown stored value reads as `requester`.
   Roles and organisation units come from their own slices; the kind is not
   a role.
 * **OIDC [D]:** one provider named `oidc`; `OIDC_AUTHORIZE_URL`,
   `OIDC_TOKEN_URL`, `OIDC_USERINFO_URL` (all or none, `https://` except
   localhost; an invalid setting stops the start), `OIDC_CLIENT_ID`,
-  `OIDC_CLIENT_SECRET` or `OIDC_CLIENT_SECRET_FILE`. Profile from the user
+  `OIDC_CLIENT_SECRET`. `OIDC_CLIENT_SECRET_FILE` works once the
+  `NAME_FILE` allow-list of the Docker work (#113, #110) contains it [U]. Profile from the user
   info endpoint. Without the settings the routes answer `404`.
 * **First sign-in [D]:** creates a `stakeholder` without password, only with
   a verified address. A returning user is found by provider and subject,
   never by address. Staff is granted by an administrator (later: roles).
+  This deviates from C6 ("the GitLab instance is the OIDC provider for
+  teams, local accounts for stakeholders"): the provider cannot tell staff
+  from stakeholders, so the fewest rights come first [D].
+* **Requesters (TKT-11, "requesters with Uni login or mail") [D]:** a
+  requester created from a mail (no password, no provider) who later signs
+  in with the organisation's login is taken over by the provider's verified
+  address and becomes a `stakeholder`. This is the only match by address;
+  the provider is the organisation's own (C6), whose administrators are
+  trusted (social-login.md warning).
 * **Local accounts [D]:** password sign-in only with
   `AUTH_LOCAL_ACCOUNTS=true` (default off; on in `.env.example`, test and
   demo). Created by `user:create <email> <name> --kind staff|stakeholder
@@ -62,11 +76,11 @@ authentication guard ([bundles](/ops/bundles.md)).
 | I1 | Session fixation: a session ID planted before sign-in | Sign-in regenerates the ID; the planted session stays a guest | `a_session_known_before_sign_in_is_not_signed_in` |
 | I2 | CSRF on sign-in or sign-out | `PreventRequestForgery` in the web group (Sec-Fetch-Site or token); sign-out is POST only | framework; e2e posts with the XSRF token |
 | I3 | Password guessing | Failures count against address+IP 5/min, IP 50/min, address 20/h; success clears only address+IP | `five_failures_a_minute_...`, `a_success_clears_only_...` |
-| I4 | Account takeover through the IdP by address (IdP admin sets a victim's address) | Never link by address; a taken address is refused | `an_existing_account_is_never_linked_by_address` |
+| I4 | Account takeover through the IdP by address (IdP admin sets a victim's address) | Never link by address; a taken address is refused. Exception: requesters known only by mail (no password, no provider), who hold no more than their own requests | `an_existing_account_is_never_linked_by_address`, `a_requester_with_a_password_is_not_matched_by_address` |
 | I5 | Account enumeration | One message for unknown address, wrong password, disabled and requester accounts | `refused_accounts_get_the_same_answer_...` |
 | I6 | Forged callback, replayed state | Social login checks state against the session (`403`) | `a_callback_without_a_started_login_is_refused` |
-| I7 | A disabled account keeps its session | Middleware signs it out on the next request | `an_account_disabled_while_signed_in_is_signed_out` |
-| I8 | Secrets in env, logs or props | Client secret via `NAME_FILE` allow-list (#113); `Password` type keeps passwords out of logs; password, token and kind fields are `serde(skip)` | `pages_share_only_the_safe_fields_...` |
+| I7 | A disabled account keeps its session | Middleware signs it out on the next request and clears the Inertia history | `an_account_disabled_while_signed_in_is_signed_out` |
+| I8 | Secrets in env, logs or props | Client secret via the `NAME_FILE` allow-list (#113, [U] until it lists it); the e2e password is a fixture of the CI test database only; `Password` type keeps passwords out of logs; password, token and kind fields are `serde(skip)` | `pages_share_only_the_safe_fields_...` |
 | I9 | Plain-HTTP or half-configured IdP | Start fails | `a_plain_http_provider_stops_the_start` |
 | I10 | Local accounts left on in production | Default off; [U] no guard that refuses `true` with `APP_ENV=production` yet | - |
 | I11 | Lock-out of a person by failing on their address (address limit 20/h) | Accepted for local accounts (test and demo only); OIDC users are not affected | - |
@@ -83,4 +97,9 @@ which this design leaves room for (no remember-me cookie).
 
 * [U] Who grants `staff` to an IdP account: an admin page or the roles
   slice; until then `user:create` or the database.
-* Login texts move into the shell's i18n module (#15) once both are on main.
+* Login texts (`Login.tsx` and the messages in
+  `src/http/handlers/auth/mod.rs`) move into the shell's i18n module (#15)
+  once both are on main.
+* [U] The OIDC button and the callback messages have feature tests only;
+  a Playwright test needs a stand-in identity provider in CI (with the
+  compose work, #110).

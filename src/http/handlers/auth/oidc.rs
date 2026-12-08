@@ -3,6 +3,7 @@ use laravel::auth::social::{self, Provider};
 use laravel::config::Section;
 use laravel::prelude::*;
 
+use super::login;
 use crate::config::identity::Identity;
 use crate::http::handlers::welcome;
 use crate::identity::{NoAccount, OIDC, account_for};
@@ -40,7 +41,7 @@ pub async fn callback(auth: Auth<User>, identity: Section<Identity>) -> laravel:
         }
     };
     if user.may_sign_in().is_err() {
-        return Ok(refused("Dieses Konto ist für die Anmeldung gesperrt."));
+        return Ok(refused(super::BLOCKED));
     }
 
     auth.login(&user).await?;
@@ -49,5 +50,5 @@ pub async fn callback(auth: Auth<User>, identity: Section<Identity>) -> laravel:
 }
 
 fn refused(message: &str) -> Redirect {
-    Redirect::to("/login").with("status", message)
+    redirect!(login::show).with("status", message)
 }

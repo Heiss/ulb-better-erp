@@ -1,5 +1,5 @@
+use crate::identity::{self, OidcConfigError, OidcEndpoints};
 use laravel::config::Section;
-use ulb_core::identity::{self, OidcConfigError, OidcEndpoints};
 
 /// Sign-in settings (okf/architecture/identity.md). The client ID and
 /// secret of the identity provider are read by Laravel's social login from

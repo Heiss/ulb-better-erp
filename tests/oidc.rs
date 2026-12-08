@@ -169,3 +169,67 @@ fn a_plain_http_provider_stops_the_start() {
         .with_env("OIDC_USERINFO_URL", "https://idp.example.test/userinfo")
         .create();
 }
+
+#[laravel::test(app = with_idp)]
+async fn a_requester_known_by_mail_signs_in_with_the_organisation_login(app: Application) -> laravel::Result<()> {
+    // As the mail gateway will store a requester: no password, no provider.
+    let requester = create!(User {
+        name: "Mail Requester",
+        email: "requester@example.test",
+        kind: AccountKind::Requester.as_str(),
+    })
+    .await?;
+    let _idp = social::fake().with(
+        "oidc",
+        social::User::fake("sub-6").verified_email("Requester@Example.test"),
+    );
+
+    app.get("/auth/oidc/callback")
+        .await
+        .assert_redirect_to("/")
+        .assert_authenticated_as(&requester);
+
+    let user = User::find(requester.id).await?.expect("same account");
+    assert_eq!(user.account_kind(), AccountKind::Stakeholder);
+    assert_eq!(user.provider_id.as_deref(), Some("sub-6"));
+    app.assert_database_count("users", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = with_idp)]
+async fn a_requester_with_a_password_is_not_matched_by_address(app: Application) -> laravel::Result<()> {
+    let requester = User::factory().of_kind(AccountKind::Requester).create().await?;
+    let _idp = social::fake().with("oidc", social::User::fake("sub-7").verified_email(&requester.email));
+
+    app.get("/auth/oidc/callback")
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    app.assert_database_missing("users", json!({ "provider_id": "sub-7" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test(app = with_idp)]
+async fn a_disabled_requester_known_by_mail_stays_out(app: Application) -> laravel::Result<()> {
+    create!(User {
+        name: "Mail Requester",
+        email: "blocked@example.test",
+        kind: AccountKind::Requester.as_str(),
+        disabled_at: laravel::now(),
+    })
+    .await?;
+    let _idp = social::fake().with(
+        "oidc",
+        social::User::fake("sub-8").verified_email("blocked@example.test"),
+    );
+
+    app.get("/auth/oidc/callback")
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    Ok(())
+}

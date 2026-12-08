@@ -3,13 +3,13 @@ use laravel::config::Section;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
+use laravel::rate_limit;
 use laravel::validation::{ValidRequest, invalid};
-use ulb_core::identity::{self, Throttle, Window};
 
 use super::FAILED;
 use crate::config::identity::Identity;
 use crate::http::handlers::welcome;
+use crate::identity;
 use crate::models::User;
 
 #[laravel::input]
@@ -36,7 +36,7 @@ pub async fn show(identity: Section<Identity>) -> Page {
 }
 
 /// Signs in a local account. Failures count against three limits
-/// (`ulb_core::identity::sign_in_throttles`); a refused account gets the
+/// (`crate::identity::sign_in_throttles`); a refused account gets the
 /// same answer as a wrong password.
 pub async fn store(
     auth: Auth<User>,
@@ -47,13 +47,13 @@ pub async fn store(
 
     let throttles = identity::sign_in_throttles(&login.email, &login.request().ip().to_string());
     for throttle in &throttles {
-        rate_limit::check(&throttle.key, limit(throttle)).await??;
+        rate_limit::check(&throttle.key, throttle.limit()).await??;
     }
 
     let user = auth.validate(&login.email, &login.password).await?;
     let Some(user) = user.filter(|user| user.may_sign_in().is_ok()) else {
         for throttle in &throttles {
-            rate_limit::hit(&throttle.key, limit(throttle)).await?;
+            rate_limit::hit(&throttle.key, throttle.limit()).await?;
         }
         invalid!(email => FAILED);
     };
@@ -64,11 +64,4 @@ pub async fn store(
     auth.login(&user).await?;
 
     Ok(Redirect::intended(welcome::show, ()))
-}
-
-const fn limit(throttle: &Throttle) -> Limit {
-    match throttle.window {
-        Window::Minute => Limit::per_minute(throttle.max_failures),
-        Window::Hour => Limit::per_hour(throttle.max_failures),
-    }
 }

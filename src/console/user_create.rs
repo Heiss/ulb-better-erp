@@ -2,7 +2,10 @@ use std::path::PathBuf;
 
 use laravel::console::{Console, command};
 use laravel::model::create;
-use ulb_core::identity::AccountKind;
+use ulb_core::identity::{AccountKind, normalize_email};
+
+/// The shortest password `user:create` accepts.
+const MIN_PASSWORD_CHARS: usize = 12;
 
 use crate::models::User;
 
@@ -22,7 +25,7 @@ pub async fn user_create(
     password_file: Option<PathBuf>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let email = email.trim().to_lowercase();
+    let email = normalize_email(&email);
     let Some(kind) = AccountKind::parse(&kind).filter(|kind| kind.can_sign_in()) else {
         console.error(format!("`--kind {kind}`: use staff or stakeholder."));
         return Ok(1);
@@ -35,12 +38,16 @@ pub async fn user_create(
     let password = match password_file {
         Some(path) => {
             let content = tokio::fs::read_to_string(&path).await?;
-            content.strip_suffix('\n').unwrap_or(&content).to_owned()
+            content
+                .strip_suffix("\r\n")
+                .or_else(|| content.strip_suffix('\n'))
+                .unwrap_or(&content)
+                .to_owned()
         }
         None => console.password("Password").required(true).await?,
     };
-    if password.chars().count() < 12 {
-        console.error("The password needs at least 12 characters.");
+    if password.chars().count() < MIN_PASSWORD_CHARS {
+        console.error(format!("The password needs at least {MIN_PASSWORD_CHARS} characters."));
         return Ok(1);
     }
 

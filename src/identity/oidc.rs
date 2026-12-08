@@ -1,6 +1,8 @@
 use laravel::auth::social::{self, Driver, Profile, Provider, Tokens};
-use laravel::model::create;
-use ulb_core::identity::{AccountKind, OidcEndpoints};
+use laravel::model::{create, update};
+use ulb_core::identity::{AccountKind, normalize_email};
+
+use super::OidcEndpoints;
 
 use crate::models::User;
 
@@ -10,7 +12,7 @@ pub const OIDC: &str = "oidc";
 /// Driver for the organisation's `OpenID` Connect provider. Laravel's social
 /// login handles state, PKCE and the code exchange; this driver names the
 /// endpoints and reads the profile from the user info endpoint.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Oidc {
     endpoints: Option<OidcEndpoints>,
 }
@@ -56,7 +58,8 @@ pub enum NoAccount {
     /// The provider sent no verified email address for a new account.
     NoVerifiedEmail,
     /// Another account already uses the address. Accounts are never linked
-    /// by email address (okf/architecture/identity.md, I4).
+    /// by email address, except requesters known only by mail
+    /// (okf/architecture/identity.md, I4).
     EmailTaken,
 }
 
@@ -73,11 +76,24 @@ pub async fn account_for(profile: &social::User) -> laravel::Result<Result<User,
         return Ok(Ok(user));
     }
 
-    let Some(email) = profile.verified_email().map(str::to_lowercase) else {
+    let Some(email) = profile.verified_email().map(normalize_email) else {
         return Ok(Err(NoAccount::NoVerifiedEmail));
     };
-    if User::first_where(User::email.eq(&email)).await?.is_some() {
-        return Ok(Err(NoAccount::EmailTaken));
+    if let Some(mut existing) = User::first_where(User::email.eq(&email)).await? {
+        if !is_mail_requester(&existing) {
+            return Ok(Err(NoAccount::EmailTaken));
+        }
+        // A requester known only by mail signs in with the organisation's
+        // login for the first time (TKT-11): the account is taken over by
+        // the provider's verified address and gets the first sign-in kind.
+        update!(existing {
+            kind: AccountKind::FIRST_SIGN_IN.as_str(),
+            provider: &provider,
+            provider_id: &profile.id,
+            email_verified_at: laravel::now(),
+        })
+        .await?;
+        return Ok(Ok(existing));
     }
 
     let user = create!(User {
@@ -91,4 +107,10 @@ pub async fn account_for(profile: &social::User) -> laravel::Result<Result<User,
     .await?;
 
     Ok(Ok(user))
+}
+
+/// A requester created from a mail: no password, no provider. Only such an
+/// account is ever matched by address (I4 in okf/architecture/identity.md).
+fn is_mail_requester(user: &User) -> bool {
+    user.account_kind() == AccountKind::Requester && user.password.is_none() && user.provider.is_none()
 }
