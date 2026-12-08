@@ -46,5 +46,8 @@ async fn answer(
     let params: Vec<(String, String)> = params.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let input = rules::rest_input(&params, Some(body)).map_err(|message| laravel::abort_with(422, message))?;
     let value = execute(command, user, input).await?;
+    if command.status == 204 {
+        return Ok(Response::new(()).with_status(204));
+    }
     Ok(Response::new(Json(value)).with_status(command.status))
 }

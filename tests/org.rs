@@ -1,12 +1,15 @@
 //! Organisation units and institutes over REST (#7). Visibility rules are
 //! decided in `okf/architecture/organisation.md`; the pure rules are tested
 //! in `crates/core/src/org_tests.rs`, these tests check that every endpoint
-//! applies them on the server.
+//! applies them on the server. Every endpoint is a registry command (#119),
+//! so the last section proves that MCP applies the same checks.
 
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+
+mod doors;
 
 /// A two-tier organisation: a central part and two institutes, with one
 /// user in the root, one in a central team and one in each institute.
@@ -588,5 +591,54 @@ async fn every_org_model_round_trips_through_postgres(_app: Application) -> lara
         (loaded.created_at, loaded.updated_at),
         (share.created_at, share.updated_at)
     );
+    Ok(())
+}
+
+// Both doors (#119) ----------------------------------------------------------
+
+/// Every organisation command answers alike over REST and MCP: the same
+/// status for reads, writes, `can_see` (404) and `can_manage` (403), and
+/// the same body for reads. Writes run twice (once per door), so their
+/// bodies differ in the id; only the status is compared.
+#[laravel::test]
+async fn rest_and_mcp_apply_the_same_checks(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let unit = |parent: u64, name: &str| json!({ "parent_id": parent, "kind_id": org.team_kind.id, "name": name });
+    let cases = [
+        ("org.units.index", json!({}), 200),
+        ("org.kinds.index", json!({}), 200),
+        ("org.units.show", json!({ "org_unit": org.institute_2.id }), 200),
+        ("org.units.show", json!({ "org_unit": 999_999 }), 404),
+        ("org.members.index", json!({ "org_unit": org.institute_1.id }), 200),
+        // can_see: another institute's members stay hidden.
+        ("org.members.index", json!({ "org_unit": org.institute_2.id }), 404),
+        ("org.shares.index", json!({}), 200),
+        ("org.units.store", unit(org.institute_1.id, "New team"), 201),
+        // can_manage: no units outside the own institute.
+        ("org.units.store", unit(org.institute_2.id, "Foreign team"), 403),
+        ("org.units.store", json!({ "parent_id": org.institute_1.id }), 422),
+        (
+            "org.kinds.store",
+            json!({ "key": "office", "label": "Office", "isolated": false, "owns_services": false }),
+            403,
+        ),
+        (
+            "org.units.update",
+            json!({ "org_unit": org.institute_2.id, "name": "Mine" }),
+            403,
+        ),
+        ("org.units.destroy", json!({ "org_unit": org.institute_2.id }), 403),
+        ("org.units.destroy", json!({ "org_unit": org.institute_1.id }), 409),
+    ];
+    for (name, input, expected) in cases {
+        let command = app::registry::command(name).unwrap_or_else(|| panic!("{name} is registered"));
+        let (rest_status, rest_body) = doors::rest(&app, &org.member_1, command, &input).await;
+        let (mcp_status, mcp_body) = doors::tool(&app, &org.member_1, command, &input).await;
+        assert_eq!(rest_status, expected, "{name} {input} over REST: {rest_body}");
+        assert_eq!(mcp_status, expected, "{name} {input} over MCP: {mcp_body}");
+        if command.method == app::registry::Method::Get && expected < 300 {
+            assert_eq!(rest_body, mcp_body, "{name} {input}");
+        }
+    }
     Ok(())
 }
