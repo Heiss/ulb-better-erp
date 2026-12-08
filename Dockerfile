@@ -12,10 +12,13 @@ COPY public ./public
 RUN npm run build
 
 FROM alpine:3.23 AS tzdata
+# Always the newest zone data; the base image is pinned by digest through Renovate.
+# hadolint ignore=DL3018
 RUN apk add --no-cache tzdata
 
 # The official image already has gcc, musl-dev and ca-certificates.
 FROM rust:1.99-alpine AS server
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 WORKDIR /src
 COPY . .
 # Static binary: the musl target links statically by default (crt-static),
@@ -23,10 +26,12 @@ COPY . .
 ENV CARGO_INCREMENTAL=0
 RUN cargo build --release --locked --bin ulb --target x86_64-unknown-linux-musl
 # Fails when the binary needs a shared library (`=>` lines of ldd).
-RUN ! ldd target/x86_64-unknown-linux-musl/release/ulb 2>&1 | grep -q '=>' \
+RUN if ldd target/x86_64-unknown-linux-musl/release/ulb 2>&1 | grep '=>'; then \
+        echo "ulb is not static" >&2; exit 1; \
+    fi \
     && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework /out/run/ulb-secrets \
     && cp target/x86_64-unknown-linux-musl/release/ulb /out/ulb \
-    && cp -r resources/views /out/app/views
+    && cp -R resources/views /out/app/views
 
 FROM scratch
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
