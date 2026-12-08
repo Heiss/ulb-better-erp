@@ -388,6 +388,17 @@ fn statuses_and_slugs() {
 }
 
 #[test]
+fn a_time_stamp_at_the_end_of_a_branch_is_no_issue() {
+    let mut stamped = pull(1, "claude/central-lists-1796761426");
+    stamped.draft = true;
+    let mut numbered = pull(2, "claude/core-spaces-10");
+    numbered.draft = true;
+    let queue = build_queue(&snapshot(vec![issue(10, &["in progress"])], vec![stamped, numbered]));
+    let issues: Vec<Vec<u64>> = queue.packages.iter().map(|work| work.issues.clone()).collect();
+    assert_eq!(issues, vec![Vec::<u64>::new(), vec![10]]);
+}
+
+#[test]
 fn infrastructure_pull_requests_leave_the_build_slots_free() {
     let mut pulls: Vec<Pull> = (1..=6)
         .map(|number| pull(number, &format!("claude/p{number}")))
