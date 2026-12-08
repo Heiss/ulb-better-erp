@@ -33,6 +33,9 @@ okf_version: "0.2"
 * [Repository layout and bundles](/ops/bundles.md) - Laravel application at the root, framework-free core, one Laravel package per bundle
 * [Laravel for Rust](/ops/laravel.md) - framework version, conventions, commands, where it conflicts with the bundle layout
 * [CI, gates and ratchets](/ops/ci.md) - the jobs, the CI Gate, mutation floors, what runs when, repository settings the owner sets
+* [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
+* [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
+* [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
 * [Testing](/ops/testing.md) - deterministic, mutation, Playwright, load; gates and floors

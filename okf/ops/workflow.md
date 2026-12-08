@@ -51,7 +51,7 @@ sources:
   * domain, at least one: `domain:delivery`, `domain:architecture`,
     `domain:security`, `domain:performance`, `domain:ui`,
     `domain:tickets`, `domain:wiki`, `domain:capacity`,
-    `domain:gitlab`, `domain:mail`, `domain:ai`;
+    `domain:gitlab`, `domain:mail`, `domain:ai`, `domain:erp`;
   * control: `frage-owner`, `owner-review`, `kein-changelog`,
     `kein-issue`, `security`.
 * **[V]** Lifecycle: create with a form and a domain label → clarify;
