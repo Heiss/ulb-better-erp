@@ -12,6 +12,7 @@ export const de = {
         signedInAs: 'Angemeldet als {name}',
         logout: 'Abmelden',
         zoneV3: 'V3 – geschützter Bereich',
+        spaces: 'Räume',
     },
     chat: {
         title: 'Chat',
@@ -36,6 +37,18 @@ export const de = {
         password: 'Passwort',
         submit: 'Anmelden',
         none: 'Die Anmeldung ist nicht eingerichtet. Bitte wenden Sie sich an die Administration.',
+    },
+    spaces: {
+        team: 'Team: {team}',
+        class: 'Informationsklasse {class}',
+        sections: 'Services',
+        noSections: 'Noch keine Services.',
+        slots: 'Bereiche',
+        noSlots: 'Noch keine Bereiche eingeschaltet.',
+        board: 'Board',
+        wiki: 'Wiki',
+        files: 'Dateien',
+        chat: 'Chat',
     },
     search: {
         title: 'Suche',

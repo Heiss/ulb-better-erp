@@ -9,6 +9,15 @@ pub struct HandleInertiaRequests;
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
+        // The spaces the user sees, for the left navigation (#10).
+        let spaces = match &user {
+            Some(user) => crate::spaces::visible_spaces(user.id)
+                .await?
+                .into_iter()
+                .map(|space| json!({ "id": space.id, "name": space.name, "class": space.class }))
+                .collect(),
+            None => Vec::new(),
+        };
         // Only what the shell shows; never the model as a whole.
         let user = user.map(|user| {
             json!({
@@ -23,6 +32,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             auth => json!({ "user": user }),
+            spaces => spaces,
         })
     }
 

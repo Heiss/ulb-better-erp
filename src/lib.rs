@@ -10,6 +10,7 @@ pub mod org;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
+pub mod spaces;
 pub mod testing;
 
 // Own group, so slices that add a module above do not touch this line.

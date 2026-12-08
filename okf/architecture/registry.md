@@ -63,7 +63,7 @@ Decided by Claude under the owner's delegation; overridable.
   `{space_id}`: a command whose input has `space_id` must take it from the
   path (start check), so a caller cannot leave it out to pass a space
   switch; the command checks that its resource lies in that space (else
-  `404`). Spaces come with #10. `tools/list` reflects only instance
+  `404`). Spaces: [spaces](/architecture/spaces.md); bundles call `spaces::require_visible`. `tools/list` reflects only instance
   switches (the endpoint is stateless and knows no current space).
 * **Views:** a bundle registers its pages as `Views { bundle, prefix,
   routes }`; every route lives under its prefix and answers `404` while the

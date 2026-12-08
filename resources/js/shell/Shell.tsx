@@ -5,7 +5,7 @@ import { t } from '../i18n';
 import { NARROW_WIDTH, chatOpen, storeChatOpen } from './chat';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
-import { userName, zoneOf } from './props';
+import { spacesOf, userName, zoneOf } from './props';
 
 const storage = () => window.localStorage;
 
@@ -111,6 +111,7 @@ function Main({ children }: { children: ReactNode }) {
 function Navigation() {
     const { url, props } = usePage();
     const user = userName(props);
+    const spaces = spacesOf(props);
     const [path, search = ''] = url.split('?');
     const query = new URLSearchParams(search).get('q') ?? '';
 
@@ -155,6 +156,32 @@ function Navigation() {
                     </Link>
                 );
             })}
+            {spaces.length > 0 && (
+                <section aria-labelledby="raeume" className="mt-3 flex flex-col gap-1">
+                    <h2
+                        id="raeume"
+                        className="px-3 text-xs font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
+                    >
+                        {t('shell.spaces')}
+                    </h2>
+                    <ul className="flex flex-col gap-1">
+                        {spaces.map((space) => {
+                            const current = path === space.href || path.startsWith(`${space.href}/`);
+                            return (
+                                <li key={space.id}>
+                                    <Link
+                                        href={space.href}
+                                        aria-current={current ? 'page' : undefined}
+                                        className={`block rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
+                                    >
+                                        {space.name}
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </section>
+            )}
             <div className="mt-auto flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
                 <ThemeSwitch />
                 {user && (

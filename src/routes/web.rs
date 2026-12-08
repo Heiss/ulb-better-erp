@@ -21,6 +21,7 @@ pub fn routes(route: &mut Router) {
 
     // Authenticated inside (src/org).
     crate::org::routes(route);
+    crate::spaces::routes(route);
 
     route
         .fallback(async || laravel::abort(404))

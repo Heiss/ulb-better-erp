@@ -4,6 +4,7 @@
 //! stores the rows, loads them into an [`OrgTree`] and offers them over
 //! JSON (REST) under `/api/org`. Decisions: `okf/architecture/organisation.md`.
 
+mod console;
 mod handlers;
 mod models;
 mod seed;
@@ -13,6 +14,7 @@ use laravel::db;
 use laravel::prelude::*;
 use ulb_core::org::{Kind, OrgError, OrgTree, Share, Unit, UnitId};
 
+pub use console::unit_by_ref;
 pub use models::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 pub use seed::organisation;
 
