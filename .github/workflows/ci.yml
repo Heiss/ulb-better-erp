@@ -287,7 +287,10 @@ jobs:
         needs: changes
         if: needs.changes.outputs.code == 'true'
         runs-on: ubuntu-latest
-        timeout-minutes: 30
+        timeout-minutes: 40
+        env:
+            # Pinned by digest; the CLI image instead of a third-party action.
+            TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
         steps:
             - uses: actions/checkout@v7
               with:
@@ -318,6 +321,31 @@ jobs:
                   if docker run --rm ulb-better-erp:ci healthcheck; then
                     echo "::error::healthcheck passed without a server"; exit 1
                   fi
+            - name: Trivy on the image (vulnerabilities, secrets)
+              run: |
+                  docker save ulb-better-erp:ci -o image.tar
+                  docker run --rm -v "$PWD:/work" -v trivy-cache:/root/.cache "$TRIVY" image \
+                    --input /work/image.tar --scanners vuln,secret \
+                    --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress --skip-version-check
+            - name: SBOM (CycloneDX) lists the Rust crates of the binary
+              run: |
+                  docker run --rm -v "$PWD:/work" -v trivy-cache:/root/.cache "$TRIVY" image \
+                    --input /work/image.tar --format cyclonedx --output /work/sbom.cdx.json --no-progress --skip-version-check
+                  crates=$(jq '[.components[]? | select((.purl // "") | startswith("pkg:cargo/"))] | length' sbom.cdx.json)
+                  echo "Rust crates in the SBOM: $crates"
+                  if [ "$crates" -lt 100 ]; then
+                    echo "::error::the SBOM lists $crates Rust crates; is the binary built with cargo auditable?"; exit 1
+                  fi
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: sbom
+                  path: sbom.cdx.json
+                  retention-days: 30
+            - name: Trivy on the repository (lock files, Dockerfile, secrets)
+              run: |
+                  docker run --rm -v "$PWD:/work" -v trivy-cache:/root/.cache "$TRIVY" fs /work \
+                    --scanners vuln,misconfig,secret --skip-files /work/image.tar,/work/sbom.cdx.json \
+                    --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress --skip-version-check
             - name: Every Compose service has a memory limit, within the budget
               run: |
                   docker compose --profile demo config --format json > compose.json
