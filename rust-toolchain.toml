@@ -1,0 +1,4 @@
+[toolchain]
+# Laravel for Rust needs Rust 1.99 or later (laravel.com/rust/docs/installation).
+channel = "1.99.0"
+components = ["rustfmt", "clippy"]
