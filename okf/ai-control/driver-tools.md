@@ -47,7 +47,7 @@ All entries are **[V]** unless marked.
 
 | Tool | Args | Effect | Hint |
 |---|---|---|---|
-| `env_start` | `seed` (named seed set), `clock` (ISO instant), `bundles` (switch set), `profile` (`ci`, `local`) | verifies the attestation, resets DB and fakes, loads seed, sets the server and browser clock; returns `env` | destructive |
+| `env_start` | `zone` (`N` or `V3`, see [Safety](/ai-control/safety.md) Zones), `seed` (named seed set), `clock` (ISO instant), `bundles` (switch set), `profile` (`ci`, `local`) | verifies the attestation, resets DB and fakes, loads seed, sets the server and browser clock; returns `env` | destructive |
 | `env_status` | `env` | versions, enabled bundles, clock, seed hash, fake endpoints | read-only |
 | `env_reset` | `env` | back to the seed state of `env_start` | destructive |
 | `clock_advance` | `env`, `duration` | moves server clock and every browser clock together; runs due jobs (SLA timers, cadences) to quiescence | destructive |

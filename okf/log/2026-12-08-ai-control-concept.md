@@ -21,3 +21,6 @@ evaluation and abuse review (A12).
 
 Update: load target 2,000 concurrent users [E], latency budgets [V];
 seed organisations generic (GEN-01).
+
+Update: zones N and V3 (SEC-01..04): one zone per env and per LLM run,
+cross-zone flows only as deterministic specs, abuse items A13-A15.

@@ -9,6 +9,9 @@ sources:
   - id: scope
     resource: /requirements/scope-2026-12-08.md
     title: S6 only available in a test environment
+  - id: zones
+    resource: /architecture/zones.md
+    title: Two zones for information classes (SEC-01..04 [E], design [D])
   - id: ref
     resource: so-arbeiten-wir.md (nova-imperium summary, uploaded 2026-12-08)
     title: Abuse review per feature, text from issues is data
@@ -31,6 +34,29 @@ A single layer can fail by mistake. Each layer alone blocks.
 * **[D]** Test environments run only in CI and on developer machines,
   short-lived from seed (AC-Q3, [Decisions](/ai-control/open-points.md)).
 
+# Zones (SEC-01..04)
+
+Personnel data is class V3 in a shielded zone, built separately (cargo
+feature `zone-v3`) ([Zones](/architecture/zones.md)). For AI control
+**[D]** (decided by Claude under the owner's delegation of 2026-12-08):
+
+* **One zone per env.** `env_start` takes `zone`; every handle carries it;
+  the driver refuses a call whose handles mix zones. Driver credentials,
+  attestation secret and personas are per zone.
+* **Explore and Load-watch are single-zone.** An LLM agent never has an N
+  env and a V3 env open in the same run, so it cannot carry V3 data into N
+  (Z1, Z6).
+* **Cross-zone flows are Verify only.** The click path between the zones
+  (SEC-04) and the release path V3 → N are tested by deterministic specs
+  without an LLM, in a two-zone env with both networks as in production.
+* **V3 test data is synthetic only** and marked; the V3 test env carries
+  the same start guard (L2) as N. The real V3 zone is never a target: it
+  is production (L1-L5) and has no external LLM [E-derived from zones.md].
+* **[U]** An external LLM (Claude) reading *synthetic* V3 test data is
+  allowed by this concept; zones.md forbids external LLMs for V3 data. If
+  the owner reads that rule as "no external LLM in V3 test envs either",
+  V3 is tested by Verify specs only.
+
 # Abuse review
 
 Each gap gets a rule and a deterministic test, as in nova-imperium.
@@ -47,6 +73,9 @@ Each gap gets a rule and a deterministic test, as in nova-imperium.
 | A8 | **Load generator used as DoS** against other hosts | `load_start` only against an attested env (L3); goose target from the env handle, not an argument | driver test |
 | A9 | **Bypassing the UI** to make a check pass (direct API, JS evaluate) | no such tools; checks act through `act` only; `domain_read` is read-only | tool list snapshot test |
 | A10 | **Product MCP grows test tools** | product MCP tools register through the bundle registry or the doctype-engine; a test lists them and fails on names from the driver or test-env set; DocType names that collide with reserved names are rejected | registry test, DocType name test |
+| A13 | **Cross-zone carry by the agent** (Z1, Z6): read V3 in one actor, write into N in another | handles carry the zone; mixed handles rejected; LLM modes single-zone | driver test with an N and a V3 handle in one call |
+| A14 | **N resolves V3 data** (Z2): badge, link or search in N shows V3 content | negative checks: N UI and N product MCP never return a V3 ID's content; N route table contains no V3 route | generated negative checks; route list test on the N build |
+| A15 | **Network separation broken** (Z5) | a smoke check from N's network to V3 must fail; V3 egress only to N's API and its relay | stack smoke test per PR touching compose or network config |
 | A12 | **User-defined DocType leaks fields** to a role or org unit that must not see them | field-level permission checked in UI and product MCP; generated negative checks per DocType | generated DocType checks |
 | A11 | **AI agent of the product (AUT-03, uniGPT) confused with the test driver** | separate packages, separate auth: the product agent acts with a person's rights and confirmation (AUT-03 [E]); the driver has no product credentials beyond personas | by construction, see [Concept](/ai-control/concept.md) |
 
