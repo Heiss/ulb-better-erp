@@ -68,9 +68,14 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
   floor. `cargo xtask ratchet` fails when a pull request lowers
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
-  the label `owner-review`. A path without a line has the default floor
-  (80 %): a new line below it is a lowering, and removing a line below it
-  is a raise.
+  the label `owner-review`. For `coverage-floors.txt` the ratchet is
+  strict [D]: a path without a line has the default floor (80 %), so a
+  new line below it is a lowering, and removing a line below it is a
+  raise. Exceptions are pattern lines (`**/shell.rs 0`,
+  `crates/xtask/src/commands/*.rs 0`, as in `.cargo/mutants.toml`), which
+  are themselves ratcheted; an exact line wins over a pattern, a longer
+  pattern over a shorter one. `mutation-floors.txt` holds measured
+  baselines: there only existing lines must not drop.
 * **[D]** A file that holds nothing but `#[model]` structs is exempt from
   the coverage gate and from its `TOTAL`, without a line in
   `coverage-floors.txt`. llvm-cov counts the macro expansion (closures in
