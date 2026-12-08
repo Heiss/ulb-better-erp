@@ -6,6 +6,7 @@
 
 mod handlers;
 mod models;
+pub mod permissions;
 mod seed;
 
 use laravel::auth::Authenticate;

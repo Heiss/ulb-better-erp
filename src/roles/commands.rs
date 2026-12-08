@@ -18,6 +18,7 @@ use super::{
 };
 use crate::models::User;
 use crate::org::load_tree;
+use crate::org::permissions::PEOPLE_VIEW;
 use crate::registry::{Call, Command, CommandFuture, Method};
 
 /// A role as the commands show it.
@@ -369,7 +370,7 @@ inventory::submit! {
         path: "/api/role-assignments",
         status: 200,
         description: "Lists who holds which role for which unit: the caller's own assignments, and those in units \
-            where the caller holds core.roles.assign. Optional filter org_unit_id (exactly that unit).",
+            where the caller holds core.roles.assign and org.people.view. Optional filter org_unit_id (exactly that unit).",
         input_schema: || json!({
             "type": "object",
             "properties": { "org_unit_id": { "type": "integer" } },
@@ -380,10 +381,12 @@ inventory::submit! {
 }
 
 /// Whether the caller may see this assignment: their own, or one in a unit
-/// where they assign roles. Seeing who holds a role elsewhere would show
-/// people of teams to a level above that has no right to it (RCH-02).
+/// where they assign roles and see persons. The right to assign alone does
+/// not show the people of the teams below (RCH-02).
 pub fn may_see_assignment(tree: &OrgTree, actor: &Actor, viewer_id: u64, assignment: &RoleAssignment) -> bool {
-    assignment.user_id == viewer_id || actor.holds(tree, rules::ROLES_ASSIGN, assignment.org_unit_id)
+    assignment.user_id == viewer_id
+        || (actor.holds(tree, rules::ROLES_ASSIGN, assignment.org_unit_id)
+            && actor.holds(tree, PEOPLE_VIEW, assignment.org_unit_id))
 }
 
 fn assignments_index(call: Call) -> CommandFuture {

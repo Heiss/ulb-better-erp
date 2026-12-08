@@ -14,6 +14,7 @@ use serde_json::Value;
 const MODERN: &str = "2026-07-28";
 const MANAGE: &str = "core.roles.manage";
 const ASSIGN: &str = "core.roles.assign";
+const PEOPLE: &str = "org.people.view";
 /// Fixture permissions of this test binary only, so the administrator holds
 /// more than a department head even before other parts declare theirs.
 const SECRET: &str = "fixture.secret.read";
@@ -120,7 +121,7 @@ async fn org() -> laravel::Result<Org> {
     let institute_1_team = unit(Some(&institute_1), &team_kind, "Institute 1 team").await?;
     let institute_2 = unit(Some(&root), &institute_kind, "Institute 2").await?;
     let admin_role = role(&root, "Administration", &all_keys()).await?;
-    let lead = role(&root, "Lead", &[MANAGE, ASSIGN]).await?;
+    let lead = role(&root, "Lead", &[MANAGE, ASSIGN, PEOPLE]).await?;
     let admin = member(&root).await?;
     give(&admin_role, &admin, &root).await?;
     let head = member(&department).await?;
@@ -732,11 +733,22 @@ async fn assignments_are_shown_only_to_the_holder_and_to_who_assigns_there(app: 
     let org = org().await?;
     let viewer_role = role(&org.root, "Viewer", &[]).await?;
     give(&viewer_role, &org.worker, &org.team).await?;
-    // A member of the division (the level above) without a right there.
+    // Members of the division (the level above): one without a right, one
+    // who may assign roles there but not see persons (RCH-02).
     let division_member = member(&org.division).await?;
+    let division_head = member(&org.division).await?;
+    let assign_only = role(&org.root, "Assign only", &[ASSIGN]).await?;
+    give(&assign_only, &division_head, &org.division).await?;
     for door in DOORS {
         let (_, body) = call(&app, door, &division_member, "core.roles.assignments.index", json!({})).await;
         assert_eq!(body, json!([]), "{door:?}: the level above sees no persons");
+        let (_, body) = call(&app, door, &division_head, "core.roles.assignments.index", json!({})).await;
+        assert_eq!(
+            body.as_array().unwrap().len(),
+            1,
+            "{door:?}: only the own assignment, no persons below"
+        );
+        assert_eq!(body[0]["user_id"], division_head.id);
         let (_, body) = call(&app, door, &org.worker, "core.roles.assignments.index", json!({})).await;
         assert_eq!(body.as_array().unwrap().len(), 1, "{door:?}: own assignment");
         let (_, body) = call(

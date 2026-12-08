@@ -55,9 +55,11 @@ Decided by Claude under the owner's delegation; overridable.
    fresh installation the console makes the first one:
    `roles:bootstrap <email>` (role "Administration" with every declared
    key, idempotent, adds keys declared later).
-5. A person can only get a role for a unit they can see (`422`); another
-   institute's people cannot be given rights here unless that institute
-   released its data.
+5. A person gets a role only for a unit they reach as a member: it lies
+   below one of their units or in the same domain (`ulb_core::roles::reaches`,
+   else `422`). A release lets another institute read, never manage; a
+   grant for a unit the holder only sees through a release does not apply.
+   An unknown account answers the same `422`, so ids cannot be enumerated.
 6. Revoking needs the same rights as assigning, so a lower unit cannot
    strip a role that a higher one gave. Whoever gets the same keys for the
    same scope is a peer and can revoke the giver; delegate only what you
@@ -76,8 +78,9 @@ Decided by Claude under the owner's delegation; overridable.
   `org.people.view` for that unit; a member of a higher unit (division,
   directorate) without that key sees none. This replaces the subtree rule
   for members of #7 and comes with the second pull request of #9.
-* Assignments are listed to the holder and to whoever holds
-  `core.roles.assign` for the unit.
+* Assignments are listed to the holder and to whoever holds both
+  `core.roles.assign` and `org.people.view` for the unit (the right to
+  assign alone does not show persons of the teams below).
 * Every later view with persons or utilisation (capacity, reports) checks
   `org.people.view` or its own key and gets a deterministic test that a
   member of the level above sees nothing.
@@ -91,7 +94,7 @@ Decided by Claude under the owner's delegation; overridable.
 | `core.roles.store` | `POST /api/roles` | `core.roles.manage` on the owner + every key |
 | `core.roles.update` | `PATCH /api/roles/{role}` | as store, keys before and after; rule 4 |
 | `core.roles.destroy` | `DELETE /api/roles/{role}` | as store; `409` while assigned |
-| `core.roles.assignments.index` | `GET /api/role-assignments` | own, and where the caller assigns |
+| `core.roles.assignments.index` | `GET /api/role-assignments` | own, and where the caller assigns and sees persons |
 | `core.roles.assign` | `POST /api/role-assignments` | `core.roles.assign` on the scope + every key; rule 5 |
 | `core.roles.revoke` | `DELETE /api/role-assignments/{assignment}` | as assign; rule 4 |
 
@@ -110,6 +113,12 @@ Invisible units, roles and assignments answer `404`, missing keys `403`.
 | R7 | REST and MCP differ | one command, every test runs both doors | all of `tests/roles.rs` |
 | R8 | Stale grant after leaving a unit | rights need visibility | `roles_never_widen_visibility` (core) |
 
-Open: deleting a user account cascades its assignments and is not guarded
-by rule 4; there is no endpoint that deletes accounts (accounts are
-disabled, #8).
+* Deleting an account that holds a role is refused by the database
+  (`restrict`), so rule 4 cannot be bypassed that way; accounts are
+  disabled instead (#8).
+* The administrator holds every key and can give any of them, including
+  `org.people.view` for a team. RCH-02 holds for the division because its
+  roles do not contain the key and rule 1 stops it from giving the key to
+  itself; who holds the administrator role is the organisation's choice.
+* Review (mattpocock code-review, 2026-12-08): findings and answers in the
+  pull request of #9.
