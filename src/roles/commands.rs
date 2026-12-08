@@ -39,6 +39,18 @@ pub struct AssignmentView {
     pub org_unit_id: u64,
 }
 
+impl AssignmentView {
+    fn new(assignment: &RoleAssignment, user_name: String) -> Self {
+        Self {
+            id: assignment.id,
+            role_id: assignment.role_id,
+            user_id: assignment.user_id,
+            user_name,
+            org_unit_id: assignment.org_unit_id,
+        }
+    }
+}
+
 fn to_json<T: Serialize>(value: &T) -> laravel::Result<Value> {
     serde_json::to_value(value).map_err(|error| laravel::abort_with(500, error.to_string()))
 }
@@ -154,16 +166,7 @@ fn roles_index(call: Call) -> CommandFuture {
             .into_iter()
             .filter(|role| tree.can_see(&actor.units, role.org_unit_id))
             .collect();
-        let mut keys: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
-        if !roles.is_empty() {
-            for row in RolePermission::query()
-                .filter(RolePermission::role_id.is_in(roles.iter().map(|r| r.id).collect::<Vec<_>>()))
-                .get()
-                .await?
-            {
-                keys.entry(row.role_id).or_default().insert(row.permission);
-            }
-        }
+        let keys = super::permissions_by_role(roles.iter().map(|role| role.id).collect()).await?;
         let views: Vec<RoleView> = roles
             .iter()
             .map(|role| view(role, keys.get(&role.id).unwrap_or(&BTreeSet::new())))
@@ -401,13 +404,7 @@ fn assignments_index(call: Call) -> CommandFuture {
         let names = user_names(visible.iter().map(|a| a.user_id).collect()).await?;
         let views: Vec<AssignmentView> = visible
             .into_iter()
-            .map(|a| AssignmentView {
-                user_name: names.get(&a.user_id).cloned().unwrap_or_default(),
-                id: a.id,
-                role_id: a.role_id,
-                user_id: a.user_id,
-                org_unit_id: a.org_unit_id,
-            })
+            .map(|a| AssignmentView::new(&a, names.get(&a.user_id).cloned().unwrap_or_default()))
             .collect();
         to_json(&views)
     })
@@ -470,17 +467,18 @@ fn assign(call: Call) -> CommandFuture {
             laravel::abort_unless(tree.can_see(&actor.units, input.org_unit_id), 404)?;
             let keys = permissions_of(role.id).await?;
             // Rights first, so a caller without them learns nothing about
-            // the person.
+            // the person; an unknown account answers like one that cannot
+            // see the unit, so account ids cannot be enumerated.
             actor
-                .check_revoke(&tree, role.org_unit_id, &keys, input.org_unit_id)
+                .check_assignment_rights(&tree, role.org_unit_id, &keys, input.org_unit_id)
                 .map_err(|error| refused(&error))?;
-            let Some(assignee) = User::query().find(input.user_id).await? else {
-                laravel::abort!(422, "unknown user");
+            let assignee = User::query().find(input.user_id).await?;
+            let assignee_units = match &assignee {
+                Some(assignee) => crate::org::units_of(assignee.id).await?,
+                None => Vec::new(),
             };
-            let assignee_units = crate::org::units_of(assignee.id).await?;
-            actor
-                .check_assign(&tree, role.org_unit_id, &keys, input.org_unit_id, &assignee_units)
-                .map_err(|error| refused(&error))?;
+            rules::check_assignee(&tree, input.org_unit_id, &assignee_units).map_err(|error| refused(&error))?;
+            let assignee = assignee.or_abort(422)?;
             let existing = RoleAssignment::query()
                 .filter(
                     RoleAssignment::role_id.eq(role.id)
@@ -496,13 +494,7 @@ fn assign(call: Call) -> CommandFuture {
                 org_unit_id: input.org_unit_id
             })
             .await?;
-            Ok(AssignmentView {
-                id: assignment.id,
-                role_id: assignment.role_id,
-                user_id: assignment.user_id,
-                user_name: assignee.name,
-                org_unit_id: assignment.org_unit_id,
-            })
+            Ok(AssignmentView::new(&assignment, assignee.name))
         })
         .await?;
         to_json(&assignment)
@@ -547,7 +539,7 @@ fn revoke(call: Call) -> CommandFuture {
             laravel::abort_unless(may_see_assignment(tree, &actor, user_id, &assignment), 404)?;
             let role = Role::query().find(assignment.role_id).await?.or_abort(404)?;
             actor
-                .check_revoke(
+                .check_assignment_rights(
                     tree,
                     role.org_unit_id,
                     &permissions_of(role.id).await?,

@@ -30,12 +30,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::org::{OrgTree, UnitId};
 
-/// Primary key of a user account.
-pub type UserId = u64;
-
-/// Primary key of a role.
-pub type RoleId = u64;
-
 /// Create, rename, change and delete roles owned by a unit in the scope.
 pub const ROLES_MANAGE: &str = "core.roles.manage";
 /// Assign and revoke roles for units in the scope.
@@ -187,8 +181,8 @@ pub struct Actor {
 impl Actor {
     /// Whether the user holds `permission` on `target`: the target is
     /// visible to them, and one of their assignments contains it for a
-    /// scope that covers the target, is visible to them, and lies in the
-    /// subtree of the role's owner.
+    /// scope that covers the target, that they reach as a member (see
+    /// [`reaches`]), and that lies in the subtree of the role's owner.
     #[must_use]
     pub fn holds(&self, tree: &OrgTree, permission: &str, target: UnitId) -> bool {
         tree.can_see(&self.units, target)
@@ -196,7 +190,7 @@ impl Actor {
                 grant.permissions.contains(permission)
                     && tree.is_within(target, grant.scope)
                     && tree.is_within(grant.scope, grant.owner)
-                    && tree.can_see(&self.units, grant.scope)
+                    && reaches(tree, &self.units, grant.scope)
             })
     }
 
@@ -283,38 +277,17 @@ impl Actor {
         self.require_all(tree, &union, owner)
     }
 
-    /// Checks that the user may assign a role (owned by `owner`, with
-    /// `permissions`) for `scope` to someone who belongs to
-    /// `assignee_units`.
+    /// Checks that the user may assign or revoke a role (owned by `owner`,
+    /// with `permissions`) for `scope`: the scope lies below the owner
+    /// (rule 2), the user holds [`ROLES_ASSIGN`] there and every key of
+    /// the role (rule 1). Revoking needs the same, so a lower unit cannot
+    /// strip a role that a higher one gave (rule 6).
     ///
     /// # Errors
     ///
-    /// [`RoleError::OutsideOwner`], a missing [`ROLES_ASSIGN`],
-    /// [`RoleError::Escalation`] or [`RoleError::AssigneeCannotSee`].
-    pub fn check_assign(
-        &self,
-        tree: &OrgTree,
-        owner: UnitId,
-        permissions: &BTreeSet<String>,
-        scope: UnitId,
-        assignee_units: &[UnitId],
-    ) -> Result<(), RoleError> {
-        self.check_revoke(tree, owner, permissions, scope)?;
-        if tree.can_see(assignee_units, scope) {
-            Ok(())
-        } else {
-            Err(RoleError::AssigneeCannotSee(scope))
-        }
-    }
-
-    /// Checks that the user may revoke such an assignment. Revoking needs
-    /// the same rights as assigning, so a lower unit cannot strip a role
-    /// that a higher one gave.
-    ///
-    /// # Errors
-    ///
-    /// As [`Actor::check_assign`], without the assignee check.
-    pub fn check_revoke(
+    /// [`RoleError::OutsideOwner`], [`RoleError::Forbidden`] or
+    /// [`RoleError::Escalation`].
+    pub fn check_assignment_rights(
         &self,
         tree: &OrgTree,
         owner: UnitId,
@@ -326,6 +299,31 @@ impl Actor {
         }
         self.require(tree, ROLES_ASSIGN, scope)?;
         self.require_all(tree, permissions, scope)
+    }
+}
+
+/// Whether a member of `units` reaches `unit` as a member, not only as a
+/// reader of released data: the unit lies below one of their units or in
+/// the same domain. A release ([`crate::org::Share`]) lets another
+/// institute read, never manage (rule 5).
+#[must_use]
+pub fn reaches(tree: &OrgTree, units: &[UnitId], unit: UnitId) -> bool {
+    tree.contains(unit)
+        && units
+            .iter()
+            .any(|own| tree.contains(*own) && (tree.is_within(unit, *own) || tree.domain(unit) == tree.domain(*own)))
+}
+
+/// Rule 5: a person gets a role only for a unit they reach as a member.
+///
+/// # Errors
+///
+/// [`RoleError::AssigneeCannotSee`].
+pub fn check_assignee(tree: &OrgTree, scope: UnitId, assignee_units: &[UnitId]) -> Result<(), RoleError> {
+    if reaches(tree, assignee_units, scope) {
+        Ok(())
+    } else {
+        Err(RoleError::AssigneeCannotSee(scope))
     }
 }
 

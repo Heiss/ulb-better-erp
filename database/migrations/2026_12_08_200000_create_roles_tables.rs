@@ -1,5 +1,6 @@
 //! Roles defined at run time, their permissions and their assignments per
-//! organisation unit (#9, `okf/architecture/roles.md`).
+//! organisation unit (#9, `okf/architecture/roles.md`). New tables only;
+//! existing data is not touched.
 
 use laravel::db::AnyTransaction;
 
@@ -32,7 +33,9 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("role_assignments", |table| {
             table.id();
             table.foreign_id("role_id").references("roles").restrict_on_delete();
-            table.foreign_id("user_id").constrained().cascade_on_delete();
+            // Restrict: deleting an account must not silently remove the
+            // last administrator (rule 4); accounts are disabled instead (#8).
+            table.foreign_id("user_id").constrained().restrict_on_delete();
             // The scope: the unit the role holds for, with everything below.
             table.foreign_id("org_unit_id").references("org_units").restrict_on_delete();
             table.timestamps();

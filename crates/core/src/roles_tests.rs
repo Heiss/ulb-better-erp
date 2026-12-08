@@ -109,6 +109,21 @@ fn actor(units: &[UnitId], grants: Vec<Grant>) -> Actor {
 
 const ALL: [&str; 5] = [ROLES_MANAGE, ROLES_ASSIGN, UNITS_MANAGE, PEOPLE_VIEW, KINDS_MANAGE];
 
+/// Assigning as the application does it: rights first, then the assignee.
+impl Actor {
+    fn check_assign(
+        &self,
+        tree: &OrgTree,
+        owner: UnitId,
+        permissions: &BTreeSet<String>,
+        scope: UnitId,
+        assignee_units: &[UnitId],
+    ) -> Result<(), RoleError> {
+        self.check_assignment_rights(tree, owner, permissions, scope)?;
+        check_assignee(tree, scope, assignee_units)
+    }
+}
+
 fn administrator() -> Actor {
     actor(&[ROOT], vec![grant(ROOT, ROOT, &ALL)])
 }
@@ -265,6 +280,34 @@ fn a_released_unit_is_visible_but_not_managed_without_a_grant_there() {
     assert!(tree.can_see(&head_2.units, INSTITUTE_1));
     assert!(!head_2.holds(&tree, UNITS_MANAGE, INSTITUTE_1));
     assert!(head_2.holds(&tree, UNITS_MANAGE, INSTITUTE_2));
+}
+
+#[test]
+fn a_release_lets_read_but_never_makes_a_person_eligible_to_manage() {
+    let tree = tree_with(vec![Share {
+        from: INSTITUTE_1,
+        to: INSTITUTE_2,
+    }]);
+    assert!(tree.can_see(&[INSTITUTE_2], INSTITUTE_1));
+    assert!(!reaches(&tree, &[INSTITUTE_2], INSTITUTE_1));
+    assert_eq!(
+        check_assignee(&tree, INSTITUTE_1, &[INSTITUTE_2]),
+        Err(RoleError::AssigneeCannotSee(INSTITUTE_1))
+    );
+    // A grant stored for the released unit does not apply either.
+    let outsider = actor(&[INSTITUTE_2], vec![grant(INSTITUTE_1, ROOT, &[UNITS_MANAGE])]);
+    assert!(!outsider.holds(&tree, UNITS_MANAGE, INSTITUTE_1));
+}
+
+#[test]
+fn members_reach_their_subtree_and_their_domain() {
+    let tree = tree();
+    assert!(reaches(&tree, &[INSTITUTE_1], INSTITUTE_1_TEAM));
+    assert!(reaches(&tree, &[INSTITUTE_1_TEAM], INSTITUTE_1));
+    assert!(reaches(&tree, &[TEAM_A], DIVISION));
+    assert!(!reaches(&tree, &[TEAM_A], INSTITUTE_1));
+    assert!(!reaches(&tree, &[99], TEAM_A));
+    assert!(!reaches(&tree, &[ROOT], 99));
 }
 
 #[test]
@@ -443,15 +486,18 @@ fn an_institute_cannot_reach_the_centre_or_another_institute() {
 fn revoking_needs_the_same_rights_as_assigning() {
     let tree = tree();
     let head = department_head();
-    assert_eq!(head.check_revoke(&tree, ROOT, &set(&[PEOPLE_VIEW]), TEAM_B), Ok(()));
+    assert_eq!(
+        head.check_assignment_rights(&tree, ROOT, &set(&[PEOPLE_VIEW]), TEAM_B),
+        Ok(())
+    );
     // The department cannot strip the administrator role a higher unit gave
     // someone in a team.
     assert_eq!(
-        head.check_revoke(&tree, ROOT, &set(&ALL), TEAM_B),
+        head.check_assignment_rights(&tree, ROOT, &set(&ALL), TEAM_B),
         Err(RoleError::Escalation(vec![KINDS_MANAGE.into()]))
     );
     assert_eq!(
-        head.check_revoke(&tree, ROOT, &set(&[]), DIVISION),
+        head.check_assignment_rights(&tree, ROOT, &set(&[]), DIVISION),
         Err(RoleError::Forbidden(ROLES_ASSIGN.into()))
     );
 }

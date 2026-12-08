@@ -106,23 +106,34 @@ async fn roles_with_permissions(
     if role_ids.is_empty() {
         return Ok((BTreeMap::new(), BTreeMap::new()));
     }
-    let ids: Vec<u64> = role_ids.into_iter().collect();
     let owners = Role::query()
-        .filter(Role::id.is_in(ids.clone()))
+        .filter(Role::id.is_in(role_ids.iter().copied().collect::<Vec<_>>()))
         .get()
         .await?
         .into_iter()
         .map(|role| (role.id, role.org_unit_id))
         .collect();
+    Ok((owners, permissions_by_role(role_ids).await?))
+}
+
+/// The permission keys of each of the roles.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn permissions_by_role(role_ids: BTreeSet<u64>) -> laravel::Result<BTreeMap<u64, BTreeSet<String>>> {
     let mut keys: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
+    if role_ids.is_empty() {
+        return Ok(keys);
+    }
     for row in RolePermission::query()
-        .filter(RolePermission::role_id.is_in(ids))
+        .filter(RolePermission::role_id.is_in(role_ids.into_iter().collect::<Vec<_>>()))
         .get()
         .await?
     {
         keys.entry(row.role_id).or_default().insert(row.permission);
     }
-    Ok((owners, keys))
+    Ok(keys)
 }
 
 /// The permission keys of one role.
@@ -168,16 +179,15 @@ pub async fn has_administrator(tree: &OrgTree) -> laravel::Result<bool> {
         .await?
         .into_iter()
         .collect();
+    let mut actors = Vec::new();
     for user in users {
-        if actor(user).await?.administers(tree) {
-            return Ok(true);
-        }
+        actors.push(actor(user).await?);
     }
-    Ok(false)
+    Ok(rules::check_administrator_left(tree, &actors).is_ok())
 }
 
-/// Runs a change that may remove administrators (revoking, changing or
-/// deleting a role, removing a member) under the organisation write lock,
+/// Runs a change that may remove administrators (revoking or changing a
+/// role; removing a member once the organisation commands use it) under the organisation write lock,
 /// and rolls it back when it would leave the organisation without one. If
 /// there was none before (fresh install before `roles:bootstrap`), the
 /// change does not make it worse and goes through.
