@@ -1,14 +1,12 @@
 # cargo-mutants configuration (okf/ops/ci.md).
 # Entry points are covered by the CI jobs that run them, not by unit tests.
-# The container commands only print the result of ulb-core functions; the
-# CI job "Image" runs `healthcheck` without a server and the Compose smoke
-# runs `secrets:init` and waits for the healthy server.
+# `healthcheck` succeeds only against a running server: tests/console.rs
+# covers the failure, the Compose smoke of the job "Image" the success.
 exclude_globs = [
     "src/main.rs",
     "crates/xtask/src/main.rs",
     "build.rs",
     "src/console/healthcheck.rs",
-    "src/console/secrets_init.rs",
 ]
 exclude_re = [
     # Equivalent: an empty leaked Vec is the same empty slice as the default.
