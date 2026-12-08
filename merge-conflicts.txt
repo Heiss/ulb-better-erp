@@ -1,0 +1,16 @@
+# Merge conflicts between open pull requests (okf/ops/merge-conflicts.md).
+# Read by `cargo xtask conflicts`; the CI job "Merge conflicts" runs it.
+#
+# max-pairs: ratchet of conflicting pairs across all open pull requests.
+# It only goes down; the owner raises it (label owner-review).
+max-pairs 3
+
+# A conflict in a hotspot is reported, not failing. A hotspot is a shared file
+# that no pattern removes yet; a line goes when its pattern lands. New lines
+# only by the owner (label owner-review).
+hotspot Cargo.lock                  # generated; resolved by cargo, not by hand
+hotspot .github/workflows/ci.yml    # one job list for every check
+hotspot .cargo/mutants.toml         # one exclude list (shell glue: name it shell.rs)
+hotspot okf/index.md                # one line per OKF page
+hotspot okf/ops/ci.md               # one page for all CI jobs
+hotspot crates/xtask/src/main.rs    # until open PRs from before registration-by-directory are merged
