@@ -4,8 +4,8 @@
 //! Found 2026-12-08: modules declared in a file that `build.rs` generates and
 //! `include!`s are invisible to cargo-mutants, so their code was silently never
 //! mutated (okf/architecture/patterns/registration-by-directory.md). A file is
-//! exempt when it is a test (`tests/`, a file named `tests.rs`) or a build
-//! script, or matches `exclude_globs` in `.cargo/mutants.toml`.
+//! exempt when it is a test (`tests/`, a file named `tests.rs` or
+//! `<module>_tests.rs`) or a build script, or matches `exclude_globs` in `.cargo/mutants.toml`.
 
 use std::collections::BTreeSet;
 
@@ -81,7 +81,11 @@ pub fn normalize(path: &str) -> String {
 
 fn exempt(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    name == "build.rs" || name == "tests.rs" || path.starts_with("tests/") || path.contains("/tests/")
+    name == "build.rs"
+        || name == "tests.rs"
+        || name.ends_with("_tests.rs")
+        || path.starts_with("tests/")
+        || path.contains("/tests/")
 }
 
 /// One line per tracked `.rs` file that cargo-mutants does not list and
@@ -160,7 +164,7 @@ mod tests {
     fn unlisted_files_fail_unless_exempt_or_excluded() {
         let listed = "src/lib.rs\nsrc/../database/seeders/mod.rs\n\n";
         let tracked = "src/lib.rs\ndatabase/seeders/mod.rs\nbuild.rs\ntests/api.rs\ncrates/x/src/a/tests.rs\n\
-                       crates/x/tests/it.rs\nsrc/main.rs\nREADME.md\nsrc/gen/hidden.rs\n";
+                       crates/x/tests/it.rs\ncrates/core/src/org_tests.rs\nsrc/main.rs\nREADME.md\nsrc/gen/hidden.rs\n";
         let problems = unmutated(listed, tracked, &["src/main.rs".to_owned()]);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].starts_with("src/gen/hidden.rs: cargo-mutants does not see this file"));
