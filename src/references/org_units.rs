@@ -1,12 +1,13 @@
 //! Organisation units as artifacts with IDs `ORG-<id>` (#11). The chart is
 //! readable by every signed-in account (`okf/architecture/organisation.md`),
-//! so every existing unit resolves for every viewer.
+//! so every existing unit resolves for every viewer. It lives here, not in
+//! `src/org/`, so this slice does not edit the organisation's module list.
 
 use ulb_core::InformationClass;
 use ulb_core::registry::CORE;
 
-use super::{OrgUnit, OrgUnitKind};
-use crate::references::{ArtifactType, Badge, Lookup, ResolveFuture};
+use super::{ArtifactType, Badge, Lookup, ResolveFuture};
+use crate::org::{OrgUnit, OrgUnitKind};
 
 inventory::submit! {
     ArtifactType {

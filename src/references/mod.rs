@@ -11,6 +11,7 @@
 
 mod commands;
 mod links;
+mod org_units;
 mod views;
 
 use std::collections::BTreeMap;

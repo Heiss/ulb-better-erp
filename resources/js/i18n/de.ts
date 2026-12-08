@@ -28,15 +28,6 @@ export const de = {
         title: 'Mir zugewiesen',
         empty: 'Ihnen ist gerade nichts zugewiesen.',
     },
-    login: {
-        title: 'Anmelden',
-        oidc: 'Mit dem Organisationskonto anmelden',
-        or: 'oder mit einem lokalen Konto',
-        email: 'E-Mail-Adresse',
-        password: 'Passwort',
-        submit: 'Anmelden',
-        none: 'Die Anmeldung ist nicht eingerichtet. Bitte wenden Sie sich an die Administration.',
-    },
     references: {
         openShort: 'Kurzinfo zu {ref} öffnen',
         openFull: 'Groß öffnen',
@@ -47,6 +38,15 @@ export const de = {
         linkTo: 'Mit Eintrag verknüpfen (Nummer wie WI-405)',
         link: 'Verknüpfen',
         unlink: 'Verknüpfung mit {ref} entfernen',
+    },
+    login: {
+        title: 'Anmelden',
+        oidc: 'Mit dem Organisationskonto anmelden',
+        or: 'oder mit einem lokalen Konto',
+        email: 'E-Mail-Adresse',
+        password: 'Passwort',
+        submit: 'Anmelden',
+        none: 'Die Anmeldung ist nicht eingerichtet. Bitte wenden Sie sich an die Administration.',
     },
     search: {
         title: 'Suche',
