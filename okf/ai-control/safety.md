@@ -47,8 +47,13 @@ feature `zone-v3`) ([Zones](/architecture/zones.md)). For AI control
   env and a V3 env open in the same run, so it cannot carry V3 data into N
   (Z1, Z6).
 * **Cross-zone flows are Verify only.** The click path between the zones
-  (SEC-04) and the release path V3 → N are tested by deterministic specs
-  without an LLM, in a two-zone env with both networks as in production.
+  (SEC-04) and the release path V3 → N ("classified views", SEC-09) are
+  tested by deterministic specs without an LLM, in a two-zone env with both
+  networks as in production. Fixed checks of SEC-09: a view definition
+  with a personal output field is refused; four-eyes approval is enforced
+  (same person twice is refused); a group that shrinks below 5 is
+  suppressed on the next run; records in N carry view ID and version as
+  lineage and never a V3 source ID (scan of all N tables and events).
 * **V3 test data is synthetic only** and marked; the V3 test env carries
   the same start guard (L2) as N. The real V3 zone is never a target: it
   is production (L1-L5) and has no external LLM [E-derived from zones.md].
