@@ -5,7 +5,7 @@
 
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 /// A two-tier organisation: a central part and two institutes, with one
@@ -544,5 +544,49 @@ async fn the_demo_seed_is_a_valid_two_tier_tree_and_runs_twice(app: Application)
     assert_eq!(tree.root(), Some(id("Direktion")));
     assert!(!tree.can_see(&[id("Team A.1")], id("Institut B")));
     assert!(tree.check_service_owner(id("Team 1.1.1")).is_ok());
+    Ok(())
+}
+
+// Models round trip (okf/ops/testing.md: one repository test per model) ----
+
+#[laravel::test]
+async fn every_org_model_round_trips_through_postgres(_app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let kind = OrgUnitKind::find(org.team_kind.id).await?.expect("kind");
+    assert_eq!(
+        (kind.key.as_str(), kind.isolated, kind.owns_services),
+        ("team", false, true)
+    );
+    assert_eq!(kind.created_at, org.team_kind.created_at);
+    assert_eq!(kind.updated_at, org.team_kind.updated_at);
+
+    let unit = OrgUnit::find(org.institute_1_team.id).await?.expect("unit");
+    assert_eq!(
+        (unit.parent_id, unit.kind_id, unit.name.as_str()),
+        (Some(org.institute_1.id), org.team_kind.id, "Institute 1 team")
+    );
+    assert_eq!(unit.created_at, org.institute_1_team.created_at);
+    assert_eq!(unit.updated_at, org.institute_1_team.updated_at);
+
+    let membership = OrgUnitMember::first_where(OrgUnitMember::user_id.eq(org.member_1.id))
+        .await?
+        .expect("membership");
+    assert_eq!((membership.org_unit_id, membership.manages), (org.institute_1.id, true));
+    assert!(membership.created_at <= membership.updated_at);
+
+    let share = create!(OrgUnitShare {
+        from_unit_id: org.institute_1.id,
+        to_unit_id: org.institute_2.id
+    })
+    .await?;
+    let loaded = OrgUnitShare::find(share.id).await?.expect("share");
+    assert_eq!(
+        (loaded.from_unit_id, loaded.to_unit_id),
+        (org.institute_1.id, org.institute_2.id)
+    );
+    assert_eq!(
+        (loaded.created_at, loaded.updated_at),
+        (share.created_at, share.updated_at)
+    );
     Ok(())
 }
