@@ -1,0 +1,74 @@
+---
+type: Architecture
+title: Event log per artifact
+description: Append-only history of every artifact - who, what, when (in its source and when recorded), before and after - refused by the database on change; read through REST and MCP by viewers of the artifact (issue 12).
+tags: [architecture, core, events, audit, history, gitlab, metrics]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T21:30:00Z }
+sources:
+  - id: requirements
+    title: Anforderungen_Stakeholder-Plattform.md, WI-04 (owner upload, 2026-12-08)
+  - id: issue-12
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/12
+    title: "core: Event log per artifact"
+---
+
+# Requirements
+
+| ID | Requirement | Marker |
+|---|---|---|
+| WI-04 | History of an artifact; metrics need a reliable event source; GitLab changes keep their time stamp | [E] |
+
+# Event [D]
+
+* One event per change of one artifact (typed ID, [references](/architecture/references.md)):
+  actor, action, source, `occurred_at`, `recorded_at`, `before`, `after`,
+  and `fields`, the top-level fields whose value differs.
+* Actor: an account, an external person known only to the source (such as
+  a GitLab user without an account here, by name) or the system.
+* Action: dotted lower-case key such as `status.changed`, at most 64
+  characters. Source: `platform`, `gitlab` or another key of 2 to 32
+  characters.
+* `recorded_at` comes from Laravel's clock. The platform's own events have
+  no time of their own (`occurred_at` = `recorded_at`); an external source
+  must give its time stamp, which may lie at most 5 minutes ahead of the
+  recording time (clock drift). Metrics on GitLab work items use
+  `occurred_at` (WI-04 assessment).
+* Refused: an unregistered type prefix, `before` equal to `after`, a side
+  over 64 KiB of compact JSON, an external actor on the platform source,
+  a time stamp outside the calendar.
+* Rules: `ulb_core::events` (`crates/core/src/events.rs`, mutation floor
+  90 % as an audit file); storing: `app::events::log::append`.
+
+# Append-only [D]
+
+* Table `artifact_events`; a PostgreSQL trigger refuses every UPDATE,
+  DELETE and TRUNCATE, so neither model code nor raw SQL of the
+  application can change history. Tests: `tests/events.rs`
+  (`the_database_refuses_*`, `the_model_cannot_delete_an_event_either`).
+* `actor_id` has no foreign key: the log outlives a deleted account, and a
+  cascade would be an UPDATE the trigger refuses.
+* Nobody appends through REST or MCP: bundles call `append` in their own
+  code when an artifact changes, so a user cannot forge history. Test:
+  `nobody_can_write_events_through_rest`.
+* [U] Erasure of personal data in old events (GDPR) is not solved by this
+  slice: the trigger also blocks it. A later decision needs the owner
+  (for example a privileged migration that pseudonymises, logged itself).
+
+# Reading [D]
+
+* Command `events.history` (`GET /api/events/{reference}`, MCP tool of the
+  same name, [registry](/architecture/registry.md)): newest first, 50 per
+  page, `before=<event id>` for the next page.
+* Visible only to whoever sees the artifact, as its resolver decides; a
+  hidden, unknown or malformed ID answers the same 404.
+* Class: event rows are V2 like the artifacts of zone N; a V3 artifact's
+  events live only in the database of zone V3 ([zones](/architecture/zones.md)).
+* No page yet: the history view comes with the first artifact page of a
+  bundle (work items), with its Playwright test.
+
+# Abuse potential [V]
+
+* Forged history: no write door; database refuses changes.
+* Leak through history: same visibility as the artifact, same 404.
+* Flooding: 64 KiB per side; the callers are bundle code, not users.
