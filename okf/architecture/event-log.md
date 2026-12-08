@@ -137,10 +137,15 @@ class) into an open one, its earlier states would become visible with it.
 * **Fail closed**: an event without scope of a scoped type (stored before
   the type had scopes) and a scoped event of a type without scopes show
   no values (`ulb_core::events::values_visible`).
-* [U] Two concurrent appends to one artifact are not serialised: the
-  continuity check reads the last event without a lock. Bundles change
-  their artifact and append in the same request, normally under their own
-  row lock; a lock in the log itself follows if a bundle shows the race.
+* **One writer per artifact** [D]: `append` takes
+  `pg_advisory_xact_lock(148, lock_key(id))` (FNV-1a of the ID) before the
+  continuity check and holds it until the caller's transaction ends, so a
+  move and an event in the old scope cannot both pass. Inside a bundle's
+  transaction `append` runs as a savepoint, so the bundle's own change and
+  the event are serialised together. Tests: `an_append_waits_for_the_lock_of_its_artifact`
+  (another session holds the lock, the append waits until it is free; it
+  fails when the lock is removed), `another_artifact_does_not_wait`,
+  `the_lock_key_is_fnv_1a_of_the_id`.
 * Field names stay visible on purpose (#148 acceptance); a bundle whose
   field names are themselves confidential keeps them out of `before` and
   `after` of a lower scope.
@@ -151,6 +156,7 @@ class) into an open one, its earlier states would become visible with it.
   `a_scoped_type_needs_a_scope_and_other_types_take_none`,
   `a_repeated_sync_after_a_move_still_returns_the_stored_change`,
   `an_event_without_a_scope_of_a_scoped_type_shows_no_values`,
+  the lock tests above,
   `every_scoped_type_names_one_registered_artifact_type`).
 
 # Class and place

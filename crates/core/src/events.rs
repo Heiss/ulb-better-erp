@@ -27,6 +27,24 @@ pub const GITLAB: &str = "gitlab";
 /// the scope the artifact leaves.
 pub const SCOPE_CHANGED: &str = "scope.changed";
 
+/// First key of the database lock per artifact (`pg_advisory_xact_lock`
+/// with two keys, a key space apart from the one-key locks of other
+/// tables): the issue that brought it, #148.
+pub const LOCK_CLASS: i32 = 148;
+
+/// Second key of the lock per artifact: FNV-1a of the artifact's ID,
+/// folded into 32 bits. Two IDs may share a key; they then wait for each
+/// other, which is safe.
+#[must_use]
+pub fn lock_key(artifact: &RefId) -> i32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in artifact.to_string().bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    i32::from_ne_bytes(hash.to_ne_bytes())
+}
+
 /// Most characters of a scope key.
 pub const MAX_SCOPE_LEN: usize = 64;
 

@@ -622,3 +622,86 @@ fn every_scoped_type_names_one_registered_artifact_type() {
     assert!(scopes::of("EVS").is_some());
     assert!(scopes::of("EV").is_none());
 }
+
+/// A session of its own on the test's database, outside the framework's
+/// single test connection, to hold the lock of an artifact.
+async fn second_session() -> laravel::db::sqlx::PgConnection {
+    use laravel::db::sqlx::Connection as _;
+    use laravel::db::sqlx::postgres::{PgConnectOptions, PgConnection};
+
+    let database: String = db::query!("SELECT current_database()")
+        .scalar()
+        .await
+        .expect("database")
+        .expect("a name");
+    let config = laravel::config();
+    let source = &config.database.connections[&config.database.default].source;
+    let laravel::config::database::Source::Url(url) = source else {
+        panic!("the test database is configured by URL");
+    };
+    let options: PgConnectOptions = url.parse().expect("a PostgreSQL URL");
+    PgConnection::connect_with(&options.database(&database))
+        .await
+        .expect("a second session")
+}
+
+#[laravel::test]
+async fn an_append_waits_for_the_lock_of_its_artifact(_app: Application) {
+    // Without the lock, a move and an event in the old scope racing each
+    // other could both pass the continuity check (#148). Here another
+    // session holds the artifact's lock: the append must wait for it.
+    use laravel::db::sqlx::Connection as _;
+
+    let mut other = second_session().await;
+    let id: ulb_core::reference::RefId = "EVS-1".parse().expect("valid ID");
+    let (class, key) = (ulb_core::events::LOCK_CLASS, ulb_core::events::lock_key(&id));
+    laravel::db::sqlx::query("SELECT pg_advisory_lock($1, $2)")
+        .bind(class)
+        .bind(key)
+        .execute(&mut other)
+        .await
+        .expect("lock");
+
+    let waiting = laravel::task::spawn(log::append(scoped(CLOSED, None, Some(json!({ "title": "a" })))));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!waiting.is_finished(), "the append must wait for the artifact's lock");
+
+    laravel::db::sqlx::query("SELECT pg_advisory_unlock($1, $2)")
+        .bind(class)
+        .bind(key)
+        .execute(&mut other)
+        .await
+        .expect("unlock");
+    let stored = tokio::time::timeout(std::time::Duration::from_secs(10), waiting)
+        .await
+        .expect("the append goes on once the lock is free")
+        .expect("task")
+        .expect("database")
+        .expect("valid event");
+    assert_eq!(stored.scope.as_deref(), Some(CLOSED));
+    other.close().await.expect("close");
+}
+
+#[laravel::test]
+async fn another_artifact_does_not_wait(_app: Application) {
+    use laravel::db::sqlx::Connection as _;
+
+    let mut other = second_session().await;
+    let held: ulb_core::reference::RefId = "EV-2".parse().expect("valid ID");
+    laravel::db::sqlx::query("SELECT pg_advisory_lock($1, $2)")
+        .bind(ulb_core::events::LOCK_CLASS)
+        .bind(ulb_core::events::lock_key(&held))
+        .execute(&mut other)
+        .await
+        .expect("lock");
+    let stored = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        log::append(change("EV-1", Actor::System, None, Some(json!({ "a": 1 })))),
+    )
+    .await
+    .expect("no wait for another artifact's lock")
+    .expect("database")
+    .expect("valid event");
+    assert_eq!(stored.artifact_number, 1);
+    other.close().await.expect("close");
+}

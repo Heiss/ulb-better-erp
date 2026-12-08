@@ -521,3 +521,14 @@ fn values_show_only_to_viewers_of_the_scope_at_event_time() {
     assert!(values_visible(false, None, &[]), "a type without scopes");
     assert!(!values_visible(false, Some("space:1"), &visible), "fails closed");
 }
+
+#[test]
+fn the_lock_key_is_fnv_1a_of_the_id() {
+    let key = |id: &str| lock_key(&id.parse().expect("valid ID"));
+    // FNV-1a 32 of "WI-1" and "WI-2", computed independently.
+    assert_eq!(key("WI-1"), i32::from_ne_bytes(0x9263_ddc3u32.to_ne_bytes()));
+    assert_eq!(key("WI-1"), key("WI-1"));
+    assert_ne!(key("WI-1"), key("WI-2"));
+    assert_ne!(key("WI-1"), key("WO-1"));
+    assert_eq!(LOCK_CLASS, 148);
+}

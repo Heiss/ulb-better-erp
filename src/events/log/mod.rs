@@ -76,6 +76,23 @@ pub async fn append(event: NewEvent) -> laravel::Result<Result<ArtifactEvent, Ap
         Ok(checked) => checked,
         Err(error) => return Ok(Err(error.into())),
     };
+    let class = rules::LOCK_CLASS;
+    let key = rules::lock_key(&checked.artifact);
+    // One writer per artifact until the caller's transaction ends, so two
+    // concurrent appends cannot both pass the continuity check (#148).
+    db::transaction(async |tx| {
+        db::query!(tx, "SELECT pg_advisory_xact_lock({class}, {key})")
+            .statement()
+            .await?;
+        store(checked).await
+    })
+    .await
+}
+
+/// Stores a checked event under the artifact's lock: an external change
+/// stored already is returned, a scope that does not continue the
+/// artifact's is refused.
+async fn store(checked: CheckedEvent) -> laravel::Result<Result<ArtifactEvent, AppendError>> {
     if let Some(external_id) = &checked.external_id
         && let Some(stored) = stored(&checked.source, external_id).await?
     {
@@ -116,20 +133,25 @@ pub async fn append(event: NewEvent) -> laravel::Result<Result<ArtifactEvent, Ap
         ..
     } = checked;
     let (actor_id, actor_name) = actor.columns();
-    let created = create!(ArtifactEvent {
-        artifact_prefix: artifact.prefix().to_owned(),
-        artifact_number: artifact.number(),
-        actor_id,
-        actor_name,
-        action,
-        source: source.clone(),
-        external_id: external_id.clone(),
-        occurred_at,
-        recorded_at,
-        before: before.map(Json),
-        after: after.map(Json),
-        fields: Json(fields),
-        scope,
+    // A savepoint of its own, so a unique violation leaves the transaction
+    // usable for reading the stored event.
+    let created = db::transaction(async |_| {
+        create!(ArtifactEvent {
+            artifact_prefix: artifact.prefix().to_owned(),
+            artifact_number: artifact.number(),
+            actor_id,
+            actor_name,
+            action,
+            source: source.clone(),
+            external_id: external_id.clone(),
+            occurred_at,
+            recorded_at,
+            before: before.map(Json),
+            after: after.map(Json),
+            fields: Json(fields),
+            scope,
+        })
+        .await
     })
     .await;
     match (created, external_id) {
