@@ -43,14 +43,20 @@ async fn unit(parent: Option<&OrgUnit>, kind: &OrgUnitKind, name: &str) -> larav
     .await
 }
 
-async fn member(unit: &OrgUnit) -> laravel::Result<User> {
+async fn join(unit: &OrgUnit, manages: bool) -> laravel::Result<User> {
     let user = User::factory().create().await?;
     create!(OrgUnitMember {
         org_unit_id: unit.id,
-        user_id: user.id
+        user_id: user.id,
+        manages: manages
     })
     .await?;
     Ok(user)
+}
+
+/// A member who manages the unit (until roles from #9 replace the flag).
+async fn member(unit: &OrgUnit) -> laravel::Result<User> {
+    join(unit, true).await
 }
 
 async fn org() -> laravel::Result<Org> {
@@ -182,6 +188,55 @@ async fn creating_validates_the_input(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::test]
+async fn plain_members_see_but_do_not_edit(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let plain = join(&org.institute_1, false).await?;
+    let newcomer = User::factory().create().await?;
+    app.post("/api/org/units")
+        .acting_as(&plain)
+        .json(json!({ "parent_id": org.institute_1.id, "kind_id": org.team_kind.id, "name": "X" }))
+        .await
+        .assert_forbidden();
+    app.post(format!("/api/org/units/{}/members", org.institute_1.id))
+        .acting_as(&plain)
+        .json(json!({ "user_id": newcomer.id }))
+        .await
+        .assert_forbidden();
+    app.post("/api/org/shares")
+        .acting_as(&plain)
+        .json(json!({ "from_unit_id": org.institute_1.id, "to_unit_id": org.institute_2.id }))
+        .await
+        .assert_forbidden();
+    app.get(format!("/api/org/units/{}/members", org.institute_1_team.id))
+        .acting_as(&plain)
+        .await
+        .assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_manager_hands_on_the_manager_flag_explicitly(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let newcomer = User::factory().create().await?;
+    app.post(format!("/api/org/units/{}/members", org.institute_1_team.id))
+        .acting_as(&org.member_1)
+        .json(json!({ "user_id": newcomer.id }))
+        .await
+        .assert_created();
+    app.assert_database_has("org_unit_members", json!({ "user_id": newcomer.id, "manages": false }))
+        .await;
+    let other = User::factory().create().await?;
+    app.post(format!("/api/org/units/{}/members", org.institute_1_team.id))
+        .acting_as(&org.member_1)
+        .json(json!({ "user_id": other.id, "manages": true }))
+        .await
+        .assert_created();
+    app.assert_database_has("org_unit_members", json!({ "user_id": other.id, "manages": true }))
+        .await;
+    Ok(())
+}
+
 // Changing ---------------------------------------------------------------
 
 #[laravel::test]
@@ -275,6 +330,17 @@ async fn only_empty_leaves_are_deleted(app: Application) -> laravel::Result<()> 
         .json(json!({}))
         .await
         .assert_unprocessable();
+    create!(OrgUnitShare {
+        from_unit_id: org.institute_1_team.id,
+        to_unit_id: org.institute_2.id
+    })
+    .await?;
+    app.delete(url(&org.institute_1_team))
+        .acting_as(&org.member_1)
+        .json(json!({}))
+        .await
+        .assert_status(409);
+    OrgUnitShare::query().delete().await?;
     app.delete(url(&org.institute_1_team))
         .acting_as(&org.member_1)
         .json(json!({}))

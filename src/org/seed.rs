@@ -3,6 +3,7 @@
 
 use laravel::db::seeder;
 use laravel::model::create;
+use laravel::prelude::*;
 
 use super::{OrgUnit, OrgUnitKind};
 
@@ -49,7 +50,7 @@ pub async fn organisation() -> laravel::Result<()> {
     }
     let mut units: Vec<OrgUnit> = Vec::new();
     for (name, kind, parent) in UNITS {
-        let kind_id = kinds.iter().find(|k| k.key == kind).map_or(0, |k| k.id);
+        let kind_id = kinds.iter().find(|k| k.key == kind).map(|k| k.id).or_abort(500)?;
         let parent_id = parent.map(|index| units[index].id);
         units.push(
             create!(OrgUnit {

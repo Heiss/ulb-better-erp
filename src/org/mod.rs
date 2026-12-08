@@ -84,7 +84,7 @@ pub async fn load_tree() -> laravel::Result<OrgTree> {
         .map_err(|error| laravel::abort_with(500, format!("organisation data is inconsistent: {error}")))
 }
 
-/// The units a user belongs to.
+/// The units a user belongs to; they decide what the user sees.
 ///
 /// # Errors
 ///
@@ -97,15 +97,41 @@ pub async fn units_of(user_id: u64) -> laravel::Result<Vec<UnitId>> {
         .await
 }
 
-/// Runs a change of the tree under one lock, so two concurrent moves can
-/// never build a cycle that each check alone would miss.
+/// The units a user manages; they decide what the user may change.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn units_managed_by(user_id: u64) -> laravel::Result<Vec<UnitId>> {
+    OrgUnitMember::query()
+        .filter(OrgUnitMember::user_id.eq(user_id) & OrgUnitMember::manages.eq(true))
+        .order_by(OrgUnitMember::org_unit_id)
+        .pluck(OrgUnitMember::org_unit_id)
+        .await
+}
+
+/// Advisory lock key shared by every write to the organisation tables.
+const ORG_WRITE_LOCK: i64 = 7;
+
+/// Runs a change under one transaction-level lock, so two concurrent writes
+/// can never build a cycle or a duplicate that each check alone would miss.
 async fn locked<T: Send>(change: impl AsyncFnOnce() -> laravel::Result<T> + Send) -> laravel::Result<T> {
+    let key = ORG_WRITE_LOCK;
     db::transaction(async |tx| {
-        // Key 7 = issue #7; one lock for every write to the organisation.
-        db::query!(tx, "SELECT pg_advisory_xact_lock(7)").statement().await?;
+        db::query!(tx, "SELECT pg_advisory_xact_lock({key})")
+            .statement()
+            .await?;
         change().await
     })
     .await
+}
+
+/// Loads the tree and refuses (`403`) unless the user manages `unit`.
+async fn require_manager(user_id: u64, unit: UnitId) -> laravel::Result<OrgTree> {
+    let tree = load_tree().await?;
+    let managed = units_managed_by(user_id).await?;
+    laravel::abort_unless(tree.can_manage(&managed, unit), 403)?;
+    Ok(tree)
 }
 
 fn rejected(error: &OrgError) -> laravel::Error {

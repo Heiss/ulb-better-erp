@@ -66,15 +66,20 @@ top.
 
 # Editing [D]
 
-* `OrgTree::can_manage`: a member of unit V changes units, members and
-  releases of V and of everything below V. So the root edits centrally,
-  an institute edits inside itself (decentral), and seeing is not editing.
-  This is the interim right until roles (#9) add a role check on top.
+* `OrgTree::can_manage`: a member of unit V **with the manager flag**
+  (`org_unit_members.manages`) changes units, members and releases of V
+  and of everything below V. So a manager of the root edits centrally, a
+  manager of an institute edits inside it (decentral), and seeing is not
+  editing. Plain members only see. The flag is the interim right until
+  roles (#9) replace it; a manager hands it on only explicitly.
+* A central manager may also release an institute's data, because the
+  level above manages everything below (central editing).
 * A move needs the right on the unit and on the new parent and must keep
   a tree (`OrgTree::check_move`: never the root, never into its own
   subtree). Writes run under one transaction-level advisory lock, so two
   concurrent moves cannot build a cycle together.
-* Only empty leaves are deleted (`409` otherwise); the root never.
+* Only units without sub-units, members and releases are deleted (`409`
+  otherwise); the root never.
 * The API never creates a root; the seeder `organisation` (generic demo
   data) or the console does. New levels only by members of the root,
   because a level can change visibility.
@@ -87,10 +92,10 @@ JSON under `/api/org` (`src/org/`), signed-in users only:
 | Method and path | Who |
 |---|---|
 | `GET /kinds`, `GET /units`, `GET /units/{id}` | every signed-in user |
-| `POST /kinds` | members of the root |
-| `POST /units`, `PATCH /units/{id}`, `DELETE /units/{id}` | `can_manage` |
+| `POST /kinds` | managers of the root |
+| `POST /units`, `PATCH /units/{id}`, `DELETE /units/{id}` | managers (`can_manage`) |
 | `GET /units/{id}/members` | `can_see` (else `404`) |
-| `POST /units/{id}/members`, `DELETE /units/{id}/members/{user}` | `can_manage` |
+| `POST /units/{id}/members`, `DELETE /units/{id}/members/{user}` | managers (`can_manage`) |
 | `GET /shares` | releases whose data the user can see |
 | `POST /shares`, `DELETE /shares/{id}` | `can_manage` on the releasing unit |
 
@@ -110,5 +115,8 @@ JSON under `/api/org` (`src/org/`), signed-in users only:
   unit, foreign institutes, and moves out of the managed subtree.
 * Information leak between institutes: invisible members answer `404`.
 * Privilege by membership: a manager of a unit can add any user to it,
-  which gives that user the unit's view. Roles (#9) must restrict who may
-  add members.
+  which gives that user the unit's view, and can create an isolated
+  sub-unit, which hides its data from peers. Roles (#9) must restrict both
+  before a release.
+* Races: every write runs under one PostgreSQL advisory lock
+  (transaction level), checks included.
