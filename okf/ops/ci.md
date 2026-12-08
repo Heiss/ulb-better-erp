@@ -68,14 +68,25 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 
 # Repository settings the owner sets
 
-Claude does not change repository settings. To do in GitHub, by the owner:
+Claude cannot write rulesets or repository settings (the GitHub API path is
+refused for it, 2026-12-08). The rules themselves are in
+[Rulesets](/ops/rulesets.md). To do in GitHub, by the owner:
 
-1. Branch protection or ruleset on `main`: pull request required, required
-   check **CI Gate** (and CodeQL), squash merge only, no force push.
-2. Merge queue on `main` (group size 1), auto-merge allowed.
+1. Create the ruleset `main` from `.github/rulesets/main.json`
+   (Settings → Rules → Rulesets → Import a ruleset): no deletion, no force
+   push, linear history, required check **CI Gate** (GitHub Actions), CodeQL
+   results (errors, security high or higher), merge queue with squash. Taken
+   from nova-imperium's ruleset `main` (read 2026-12-08); left out: Copilot
+   code review and Code Quality (review runs with the code-review skill).
+   The repository moved to the organisation `ulb-better-erp` for the merge
+   queue (owner, 2026-12-08). "Require branches to be up to date" is off:
+   the queue tests every PR against the current `main`. Import it after this
+   scaffold is merged: before, `main` has no workflow that reports CI Gate
+   or CodeQL, and every PR would wait forever. Open PRs must merge `main`
+   once to get the workflows.
+2. Allow auto-merge.
 3. Install the Renovate app on the repository.
-4. Create the labels of [How we work](/ops/workflow.md#issues).
-5. Enable Dependabot alerts and secret scanning (public repository).
+4. Enable Dependabot alerts and secret scanning (public repository).
 
 # Open
 

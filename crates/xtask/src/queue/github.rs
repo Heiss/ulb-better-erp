@@ -419,8 +419,8 @@ mod tests {
     #[test]
     fn remotes() {
         assert_eq!(
-            repo_of("https://github.com/Heiss/ulb-better-erp.git\n"),
-            Some("Heiss/ulb-better-erp".to_owned())
+            repo_of("https://github.com/ulb-better-erp/ulb-better-erp.git\n"),
+            Some("ulb-better-erp/ulb-better-erp".to_owned())
         );
         assert_eq!(repo_of("git@github.com:o/r.git"), Some("o/r".to_owned()));
         assert_eq!(repo_of("http://proxy@127.0.0.1:1/git/o/r/"), Some("o/r".to_owned()));

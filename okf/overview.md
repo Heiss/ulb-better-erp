@@ -67,15 +67,21 @@ of the owner in this project.
   see the effect in a Playwright browser (owner, 2026-12-08; GRD-14).
 * **[E]** Only available in a test environment (owner, 2026-12-08).
 * **[E]** Documentation as an OKF bundle; deterministic tests, mutation
-  tests, Playwright e2e; CI/CD on GitHub, repository `Heiss/ulb-better-erp`
+  tests, Playwright e2e; CI/CD on GitHub, repository `ulb-better-erp/ulb-better-erp`
   (owner, 2026-12-08).
 * **[E]** Small core, large feature bundles with explicit dependencies;
   patterns for fast iteration and few merge conflicts (owner, 2026-12-08).
 * **[E]** Must hold thousands of concurrent users (owner, 2026-12-08).
+* **[E]** Claude merges a pull request when its CI is green; every error,
+  every new insight and every new requirement ends up as a test or a
+  deterministic tool in the CI (owner, 2026-12-08 17:19 UTC: "Du mergst bei
+  grünem CI. Jeder Fehler, jede neue Erkenntnis oder neue Anforderungen
+  gehen in einem Test oder deterministischen Tool in der CI auf."). Never on
+  red, never with a skipped gate.
 * **[E]** The setup of nova-imperium is the model (owner, 2026-12-08:
   "Dort siehst du wie ich das Setup haben möchte").
 * **[E]** User interface German (SVC-08, UX-06 [U] for the whole UI);
   code and docs English as in [ref] **[V]**.
-* **[U]** The repository `Heiss/ulb-better-erp` is public and empty
+* **[U]** The repository `ulb-better-erp/ulb-better-erp` is public and empty
   (anonymous clone worked, no commits, 2026-12-08). A public repository
   must not hold names, internal hostnames or personal data of the ULB.
