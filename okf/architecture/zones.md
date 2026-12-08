@@ -1,0 +1,170 @@
+---
+type: Architecture
+title: Two zones for information classes
+description: The normal zone and the shielded V3 zone for personnel data - one-way data flow, network and build separation, the smooth switch, and the red-team of "users barely notice" against "no leak by operating error".
+tags: [architecture, security, information-class, v3, personnel, zones]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:05:00Z }
+sources:
+  - id: owner
+    title: Message of the owner in the project, 2026-12-08 16:58 UTC
+---
+
+# Requirements
+
+Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
+
+| ID | Requirement | Marker |
+|---|---|---|
+| SEC-01 | Data is distinguished by information class; personnel data is class V3: "Bei uns wird nach Informationsklasse unterschieden. Personaldaten sind V3." | [E] |
+| SEC-02 | V3 data is stored separately, in a shielded place; an operating error must not let data out: "es kann nicht passieren, dass durch Fehlbedienung Daten raus gehen." | [E] |
+| SEC-03 | Extra IP filters and access, ideally network and technical separation. | [E] |
+| SEC-04 | Two platforms, one can include the data of the other; the switch between them is smooth through click paths; whoever has the right access and is in the right IP network "merkt es im Grunde nicht". | [E] |
+| SEC-05 | There are four classes, V1 to V4: "V1 bis V4". (owner, 2026-12-08 16:59 UTC) | [E] |
+| SEC-06 | V4 is data the university may basically never process, because of a very strong impact on its reputation; only with utmost care and measures: "V4 Daten sind, die wir im Grunde niemals verarbeiten dürfen ... Nur mit äußerster Vorsicht und Maßnahmen." (owner, 2026-12-08 16:59 UTC) | [E] |
+| SEC-07 | V1 is open data, V2 is intranet: "V1 sind offene Daten, V2 Intranet". (owner, 2026-12-08 17:00 UTC) | [E] |
+| SEC-08 | V3 also covers research data and other internal matters: "V3 sind auch Forschungsdaten oder andere Interna." (owner, 2026-12-08 17:18 UTC). "Andere Interna" is not defined further [U]. | [E] |
+| SEC-09 | Data derived from V3 content can be traced through the system; from a V3 record a V2 or V1 view can be produced, like views in PostgreSQL: "Abgeleitete Daten von V3 Inhalten lassen sich verfolgen durchs System. Also dass man aus einem V3 Datensatz eine V2 oder V1 Sicht erzeugen kann, wie in PostgreSQL die Views." (owner, 2026-12-08 17:04 UTC) | [E] |
+
+# Information class per data element [D]
+
+* Every DocType, every field and every typed entity declares its class
+  `V1`, `V2`, `V3` or `V4` in its definition; a missing class is a build
+  error (CI check over Rust models and DocType definition files).
+* A field's class is at least its DocType's class; a document's effective
+  class is the highest of its fields.
+* **V1 (open data):** zone N; may be served without sign-in where a bundle
+  offers a public view, e.g. public entries of the service catalog API
+  (SVC-02) [D].
+* **V2 (intranet):** zone N; only for signed-in users. The default class of
+  a new DocType or field is V2, so nothing becomes public by omission [D].
+* **V3:** zone V3 only. The N build refuses to load a V3 definition; a V3
+  custom field cannot be added to a DocType in zone N.
+* **V4:** not processed. The engine refuses any DocType or field declared V4
+  in both zones. Content cannot be classified by software reliably, so a
+  user can mark any artifact "möglicherweise V4": it is hidden at once for
+  everyone except a review role, which deletes it or lowers the class; the
+  action is audited. No V4 support beyond that until the owner names the
+  "Maßnahmen".
+* Deterministic tests: one per rule above (missing class, V3 in N, V4
+  definition, field class below DocType class, flag hides the artifact).
+
+# Design [D]
+
+Decided by Claude under the owner's delegation (16:49 UTC); overridable.
+
+1. **Two deployments of one code base:** zone N (normal) and zone V3
+   (shielded). Each has its own PostgreSQL, its own queue, its own file
+   store, its own search index, its own secrets.
+2. **Build separation:** V3 bundles are compiled only into the V3 build
+   (cargo feature `zone-v3`). The N binary does not contain their code,
+   DocTypes or migrations. A CI check fails if the N build's dependency tree
+   contains a V3 crate.
+3. **One-way data flow:** V3 reads from N through N's normal API with a
+   read-only service account. N never calls V3 and holds no V3 address or
+   credential. V3 data never leaves the V3 zone.
+4. **Network:** V3 runs in its own network segment; ingress only from the
+   allowed IP ranges (SEC-03); egress only to the N API and to the zone's
+   own SMTP relay; N's network cannot reach V3.
+5. **Sign-in:** the same identity provider for both, so the switch needs no
+   new login; V3 additionally checks the IP range and its own role
+   assignment, and asks for a second factor once per session.
+6. **Smooth switch (SEC-04):** the same shell, navigation and look in both;
+   N shows a static menu entry "Personalbereich" to users who hold the role
+   flag in N; V3 pages embed N artifacts (work items, teams) read from N;
+   links from V3 back to N open N directly.
+7. **What stays in each zone:**
+
+| Data | Zone | Reason |
+|---|---|---|
+| personnel, skills (ratings per person), training (per person), absences, working time, capacity details (KAP-07) | V3 | personal data of staff [D]; SEC-05 may extend it |
+| capacity commitment "zugesagt / nicht zugesagt" (KAP-06), WIP limit per team (KAP-03) | produced in V3, released to N | see release path below |
+| everything else, including facilities and the phone directory | N | class V2 by default, V1 only where declared [D]; not personnel files; the phone directory holds work numbers only (V2) |
+| data of class V4 | none | refused (SEC-06) |
+
+8. **Release path V3 → N: classified views (SEC-09)** - the only way data
+   leaves V3.
+   * A *classified view* is a definition, like a PostgreSQL view: source
+     DocTypes in V3, selected fields, filters, aggregations, and a declared
+     output class V2 or V1.
+   * The engine checks the definition deterministically: every output field
+     is either of class V2/V1 already or the result of an aggregation over
+     a group of at least 5 people [D, against re-identification]; free
+     text of V3 fields is never an output; a V1 view may not draw from a
+     V2-only output without its own check.
+   * A view goes live only after approval by the release role with four
+     eyes (two different people) [D]; any change to the definition needs a
+     new approval. The approved definition is versioned.
+   * The view runs inside V3. Its results are pushed to N through N's normal
+     API by a technical account; N stores them as ordinary V2/V1 records.
+     There is no other export.
+   * **Lineage:** every derived record in N carries the view ID and version
+     and the run time, never the IDs of the V3 source records. Inside V3 a
+     lineage table maps each run to its source records, so V3 can answer
+     "where did this go", and N can answer "where did this come from" up to
+     the view, without learning the persons.
+   * Examples: "Kapazität zugesagt" per team (KAP-06), WIP limit per team
+     (KAP-03), training hours per department, skills coverage per team.
+9. **Inside V3, per bundle:**
+   * AI and MCP: no external LLM (uniGPT is outside the zone); MCP of V3 is
+     reachable only from inside the zone; off by default.
+     The rule protects real V3 data: an agent may drive a V3 test
+     environment that holds only synthetic data [D].
+   * Mail: V3 sends only through its own relay, only to addresses of the
+     organisation, only templates without free personal fields [D].
+   * GitLab: V3 does not write to GitLab.
+   * Search, exports, attachments, logs: stay in V3; logs carry IDs, not
+     contents.
+   * DocTypes: V3 has its own DocType engine instance; a DocType cannot be
+     moved between zones by configuration, only by a code change.
+
+# Red-team: "barely notice" against "no leak by operating error"
+
+| # | Leak path | Answer |
+|---|---|---|
+| Z1 | Users do not notice they are in V3 and copy or forward data into N (chat, ticket, mail) | Not preventable by software. A permanent zone band in V3 (colour and the word "V3") is shown; the user notices *where* they are, not a *barrier*. This deviates from "merkt es im Grunde nicht" on purpose [D] |
+| Z2 | An N page renders V3 data because a link resolver fetches it | N has no route to V3; badges for V3 IDs do not exist in N |
+| Z3 | A misconfigured feature switch turns a V3 bundle on in N | The code is not in the N binary (build separation) |
+| Z4 | Shared database or backup | Separate servers and backups; restore tests per zone |
+| Z5 | Operator error in firewall rules | Default deny in both directions; a smoke test from N's network must fail to reach V3 |
+| Z6 | The AI driver or an agent with N credentials | Test and agent credentials are per zone; V3 test data is synthetic |
+| Z7 | Small-team aggregates re-identify a person | Classified views aggregate only over groups of 5 or more [D]; checked when the view is saved and on every run (a group that shrinks below 5 is suppressed) |
+| Z9 | A classified view is defined carelessly and publishes personal fields | Deterministic check of the definition, four-eyes approval, versioned definitions, re-approval on change |
+| Z10 | Several V2 views combined re-identify a person (difference attack) | [U] not fully solvable; views over the same source must use the same groups, and the approval shows the other live views on that source |
+| Z8 | Screenshots, printing, photos | Out of reach of software; covered by policy, not by the platform |
+
+# V3 beyond personnel data (SEC-08) [D]
+
+Research data and "other internals" can appear in any free text or file, so
+V3 is not limited to the personnel bundles:
+
+* **Bundles that can hold V3 content:** wiki, files, chat, tickets,
+  requirements, work items, approvals, flows - every bundle with free text
+  or attachments.
+* **Zone is a property of the deployment, not of the bundle:** the V3 build
+  contains the V3-only bundles **plus** the collaboration bundles (spaces,
+  wiki, files, chat, work items, tickets, requirements, workflows,
+  automation). The N build never contains the V3-only bundles.
+* **Spaces carry a class:** a space (Raum) is V1, V2 or V3; a V3 space
+  exists only in zone V3, and everything in it is V3. A project on
+  research data gets a V3 space.
+* **GitLab in V3:** zone V3 does not write to the GitLab of zone N. Work
+  items of V3 spaces are stored by the platform in V3, or in a separate
+  GitLab inside the V3 zone if one exists. This is an exception to GRD-01
+  and Q1 for V3 data only.
+* **Nextcloud in V3:** the same rule: a V3 file store inside the zone.
+* **Mail (EWS, Q7):** a V3 space has no mail intake from Exchange unless the
+  mailbox itself is V3; tickets with V3 content start in a V3 space.
+* **Wrong space:** content put into an N space that turns out to be V3 is
+  handled like a "möglicherweise V4" flag: hidden at once, a review role
+  moves it to V3 (by copy into V3 and deletion in N) and the action is
+  audited.
+
+# Consequences for the rest of the bundle
+
+* Bundles personnel, skills, training and capacity are V3-only bundles;
+  the collaboration bundles run in both zones (SEC-08).
+  Capacity reads work-item throughput from N through the API.
+* Board (KAP-03) and approvals in N receive only released values.
+* Q11 and C16 change: personnel data is not "in the platform" but in the
+  V3 zone.
