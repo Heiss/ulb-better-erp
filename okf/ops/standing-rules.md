@@ -28,10 +28,10 @@ sources:
 4. **[D]** Build threads are started only from the output of
    `cargo xtask queue` ([queue](/ops/queue.md)), never by a manual
    exception. Reason: on 2026-12-08 four core slices were started by hand
-   in parallel, past the queue rule "one pull request per bundle", and 14
-   of 21 pairs of open pull requests conflicted
-   ([merge conflicts](/ops/merge-conflicts.md)). If the queue's answer
-   looks wrong, its code and test change, not the start.
+   while central lists (`crates/core/src/lib.rs`, `src/routes/web.rs`)
+   still had to be edited by every slice, and 14 of 21 pairs of open pull
+   requests conflicted ([merge conflicts](/ops/merge-conflicts.md)). If the
+   queue's answer looks wrong, its code and test change, not the start.
 5. **[D]** A rule without a check is marked **[U]** on its page until the
    check exists.
 
@@ -39,5 +39,6 @@ sources:
 
 | Rule | Check |
 |---|---|
-| 4, one pull request per bundle | `cargo xtask queue` (test `at_most_four_packages_one_per_bundle`) |
+| 4, which work starts | `cargo xtask queue` and its tests ([queue](/ops/queue.md)) |
 | Conflicts between open pull requests | CI job "Merge conflicts", `cargo xtask conflicts` |
+| 4, the start itself | **[U]** no check yet: a thread started outside the queue is not detected |
