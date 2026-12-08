@@ -24,6 +24,7 @@ okf_version: "0.2"
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 * [Registry, REST and MCP parity](/architecture/registry.md) - commands, views and switches registered by bundles; one command for REST and MCP; the MCP endpoint
 * [Runtime self-registration](/architecture/patterns/runtime-self-registration.md) - inventory::submit! instead of shared route and tool lists
+* [Registration by directory](/architecture/patterns/registration-by-directory.md) - a new entry is a new file; a build script generates the list
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
 # AI control
@@ -39,6 +40,7 @@ okf_version: "0.2"
 * [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
+* [Merge conflicts](/ops/merge-conflicts.md) - cargo xtask conflicts: pairwise conflicts of open pull requests, when a PR fails, ratchet
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
 * [Testing](/ops/testing.md) - deterministic, mutation, Playwright, load; gates and floors
