@@ -92,8 +92,9 @@ then own pull requests that need work (draft, conflict, red CI, behind
   issue of that bundle is buildable, and one run proposes at most one new
   package per bundle. Two threads then never change the same bundle crate
   (low merge conflicts).
-* **[D]** Bundling into one package: same stage, same wave and the same
-  bundle; issues without a bundle by a shared domain label (reference).
+* **[D]** A bundle slice is cut to one pull request, so it is never bundled
+  with another issue. Issues without a bundle are bundled by a shared domain
+  label, same stage and wave (reference).
 * **[D]** The tool fails when the bundle page is broken: a missing table or
   column, a duplicate, a bundle outside the build order, an unknown
   dependency, a cycle, or a bundle placed before its dependency.

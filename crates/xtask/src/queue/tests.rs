@@ -446,10 +446,7 @@ fn at_most_three_packages_one_per_bundle() {
     assert_eq!(queue.packages[0].bundle.as_deref(), Some("chat"));
     assert_eq!(queue.packages[0].branch.as_deref(), Some("claude/issue-1-1"));
     assert_eq!(queue.packages[0].stage, Some(3));
-    assert_eq!(
-        queue.packages[0].note,
-        "one issue: no other buildable issue of bundle `chat` in this stage and wave"
-    );
+    assert_eq!(queue.packages[0].note, "one slice of bundle `chat`: one pull request");
     assert_eq!(
         queue.packages[1].note,
         "one issue: no other buildable issue of its domain in this stage and wave"
@@ -457,22 +454,24 @@ fn at_most_three_packages_one_per_bundle() {
 }
 
 #[test]
-fn bundling_by_bundle_or_domain_family_first() {
+fn bundle_slices_stay_alone_domains_bundle_family_first() {
     let mut issues: Vec<Issue> = (1..=6)
-        .map(|number| issue(number, &["ready", "bundle:chat", "wave:2"]))
+        .map(|number| issue(number, &["ready", "domain:ui", "wave:2"]))
         .collect();
     issues[5].parent = Some(99);
     issues[0].parent = Some(99);
-    issues.push(issue(7, &["prio:niedrig", "bundle:chat", "wave:2"]));
-    issues.push(issue(8, &["ready", "domain:ui"]));
-    issues.push(issue(9, &["ready", "domain:ui", "domain:ai"]));
-    issues.push(issue(10, &["ready", "domain:ui", "bundle:wiki"]));
+    issues.push(issue(7, &["prio:niedrig", "domain:ui", "wave:2"]));
+    issues.push(issue(8, &["ready", "domain:ui", "wave:3"]));
+    issues.push(issue(9, &["ready", "domain:ai", "wave:2"]));
+    issues.push(issue(10, &["ready", "domain:ui", "bundle:wiki", "wave:2"]));
+    issues.push(issue(11, &["ready", "domain:ui", "bundle:chat", "wave:2"]));
+    issues.push(issue(12, &["ready", "domain:ai", "domain:ui", "wave:2"]));
     let queue = build_queue(&snapshot(issues, vec![]));
     assert_eq!(queue.packages[0].issues, vec![1, 6, 2, 3]);
-    assert_eq!(queue.packages[0].note, "bundled by bundle `chat`");
-    assert_eq!(queue.packages[1].issues, vec![10]);
-    assert_eq!(queue.packages[2].issues, vec![8, 9]);
-    assert_eq!(queue.packages[2].note, "bundled by a shared domain label");
+    assert_eq!(queue.packages[0].note, "bundled by a shared domain label");
+    assert_eq!(queue.packages[1].issues, vec![4, 5, 12]);
+    assert_eq!(queue.packages[2].issues, vec![9]);
+    assert_eq!(queue.buildable.iter().filter(|entry| entry.bundle.is_some()).count(), 2);
 }
 
 #[test]
@@ -604,7 +603,7 @@ fn same_snapshot_same_queue_and_markdown() {
     assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
     let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 4\nBuilders: 0 of 2 (2 free)\n\n## Packages\n\n\
 1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
-2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one issue: no other buildable issue of bundle `chat` in this stage and wave; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
+2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
 ## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
 ## Own pull requests\n\n- #2 Pull 2: ready to merge\n- #3 Pull 3: ci red\n\n\
 ## Blocked\n\n- #5 Issue 5: needs #6 of bundle `gitlab-sync`\n\n\

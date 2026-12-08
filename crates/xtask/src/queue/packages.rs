@@ -83,19 +83,17 @@ fn own_packages(pulls: &[Pull]) -> Vec<Package> {
         .collect()
 }
 
-/// Whether `entry` may join a package that starts with `first`: same stage and
-/// wave; the same bundle, or without bundles a shared domain.
+/// Whether `entry` may join a package that starts with `first`: neither has a
+/// bundle (a bundle slice is cut to one pull request), same stage and wave,
+/// and a shared domain label.
 fn fits(first: &Entry, entry: &Entry) -> bool {
-    let together = match (&first.bundle, &entry.bundle) {
-        (Some(left), Some(right)) => left == right,
-        (None, None) => entry.domains.iter().any(|domain| first.domains.contains(domain)),
-        _ => false,
-    };
-    entry.kind == EntryKind::Issue
+    first.bundle.is_none()
+        && entry.bundle.is_none()
+        && entry.kind == EntryKind::Issue
         && !entry.closing
         && entry.stage == first.stage
         && entry.wave == first.wave
-        && together
+        && entry.domains.iter().any(|domain| first.domains.contains(domain))
 }
 
 /// The partners of the first entry, children of the same parent first.
@@ -113,11 +111,8 @@ fn why_of(first: &Entry, partners: &[&Entry]) -> String {
     match (first.kind, first.closing, partners.is_empty(), &first.bundle) {
         (EntryKind::Nightly, ..) => format!("no issue: {}", first.reason),
         (_, true, ..) => "closing package of its parent: acceptance, cleanup, OKF".to_owned(),
-        (_, _, true, Some(bundle)) => {
-            format!("one issue: no other buildable issue of bundle `{bundle}` in this stage and wave")
-        }
+        (_, _, _, Some(bundle)) => format!("one slice of bundle `{bundle}`: one pull request"),
         (_, _, true, None) => "one issue: no other buildable issue of its domain in this stage and wave".to_owned(),
-        (_, _, false, Some(bundle)) => format!("bundled by bundle `{bundle}`"),
         (_, _, false, None) => "bundled by a shared domain label".to_owned(),
     }
 }
