@@ -1,4 +1,5 @@
 # Line coverage floors for `cargo xtask coverage-gate` (okf/ops/ci.md).
+# TOTAL counts every file except those listed at 0.
 # A Rust file changed by a pull request must reach 80 % unless listed here.
 # Floors only rise: `cargo xtask ratchet` rejects a lowered or removed line
 # unless the pull request carries the label owner-review.
@@ -11,3 +12,5 @@ crates/xtask/src/main.rs 0
 # 11 lines are closures inside the generated refresh/update_values and the
 # Model::META timestamp entries, which no successful call reaches.
 src/org/models.rs 0
+# Thin shell around gh, git and the clock; the queue logic is tested with fakes.
+crates/xtask/src/queue/shell.rs 0
