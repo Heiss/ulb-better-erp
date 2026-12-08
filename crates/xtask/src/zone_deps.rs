@@ -31,68 +31,57 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value.get(key).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
-/// Problems in `cargo metadata --format-version 1` output resolved without
-/// extra features: a V3 crate the application reaches, the feature
-/// `zone-v3` switched on, an unknown zone value, or no application.
-#[must_use]
-pub fn check(metadata: &Value) -> Vec<String> {
-    let mut problems = Vec::new();
-    let mut names = BTreeMap::new();
-    let mut v3 = BTreeSet::new();
-    let mut root = None;
+/// The packages of the metadata: names by ID, the IDs marked `zone = "v3"`,
+/// the application's ID, and problems with unknown zone values.
+struct Packages<'a> {
+    names: BTreeMap<&'a str, &'a str>,
+    v3: BTreeSet<&'a str>,
+    root: Option<&'a str>,
+    problems: Vec<String>,
+}
+
+fn packages(metadata: &Value) -> Packages<'_> {
+    let mut found = Packages {
+        names: BTreeMap::new(),
+        v3: BTreeSet::new(),
+        root: None,
+        problems: Vec::new(),
+    };
     for package in list(metadata, "packages") {
-        let id = text(package, "id");
-        let name = text(package, "name");
-        names.insert(id, name);
+        let (id, name) = (text(package, "id"), text(package, "name"));
+        found.names.insert(id, name);
         if name == ROOT {
-            root = Some(id);
+            found.root = Some(id);
         }
-        match package.pointer("/metadata/ulb/zone").map(|zone| zone.as_str()) {
+        match package.pointer("/metadata/ulb/zone").map(Value::as_str) {
             None | Some(Some("n")) => {}
             Some(Some("v3")) => {
-                v3.insert(id);
+                found.v3.insert(id);
             }
-            Some(other) => problems.push(format!(
+            Some(other) => found.problems.push(format!(
                 "{name}: [package.metadata.ulb] zone = {} is neither \"n\" nor \"v3\"",
                 other.map_or_else(|| "(not text)".to_owned(), |zone| format!("{zone:?}"))
             )),
         }
     }
-    let Some(root) = root else {
-        problems.push(format!("package `{ROOT}` not found in the metadata"));
-        return problems;
-    };
-    let nodes: BTreeMap<&str, &Value> = list(metadata.get("resolve").unwrap_or(&Value::Null), "nodes")
-        .iter()
-        .map(|node| (text(node, "id"), node))
-        .collect();
-    if nodes.get(root).is_some_and(|node| {
-        list(node, "features")
-            .iter()
-            .any(|feature| feature.as_str() == Some(FEATURE))
-    }) {
-        problems.push(format!(
-            "the N build has the feature `{FEATURE}` on: a crate of the workspace enables `{ROOT}/{FEATURE}`"
-        ));
-    }
-    // Breadth first over normal dependencies, remembering the way in.
+    found
+}
+
+/// The V3 crates reachable from `root` over normal dependencies, each with
+/// the way from the application, breadth first.
+fn reachable_v3<'a>(nodes: &BTreeMap<&'a str, &'a Value>, root: &'a str, v3: &BTreeSet<&str>) -> Vec<Vec<&'a str>> {
     let mut parent: BTreeMap<&str, &str> = BTreeMap::new();
     let mut queue = VecDeque::from([root]);
     let mut seen = BTreeSet::from([root]);
+    let mut ways = Vec::new();
     while let Some(id) = queue.pop_front() {
         if v3.contains(id) {
-            let mut way = vec![names.get(id).copied().unwrap_or(id)];
-            let mut step = id;
-            while let Some(previous) = parent.get(step) {
-                way.push(names.get(previous).copied().unwrap_or(previous));
-                step = previous;
+            let mut way = vec![id];
+            while let Some(previous) = parent.get(way[way.len() - 1]) {
+                way.push(previous);
             }
             way.reverse();
-            problems.push(format!(
-                "the N build contains the V3 crate `{}`: {}",
-                way.last().copied().unwrap_or_default(),
-                way.join(" -> ")
-            ));
+            ways.push(way);
             continue;
         }
         let Some(node) = nodes.get(id) else { continue };
@@ -106,6 +95,46 @@ pub fn check(metadata: &Value) -> Vec<String> {
                 queue.push_back(pkg);
             }
         }
+    }
+    ways
+}
+
+/// Problems in `cargo metadata --format-version 1` output resolved without
+/// extra features: a V3 crate the application reaches, the feature
+/// `zone-v3` switched on, an unknown zone value, or no application.
+#[must_use]
+pub fn check(metadata: &Value) -> Vec<String> {
+    let Packages {
+        names,
+        v3,
+        root,
+        mut problems,
+    } = packages(metadata);
+    let Some(root) = root else {
+        problems.push(format!("package `{ROOT}` not found in the metadata"));
+        return problems;
+    };
+    let nodes: BTreeMap<&str, &Value> = list(metadata.get("resolve").unwrap_or(&Value::Null), "nodes")
+        .iter()
+        .map(|node| (text(node, "id"), node))
+        .collect();
+    let feature_on = nodes.get(root).is_some_and(|node| {
+        list(node, "features")
+            .iter()
+            .any(|feature| feature.as_str() == Some(FEATURE))
+    });
+    if feature_on {
+        problems.push(format!(
+            "the N build has the feature `{FEATURE}` on: a crate of the workspace enables `{ROOT}/{FEATURE}`"
+        ));
+    }
+    for way in reachable_v3(&nodes, root, &v3) {
+        let way: Vec<&str> = way.iter().map(|id| names.get(id).copied().unwrap_or(id)).collect();
+        problems.push(format!(
+            "the N build contains the V3 crate `{}`: {}",
+            way.last().copied().unwrap_or_default(),
+            way.join(" -> ")
+        ));
     }
     problems
 }
@@ -125,7 +154,7 @@ mod tests {
         json!({ "pkg": pkg, "dep_kinds": [{ "kind": kind, "target": null }] })
     }
 
-    fn metadata(packages: Vec<Value>, nodes: Vec<(&str, Vec<Value>, Vec<&str>)>) -> Value {
+    fn metadata(packages: &[Value], nodes: Vec<(&str, Vec<Value>, Vec<&str>)>) -> Value {
         let nodes: Vec<Value> = nodes
             .into_iter()
             .map(|(id, deps, features)| json!({ "id": id, "deps": deps, "features": features }))
@@ -135,7 +164,7 @@ mod tests {
 
     fn workspace(root_deps: Vec<Value>, root_features: Vec<&str>) -> Value {
         metadata(
-            vec![
+            &[
                 package("ulb-better-erp", None),
                 package("ulb-core", None),
                 package("ulb-bundle-wiki", Some(json!("n"))),
