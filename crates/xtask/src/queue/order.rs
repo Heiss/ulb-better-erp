@@ -2,7 +2,7 @@
 //! live here and in their tests, nowhere as prose (reference #697).
 
 use super::labels::{self, FOLLOW_UP, IN_PROGRESS, IN_REVIEW, LATER, QUESTION};
-use super::model::{Blocked, BundleInfo, Entry, EntryKind, Inversion, Issue, Pull, Snapshot};
+use super::model::{Blocked, BundleInfo, Entry, EntryKind, INFRASTRUCTURE, Inversion, Issue, Pull, Snapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The issue numbers an own pull request names: "Closes #n", and for a branch
@@ -28,6 +28,12 @@ fn leading_number(text: &str) -> Option<u64> {
 #[must_use]
 pub fn is_own(pull: &Pull) -> bool {
     pull.branch.starts_with("claude/")
+}
+
+/// An own pull request that takes a build slot: not labelled `infrastructure`.
+#[must_use]
+pub fn takes_slot(pull: &Pull) -> bool {
+    is_own(pull) && !pull.labels.iter().any(|label| label == INFRASTRUCTURE)
 }
 
 /// The pull requests that name each issue, the lowest number first.

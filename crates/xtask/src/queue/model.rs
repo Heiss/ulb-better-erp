@@ -8,6 +8,11 @@ use std::collections::BTreeMap;
 /// Up to six own pull requests may be open at a time: four build threads plus
 /// infrastructure work ([D] from the owner's four build threads, 2026-12-08).
 pub const OWN_PULL_LIMIT: usize = 6;
+
+/// The label of a pull request for CI, tooling or docs: it does not count
+/// toward `OWN_PULL_LIMIT`, so build slots stay free for features
+/// (decided by Claude under owner delegation, 2026-12-08).
+pub const INFRASTRUCTURE: &str = "infrastructure";
 /// At most four packages are named per run, one per builder (owner, 2026-12-08).
 pub const PACKAGE_LIMIT: usize = 4;
 /// At most four issues in one package (reference, [V]).
@@ -91,6 +96,8 @@ pub struct Pull {
     pub closes: Vec<u64>,
     /// The files of its diff (own pull requests only).
     pub files: Vec<String>,
+    /// Its label names.
+    pub labels: Vec<String>,
 }
 
 /// The conclusion of the last run of a nightly workflow on `main`.
