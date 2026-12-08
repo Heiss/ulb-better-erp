@@ -25,7 +25,8 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
 | DEP-04 | Our own CLI in the container as the default command. | [E] |
 | DEP-05 | If possible the whole setup starts with `docker compose up`, with all systems, ready to use. | [E] |
 | DEP-06 | A demo instance starts with something like `docker compose up --env demo`. | [E] |
-| DEP-07 | It must be possible to set it up on at most 16 GB RAM and 4 CPU cores: "Es muss aufgesetzt werden können auf max 16gb ram und 4kern cpu." (owner, 17:14 UTC) | [E] |
+| DEP-07 | The minimal and the demo setup run on at most 16 GB RAM and 4 CPU cores: "Es muss aufgesetzt werden können auf max 16gb ram und 4kern cpu." (17:14 UTC), scoped at 17:16 UTC: "Minimal und Demo Setup." | [E] |
+| DEP-08 | The 2,000 concurrent users apply to a production setup with HA servers, for which Compose files and Helm charts are provided: "Die 2k gilt dann für ein Produktionssetup mit HA Servern etc. Wofür wir dann die Compose und Helm Charts bereitstellen werden." (owner, 17:16 UTC) | [E] |
 
 # Design [D]
 
@@ -62,25 +63,38 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
   every image (as in the reference setup); `cargo-deny`, `cargo-audit`,
   gitleaks, CodeQL; image signing with cosign [V].
 
-# Resource budget (DEP-07) [D]
+# Resource budget of the minimal and demo setup (DEP-07) [D]
 
-* The budget applies to one host running `docker compose up` with zone N
-  and the V3 profile together; GitLab and Nextcloud profiles are outside it.
+* The budget applies to one host running `docker compose up` (minimal) or
+  `--profile demo` with zone N and the V3 profile together; GitLab and
+  Nextcloud profiles are outside it.
 * Memory limits in Compose: PostgreSQL N 5 GB, app N 2 GB, worker N 1 GB,
   PostgreSQL V3 2 GB, app and worker V3 1.5 GB, mail stand-in 1 GB, proxy
   0.25 GB; about 3 GB left for the OS and peaks. CPU is shared.
-* The 2,000-user load test (S10) runs against exactly this budget. A
-  GitHub-hosted standard Linux runner for public repositories has 4 vCPUs
-  and 16 GB [U, to verify], so CI measures on the target size.
-* Assumption [U]: "2,000 concurrent users" means signed-in users working
+* A smoke load test of 200 concurrent users [D] runs against this budget
+  on a GitHub-hosted standard Linux runner (4 vCPUs, 16 GB for public
+  repositories [U, to verify]).
+* On one host the zones are separated by container networks and separate
+  databases, not by hardware; the single host is for minimal and demo use
+  only, never for real V3 data [D].
+
+# Production setup (DEP-08) [D]
+
+* Two deliverables: a production Compose file for several hosts and a
+  Helm chart; same images as the minimal setup.
+* App and worker are stateless and run with at least 2 replicas each
+  behind a load balancer; sessions and the queue live in PostgreSQL.
+* PostgreSQL with a primary and a synchronous standby and automatic
+  failover (in Kubernetes an operator such as CloudNativePG [V]); backups
+  and restore tests per zone.
+* Zone V3 is its own release of the chart in its own namespace and
+  cluster or node pool, with NetworkPolicies denying traffic from N; in
+  Compose it is a separate host (SEC-03).
+* Load target: 2,000 concurrent users (S10, Q4). Assumption [U]: users
   with think time, about one request every 10 to 30 seconds each, so 70 to
-  200 requests per second plus chat streams. That fits a Rust server and
-  PostgreSQL on 4 cores if queries are indexed; 2,000 users clicking
-  without pause would not. The load test settles it.
-* Tension with SEC-03: on one host the zones are separated by container
-  networks and separate databases, not by hardware. For real V3 data the
-  V3 profile should run on its own host; the single host is for test and
-  demo [D].
+  200 requests per second plus chat streams. The full load test needs a
+  production-like environment larger than a free CI runner; where it runs
+  is open [U].
 
 # Red-team
 
