@@ -23,6 +23,10 @@ const NOT_COMMANDS: &[(&str, &str)] = &[
     ("ANY", "/api/{fallback}"),
 ];
 
+/// Route prefixes that predate the registry and are being moved into it,
+/// each with its issue. Remove the line in the pull request that does it.
+const MOVING_TO_COMMANDS: &[(&str, &str)] = &[("/api/org/", "#119")];
+
 inventory::submit! {
     BundleEntry { key: BUNDLE, depends_on: &[], description: "Fixture of tests/registry.rs" }
 }
@@ -250,6 +254,7 @@ async fn every_api_route_is_a_command_and_every_command_a_route(app: Application
     let gaps: Vec<(String, String)> = ulb_core::registry::parity_gaps(&routes, &specs)
         .into_iter()
         .filter(|(method, path)| !NOT_COMMANDS.contains(&(method.as_str(), path.as_str())))
+        .filter(|(_, path)| !MOVING_TO_COMMANDS.iter().any(|(prefix, _)| path.starts_with(prefix)))
         .collect();
     assert_eq!(gaps, [] as [(String, String); 0], "REST routes MCP cannot reach");
     for command in registry::commands() {
