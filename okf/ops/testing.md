@@ -16,10 +16,14 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 * **[V]** No real clock or time zone in tests: a `Clock` port, a lint
   against `SystemTime::now`/`Utc::now` outside the adapter, the suite runs a
   second time with `TZ=Pacific/Kiritimati` and a date at the year boundary.
-* **[V]** SLA deadlines and cadences need time travel in e2e: a controllable
-  `Clock` adapter exists only behind the cargo feature `test-env`, which
-  release builds never enable (as nova-imperium allows fast-forward only on
-  demo and test instances, #654). Details in `okf/ai-control/`.
+* **[V]** Time: Laravel for Rust has its own test clock (`laravel::now`,
+  `app.travel`) and parallel test database copies (repository-setup thread,
+  2026-12-08 [U] until checked in the framework docs); tests use those.
+  SLA deadlines and cadences also need time travel in e2e: a controllable
+  clock reachable from outside exists only behind the cargo feature
+  `test-env`, which release builds never enable (as nova-imperium allows
+  fast-forward only on demo and test instances, #654). Details in
+  `okf/ai-control/`.
 * **[V]** Randomness only through a seeded port (Monte Carlo forecast KAP-04
   is the main user).
 

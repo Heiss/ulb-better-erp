@@ -54,12 +54,14 @@ bundles" ([Bundles](/architecture/bundles.md)):
   `ServiceProvider`; in `register` it adds routes, views, migrations,
   commands, events and middleware, and has its own config section
   [^packages]. So: one bundle = one package crate with one provider;
-  `core` is a package too; the application crate only composes.
+  the repository root is the application and only composes; `ulb-core`
+  stays framework-free.
 * **Conflict 1, shared registration file [V]:** the application names each
-  provider in `src/app.rs` (`providers.add(...)`) [^packages]. Every new
-  bundle would edit that one file, a merge-conflict hotspot. Mitigation: a
-  generated provider list (`build.rs` or `xtask` from the workspace members),
-  checked in CI, so no PR edits `app.rs` by hand.
+  provider in `src/app.rs` (`providers.add(...)`) [^packages], and the root
+  `Cargo.toml` gets one dependency line per bundle. Every new bundle would
+  edit both files, merge-conflict hotspots. Mitigation: both generated
+  (`xtask` from the workspace members), checked in CI, so no PR edits them
+  by hand.
 * **Conflict 2, Inertia pages in packages [U]:** the packages page does not
   say how a package ships Inertia pages; the app expects
   `resources/js/pages/` [^structure]. Mitigation: each bundle keeps its

@@ -16,8 +16,13 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
   migrations, views, commands and events. It depends on `core` and on the
   bundles listed below, nothing else; Cargo enforces it, a CI check compares
   `Cargo.toml` with this page.
-* **[V]** The application crate only composes: a generated provider list in
-  dependency order. Where the framework's structure conflicts with this, see
+* **[V]** The repository root is the Laravel for Rust application (skeleton
+  laravel/rust, `[lib] name = "app"`, crate `laravel-rust` 0.2.0, as set up
+  by the repository-setup PR); it only composes: a generated provider list in
+  dependency order. `crates/core` (`ulb-core`) is framework-free: domain
+  types, ports, the `Bundle` trait and the dependency resolution. The parts
+  of the core table below that need the framework (sign-in, sessions, shell
+  pages) live in the root application. Where the framework's structure conflicts with this, see
   "Fit with core and bundles" in [Rust stack](/architecture/stack.md).
 * **[V]** No cycles. A bundle that needs data of a later bundle reads it
   through a port trait in `core` that the later bundle implements.
