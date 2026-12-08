@@ -1,5 +1,5 @@
 # cargo-mutants configuration (okf/ops/ci.md).
 # Entry points are covered by the CI jobs that run them, not by unit tests.
-exclude_globs = ["src/main.rs", "crates/xtask/src/main.rs", "build.rs"]
+exclude_globs = ["src/main.rs", "crates/xtask/src/main.rs", "crates/xtask/src/queue/shell.rs", "build.rs"]
 # Equivalent mutant: an empty leaked Vec is the same empty slice as the default.
 exclude_re = ["replace Bundle::depends_on -> &\\[BundleKey\\] with Vec::leak"]

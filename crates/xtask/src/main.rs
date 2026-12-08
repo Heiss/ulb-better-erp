@@ -5,12 +5,14 @@ mod changes;
 mod frontmatter;
 mod log;
 mod mutation;
+mod queue;
 
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json> [floors]>";
+const USAGE: &str =
+    "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json> [floors] | queue [options]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -18,6 +20,7 @@ fn main() -> ExitCode {
         Some("check-changes") => check_dir("changes", |_, text| changes::check_fragment(text)),
         Some("check-log") => check_dir("okf/log", log::check_entry),
         Some("mutation-gate") => mutation_gate(args.get(1), args.get(2)),
+        Some("queue") => queue::run(&args[1..]),
         _ => Err(vec![USAGE.to_owned()]),
     };
     match result {
