@@ -24,6 +24,7 @@ okf_version: "0.2"
 * [Identity](/architecture/identity.md) - sign-in through OIDC, local accounts for test and demo, account kinds, sessions, red-team
 * [Organisation units and institutes](/architecture/organisation.md) - one tree, levels as data, visibility between institutes, central and decentral editing, REST endpoints
 * [References and badges](/architecture/references.md) - typed IDs like WI-405, badge resolvers per type, short info, links on both sides, no leak of hidden data
+* [Outbox](/architecture/outbox.md) - side effects (mail, GitLab, webhooks) recorded in the change's transaction, delivered by a job with retries, backoff, dedupe keys and an operator view
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 * [Registry, REST and MCP parity](/architecture/registry.md) - commands, views and switches registered by bundles; one command for REST and MCP; the MCP endpoint
 * [Runtime self-registration](/architecture/patterns/runtime-self-registration.md) - inventory::submit! instead of shared route and tool lists
