@@ -1,0 +1,58 @@
+use std::path::PathBuf;
+
+use laravel::console::{Console, command};
+use laravel::model::create;
+use ulb_core::identity::AccountKind;
+
+use crate::models::User;
+
+/// Create a local account (test and demo environments).
+#[command("user:create")]
+pub async fn user_create(
+    /// The account's email address; also its login.
+    email: String,
+    /// The account's display name.
+    name: String,
+    /// staff or stakeholder.
+    #[arg(long, default_value = "stakeholder")]
+    kind: String,
+    /// A file holding the password, such as a Docker secret. Without it the
+    /// command asks for the password.
+    #[arg(long)]
+    password_file: Option<PathBuf>,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let email = email.trim().to_lowercase();
+    let Some(kind) = AccountKind::parse(&kind).filter(|kind| kind.can_sign_in()) else {
+        console.error(format!("`--kind {kind}`: use staff or stakeholder."));
+        return Ok(1);
+    };
+    if User::first_where(User::email.eq(&email)).await?.is_some() {
+        console.error(format!("An account for `{email}` exists already."));
+        return Ok(1);
+    }
+
+    let password = match password_file {
+        Some(path) => {
+            let content = tokio::fs::read_to_string(&path).await?;
+            content.strip_suffix('\n').unwrap_or(&content).to_owned()
+        }
+        None => console.password("Password").required(true).await?,
+    };
+    if password.chars().count() < 12 {
+        console.error("The password needs at least 12 characters.");
+        return Ok(1);
+    }
+
+    create!(User {
+        name: name.trim(),
+        email: &email,
+        email_verified_at: laravel::now(),
+        password: password,
+        kind: kind.as_str(),
+    })
+    .await?;
+
+    console.success(format!("Account `{email}` ({}) created.", kind.as_str()));
+    Ok(0)
+}

@@ -21,6 +21,7 @@ okf_version: "0.2"
 * [DocTypes](/architecture/doctypes.md) - user-adaptable document types as a bundle, data in jsonb, no runtime DDL
 * [Security zones](/architecture/zones.md) - zone N and zone V3 for personnel data: two deployments of one code base, separate stores, network separation
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
+* [Identity](/architecture/identity.md) - sign-in through OIDC, local accounts for test and demo, account kinds, sessions, red-team
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 
 # AI control

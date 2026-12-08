@@ -1,0 +1,295 @@
+//! Sign-in with local accounts, sessions and sign-out (issue #8,
+//! okf/architecture/identity.md).
+
+use app::models::User;
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+use ulb_core::identity::AccountKind;
+
+const PASSWORD: &str = "correct horse battery";
+
+fn local_accounts() -> Application {
+    app::testing::configure()
+        .with_env("AUTH_LOCAL_ACCOUNTS", "true")
+        .create()
+}
+
+async fn account(kind: AccountKind) -> laravel::Result<User> {
+    create!(User::factory().of_kind(kind) { password: PASSWORD }).await
+}
+
+fn credentials<'a>(user: &'a User, password: &'a str) -> [(&'a str, &'a str); 2] {
+    [("email", user.email.as_str()), ("password", password)]
+}
+
+#[laravel::test]
+async fn guests_are_sent_to_the_login_page(app: Application) {
+    app.get("/").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn the_login_page_offers_no_password_form_unless_local_accounts_are_on(app: Application) {
+    app.get("/login")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("auth/Login")
+        .equals("localAccounts", false)
+        .equals("oidc", false);
+}
+
+#[laravel::test]
+async fn password_sign_in_is_off_unless_local_accounts_are_on(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Staff).await?;
+
+    app.post("/login")
+        .form(credentials(&user, PASSWORD))
+        .await
+        .assert_not_found()
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn staff_and_stakeholders_sign_in_with_a_local_account(app: Application) -> laravel::Result<()> {
+    for kind in [AccountKind::Staff, AccountKind::Stakeholder] {
+        let user = account(kind).await?;
+
+        let response = app.post("/login").form(credentials(&user, PASSWORD)).await;
+        response.assert_redirect_to("/").assert_authenticated_as(&user);
+
+        app.get("/").with_cookies_from(&response).await.assert_ok();
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn the_address_is_compared_without_case(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Staff).await?;
+    let upper = user.email.to_uppercase();
+
+    app.post("/login")
+        .form([("email", upper.as_str()), ("password", PASSWORD)])
+        .await
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn a_wrong_password_is_refused(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Staff).await?;
+
+    app.post("/login")
+        .from("/login")
+        .form(credentials(&user, "wrong password!"))
+        .await
+        .assert_redirect_back_with_errors(&["email"])
+        .assert_session_missing_input("password")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn requesters_never_sign_in_even_with_a_password(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Requester).await?;
+
+    app.post("/login")
+        .from("/login")
+        .form(credentials(&user, PASSWORD))
+        .await
+        .assert_redirect_back_with_errors(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn disabled_accounts_do_not_sign_in(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory().disabled() { password: PASSWORD }).await?;
+
+    app.post("/login")
+        .from("/login")
+        .form(credentials(&user, PASSWORD))
+        .await
+        .assert_redirect_back_with_errors(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn refused_accounts_get_the_same_answer_as_a_wrong_password(app: Application) -> laravel::Result<()> {
+    let disabled = create!(User::factory().disabled() { password: PASSWORD }).await?;
+    let staff = account(AccountKind::Staff).await?;
+
+    let refused = app
+        .post("/login")
+        .from("/login")
+        .form(credentials(&disabled, PASSWORD))
+        .await;
+    let wrong = app
+        .post("/login")
+        .from("/login")
+        .form(credentials(&staff, "wrong password!"))
+        .await;
+    let unknown = app
+        .post("/login")
+        .from("/login")
+        .form([("email", "nobody@example.test"), ("password", PASSWORD)])
+        .await;
+
+    let message = app::http::handlers::auth::FAILED;
+    for response in [refused, wrong, unknown] {
+        response.assert_invalid_messages(&[("email", message)]);
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn an_account_disabled_while_signed_in_is_signed_out(app: Application) -> laravel::Result<()> {
+    let mut user = account(AccountKind::Staff).await?;
+    let response = app.post("/login").form(credentials(&user, PASSWORD)).await;
+    response.assert_authenticated_as(&user);
+
+    update!(user {
+        disabled_at: laravel::now()
+    })
+    .await?;
+
+    app.get("/")
+        .with_cookies_from(&response)
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn five_failures_a_minute_lock_the_address_on_this_client(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Staff).await?;
+
+    for _ in 0..5 {
+        app.post("/login")
+            .from("/login")
+            .form(credentials(&user, "wrong password!"))
+            .await
+            .assert_redirect();
+    }
+
+    app.post("/login")
+        .form(credentials(&user, PASSWORD))
+        .await
+        .assert_status(429)
+        .assert_guest();
+
+    app.travel(61.seconds());
+
+    app.post("/login")
+        .form(credentials(&user, PASSWORD))
+        .await
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn a_success_clears_only_the_counter_of_its_own_address(app: Application) -> laravel::Result<()> {
+    let victim = account(AccountKind::Staff).await?;
+    let attacker = account(AccountKind::Staff).await?;
+
+    for _ in 0..4 {
+        app.post("/login")
+            .from("/login")
+            .form(credentials(&victim, "wrong password!"))
+            .await;
+    }
+    app.post("/login")
+        .form(credentials(&attacker, PASSWORD))
+        .await
+        .assert_authenticated_as(&attacker);
+
+    app.post("/login")
+        .from("/login")
+        .form(credentials(&victim, "wrong password!"))
+        .await;
+    app.post("/login")
+        .form(credentials(&victim, PASSWORD))
+        .await
+        .assert_status(429);
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn a_session_known_before_sign_in_is_not_signed_in(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Staff).await?;
+
+    // An attacker plants this session in the victim's browser (fixation).
+    let planted = app.get("/login").await;
+    app.post("/login")
+        .with_cookies_from(&planted)
+        .form(credentials(&user, PASSWORD))
+        .await
+        .assert_authenticated_as(&user);
+
+    app.get("/")
+        .with_cookies_from(&planted)
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test(app = local_accounts)]
+async fn sign_out_ends_the_session(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Staff).await?;
+    let signed_in = app.post("/login").form(credentials(&user, PASSWORD)).await;
+
+    let signed_out = app.post("/logout").with_cookies_from(&signed_in).await;
+    signed_out.assert_redirect_to("/login").assert_guest();
+
+    app.get("/")
+        .with_cookies_from(&signed_out)
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sign_out_needs_a_session(app: Application) {
+    app.post("/logout").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn pages_share_only_the_safe_fields_of_the_signed_in_user(app: Application) -> laravel::Result<()> {
+    let user = account(AccountKind::Stakeholder).await?;
+
+    app.get("/")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .scope("auth.user", |shared| {
+            shared
+                .equals("id", user.id)
+                .equals("name", user.name.as_str())
+                .equals("email", user.email.as_str())
+                .equals("kind", "stakeholder")
+        });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_share_no_user(app: Application) {
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .equals("auth.user", serde_json::Value::Null);
+}
