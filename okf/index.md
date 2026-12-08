@@ -23,6 +23,7 @@ okf_version: "0.2"
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
 * [Registration by directory](/architecture/patterns/registration-by-directory.md) - a new entry is a new file; a build script generates the list
+* [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
 # AI control
 
