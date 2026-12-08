@@ -12,6 +12,8 @@
 
 mod commands;
 mod console;
+
+pub use console::{ADMINISTRATION, LEAD, give_root_role};
 mod models;
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -770,6 +770,16 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ("org.units.index", "the chart: unit names, visible to all (RCH-02 [D])"),
     ("org.units.show", "one unit of the chart"),
     ("org.shares.index", "releases between units"),
+    (
+        "references.resolve",
+        "badges of artifacts; each type's resolver applies its own visibility, no person type yet",
+    ),
+    (
+        "references.show",
+        "one badge and its links; same resolvers as references.resolve",
+    ),
+    ("spaces.index", "spaces with team name and class, no members"),
+    ("spaces.show", "a space with sections and slots, no members"),
 ];
 
 #[test]

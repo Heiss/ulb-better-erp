@@ -25,7 +25,7 @@ use ulb_core::{InformationClass, Zone};
 
 pub use models::{Space, SpaceSection};
 
-use crate::org::{OrgUnit, load_tree, units_managed_by, units_of};
+use crate::org::{OrgUnit, load_tree, units_of};
 
 /// A bundle's claim on a slot of every space, registered with
 /// `inventory::submit!` in the bundle's own file. `path` contains
@@ -141,12 +141,25 @@ pub async fn require_visible(user_id: u64, space_id: u64) -> laravel::Result<Spa
     Ok(space)
 }
 
-/// Refuses (`403`) unless `user_id` manages `team_id` (the interim manager
-/// flag of #7, until roles #9 replace it).
+/// Create, rename and classify spaces of teams in the scope, and keep their
+/// sections (#9 roles).
+pub const SPACES_MANAGE: &str = "spaces.manage";
+
+inventory::submit! {
+    crate::roles::PermissionEntry {
+        key: SPACES_MANAGE,
+        root_only: false,
+        description: "Create, rename and classify the spaces of teams in the scope and keep their sections.",
+    }
+}
+
+/// Refuses (`403`) unless `user_id` holds `spaces.manage` for `team_id`.
 async fn require_manager(user_id: u64, team_id: u64) -> laravel::Result<()> {
     let tree = load_tree().await?;
-    let managed = units_managed_by(user_id).await?;
-    laravel::abort_unless(tree.can_manage(&managed, team_id), 403)
+    crate::roles::actor(user_id)
+        .await?
+        .require(&tree, SPACES_MANAGE, team_id)
+        .map_err(|error| crate::roles::refused(&error))
 }
 
 /// The slots of a space to show: filled by a bundle that is on for the
