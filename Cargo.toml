@@ -24,6 +24,12 @@ tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
 ulb-core = { path = "crates/core" }
 
+# Two zones (#16, okf/architecture/zones.md): the V3 build is
+# `--features zone-v3`. A V3-only bundle is an optional dependency that only
+# this feature enables (`cargo xtask zone-deps` fails if the N build reaches it).
+[features]
+zone-v3 = []
+
 [workspace]
 resolver = "3"
 # A glob, so adding a bundle crate does not touch this file.

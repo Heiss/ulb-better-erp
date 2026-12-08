@@ -1,0 +1,56 @@
+//! The two checks of zone V3 on every request (`ulb_core::zone::access`):
+//! the network filter for every route, before anything else, and the second
+//! factor once per session in the `web` group. In zone N both pass.
+
+use laravel::http::{Next, Request, Response, middleware};
+use laravel::prelude::*;
+use ulb_core::Zone;
+use ulb_core::zone::{Access, FACTOR_PATH, PathKind, Visit, access};
+
+use super::{SESSION_KEY, ZONE, settings};
+use crate::models::User;
+
+/// Refuses (`403`) every request from outside zone V3's networks, the
+/// health check excepted. Global middleware, first of all.
+#[middleware]
+pub async fn zone_networks(request: Request, next: Next) -> laravel::Result<Response> {
+    if ZONE == Zone::N {
+        return Ok(next.run(request).await);
+    }
+    let visit = Visit {
+        ip_allowed: settings()?.allowed.contains(request.ip()),
+        signed_in: false,
+        factor_passed: false,
+        path: PathKind::of(request.path()),
+    };
+    if access(ZONE, visit) == Access::Refuse {
+        return Err(laravel::abort_with(403, "outside the networks of zone V3"));
+    }
+    Ok(next.run(request).await)
+}
+
+/// Sends a signed-in person who has not passed the second factor in this
+/// session to its page; `/api` and `/mcp` answer `403`. The pass is stored
+/// with the person's ID, so it does not carry over to another sign-in.
+#[middleware]
+pub async fn second_factor(request: Request, next: Next) -> laravel::Result<Response> {
+    if ZONE == Zone::N {
+        return Ok(next.run(request).await);
+    }
+    let user: Option<User> = request.user().await?;
+    let passed = match &user {
+        Some(user) => request.session()?.get::<u64>(SESSION_KEY) == Some(user.id),
+        None => false,
+    };
+    let visit = Visit {
+        ip_allowed: true,
+        signed_in: user.is_some(),
+        factor_passed: passed,
+        path: PathKind::of(request.path()),
+    };
+    match access(ZONE, visit) {
+        Access::Pass => Ok(next.run(request).await),
+        Access::Refuse => Err(laravel::abort_with(403, "second factor of zone V3 required")),
+        Access::AskFactor => Ok(Redirect::to(FACTOR_PATH).into_response()),
+    }
+}

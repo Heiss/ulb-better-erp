@@ -154,9 +154,20 @@ jobs:
                   tool: cargo-llvm-cov,cargo-mutants
             - run: cargo fmt --all --check
             - run: cargo clippy --workspace --all-targets -- -D warnings
-            # One instrumented build runs the tests and measures the lines.
+            # The V3 build (#16, okf/architecture/zones.md): same lints with its feature.
+            - run: cargo clippy -p ulb-better-erp --all-targets --features zone-v3 -- -D warnings
+            - name: The N build contains no crate of zone V3
+              run: |
+                  cargo metadata --format-version 1 > metadata.json
+                  cargo xtask zone-deps metadata.json
+            # Instrumented builds run the tests and measure the lines: the
+            # workspace (zone N), then the zone V3 tests in the V3 build; the
+            # report merges both.
             - name: Tests with line coverage
-              run: cargo llvm-cov --workspace --json --summary-only --output-path coverage.json
+              run: |
+                  cargo llvm-cov --workspace --no-report
+                  cargo llvm-cov --no-report -p ulb-better-erp --features zone-v3 --test zones_v3
+                  cargo llvm-cov report --json --summary-only --output-path coverage.json
             - name: Documentation tests (not instrumented on stable Rust)
               run: cargo test --workspace --doc
             - name: Coverage of the changed files and of the workspace (coverage-floors.txt)
