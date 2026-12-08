@@ -242,10 +242,10 @@ blocking item is listed in [Open points](/open-points.md).
   zone N adjusts WIP limits (KAP-03) and shows "Kapazität zugesagt"
   (KAP-06).
 * SEC-02 [E]: no V3 data out by operating error.
-* **[D]** Capacity runs in V3; only released, non-personal values reach N
-  through an audited release by a role ([Zones](/architecture/zones.md),
-  point 8). KAP-03 "automatically" becomes "automatically proposed, released
-  by a person".
+* **[D]** Capacity runs in V3; only the results of approved classified views
+  reach N ([Zones](/architecture/zones.md), point 8, SEC-09). Once a view
+  is approved, KAP-03 adjusts WIP limits automatically again; the approval
+  of the view replaces a release per value.
 
 # Conflicts inside the requirements file
 
