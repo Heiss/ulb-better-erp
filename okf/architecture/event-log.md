@@ -53,13 +53,13 @@ sources:
 
 * Table `artifact_events`; a PostgreSQL trigger refuses every UPDATE,
   DELETE and TRUNCATE, so no query of the application (model code or raw
-  SQL) changes history.
+  SQL) changes history. Tests: `tests/events.rs`
+  (`the_database_refuses_*`, `the_model_cannot_delete_an_event_either`).
 * [U] DDL by the table's owner (`DROP TRIGGER`, `ALTER TABLE ... DISABLE
   TRIGGER`, `DROP TABLE`) is not stopped: the application connects as the
   owner (in tests and the demo even as superuser). Closing that needs a
   runtime role without ownership and a separate migration role; this
-  belongs to the deployment and gets its check there: issue #147 (under #110). Tests: `tests/events.rs`
-  (`the_database_refuses_*`, `the_model_cannot_delete_an_event_either`).
+  belongs to the deployment and gets its check there: issue #147 (under #110).
 * `actor_id` has no foreign key: the log outlives a deleted account, and a
   cascade would be an UPDATE the trigger refuses.
 * Nobody appends through REST or MCP: bundles call `append` in their own
