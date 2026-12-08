@@ -9,7 +9,9 @@ use ulb_core::identity::AccountKind;
 const PASSWORD: &str = "correct horse battery";
 
 fn without_local_accounts() -> Application {
-    app::testing::configure().with_env("AUTH_LOCAL_ACCOUNTS", "false").create()
+    app::testing::configure()
+        .with_env("AUTH_LOCAL_ACCOUNTS", "false")
+        .create()
 }
 
 fn local_accounts() -> Application {
@@ -315,4 +317,13 @@ async fn requesters_are_stored_without_password_or_provider(app: Application) ->
     app.assert_model_exists(&requester).await;
 
     Ok(())
+}
+
+#[test]
+#[should_panic(expected = "AUTH_LOCAL_ACCOUNTS=true is allowed only with APP_ENV")]
+fn local_accounts_in_production_stop_the_start() {
+    let _app = app::testing::configure()
+        .with_env("APP_ENV", "production")
+        .with_env("AUTH_LOCAL_ACCOUNTS", "true")
+        .create();
 }

@@ -60,8 +60,8 @@ register an authentication guard ([bundles](/ops/bundles.md)).
   the provider is the organisation's own (C6), whose administrators are
   trusted (social-login.md warning).
 * **Local accounts [D]:** password sign-in only with
-  `AUTH_LOCAL_ACCOUNTS=true` (default off; on in `.env.example`, test and
-  demo). Created by `user:create <email> <name> --kind staff|stakeholder
+  `AUTH_LOCAL_ACCOUNTS=true` (default off; on in `.env.example`), and only
+  with `APP_ENV` `local`, `testing` or `demo`; otherwise the start fails. Created by `user:create <email> <name> --kind staff|stakeholder
   --password-file PATH` (or a prompt); at least 12 characters.
 * **Sessions [D]:** the framework's database sessions; no "remember me"
   (a 400-day cookie would bypass the once-per-session second factor of the
@@ -82,7 +82,7 @@ register an authentication guard ([bundles](/ops/bundles.md)).
 | I7 | A disabled account keeps its session | Middleware signs it out on the next request and clears the Inertia history | `an_account_disabled_while_signed_in_is_signed_out` |
 | I8 | Secrets in env, logs or props | Client secret via the `NAME_FILE` allow-list (#113, [U] until it lists it); the e2e password is a fixture of the CI test database only; `Password` type keeps passwords out of logs; password, token and kind fields are `serde(skip)` | `pages_share_only_the_safe_fields_...` |
 | I9 | Plain-HTTP or half-configured IdP | Start fails | `a_plain_http_provider_stops_the_start` |
-| I10 | Local accounts left on in production | Default off; [U] no guard that refuses `true` with `APP_ENV=production` yet | - |
+| I10 | Local accounts left on in production | Default off; `AUTH_LOCAL_ACCOUNTS=true` stops the start unless `APP_ENV` is `local`, `testing` or `demo` [D] | `local_accounts_in_production_stop_the_start` |
 | I11 | Lock-out of a person by failing on their address (address limit 20/h) | Accepted for local accounts (test and demo only); OIDC users are not affected | - |
 | I12 | Client IP behind a reverse proxy is the proxy's | Throttles fall back to per-proxy counting until trusted proxies are set; [U] set with the compose/Helm reverse proxy (#110) | - |
 | I13 | Two parallel first sign-ins of one subject | Unique `(provider, provider_id)` and `email`; the second fails with an error, no duplicate | - |
