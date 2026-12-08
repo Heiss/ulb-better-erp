@@ -22,6 +22,11 @@ impl Drop for PasswordFile {
     }
 }
 
+/// A valid password, random per call so that none is written in the code.
+fn secret() -> String {
+    laravel::str::random(20)
+}
+
 fn password_file(content: &str) -> PasswordFile {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = format!(
@@ -36,7 +41,8 @@ fn password_file(content: &str) -> PasswordFile {
 
 #[laravel::test]
 async fn it_creates_a_staff_account_from_a_password_file(app: Application) -> laravel::Result<()> {
-    let file = password_file("a long enough secret\n");
+    let secret = secret();
+    let file = password_file(&format!("{secret}\n"));
     let path = file.path().to_string_lossy().into_owned();
 
     app.command_args([
@@ -56,14 +62,14 @@ async fn it_creates_a_staff_account_from_a_password_file(app: Application) -> la
         .expect("account created");
     assert_eq!(user.account_kind(), AccountKind::Staff);
     assert!(user.email_verified_at.is_some());
-    assert!(laravel::hash::check("a long enough secret", user.password.as_ref().expect("password")).await);
+    assert!(laravel::hash::check(&secret, user.password.as_ref().expect("password")).await);
 
     Ok(())
 }
 
 #[laravel::test]
 async fn it_creates_stakeholders_by_default(app: Application) -> laravel::Result<()> {
-    let file = password_file("a long enough secret");
+    let file = password_file(&secret());
     let path = file.path().to_string_lossy().into_owned();
 
     app.command_args(["user:create", "sam@example.test", "Sam", "--password-file", &path])
@@ -80,7 +86,7 @@ async fn it_creates_stakeholders_by_default(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn it_refuses_requesters_and_unknown_kinds(app: Application) {
-    let file = password_file("a long enough secret");
+    let file = password_file(&secret());
     let path = file.path().to_string_lossy().into_owned();
 
     for kind in ["requester", "admin"] {
@@ -114,7 +120,7 @@ async fn it_refuses_short_passwords(app: Application) {
 #[laravel::test]
 async fn it_refuses_an_address_that_has_an_account(app: Application) -> laravel::Result<()> {
     let existing = User::factory().create().await?;
-    let file = password_file("a long enough secret");
+    let file = password_file(&secret());
     let path = file.path().to_string_lossy().into_owned();
 
     app.command_args(["user:create", &existing.email, "Other", "--password-file", &path])
@@ -128,7 +134,7 @@ async fn it_refuses_an_address_that_has_an_account(app: Application) -> laravel:
 #[laravel::test]
 async fn it_asks_for_the_password_without_a_file(app: Application) {
     app.command("user:create p@example.test P")
-        .expects_password("Password", "a long enough secret")
+        .expects_password("Password", secret())
         .await
         .assert_successful();
     app.assert_database_count("users", 1).await;

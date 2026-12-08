@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-// The CI job creates this local account with `user:create` (issue #8).
+// The CI job creates this local account with `user:create` and a random
+// password in E2E_PASSWORD (issue #8); by hand, create one the same way.
 const email = process.env.E2E_EMAIL ?? 'e2e@example.test';
-const password = process.env.E2E_PASSWORD ?? 'e2e-password-123';
+const password = process.env.E2E_PASSWORD ?? '';
 
 test('guests land on the login page', async ({ page }) => {
     await page.goto('/');
@@ -22,6 +23,7 @@ test('a wrong password shows one message and keeps the guest out', async ({ page
 });
 
 test('a local account signs in and out', async ({ page }) => {
+    expect(password, 'set E2E_PASSWORD to the e2e account password').not.toBe('');
     await page.goto('/login');
     await page.getByLabel('E-Mail-Adresse').fill(email);
     await page.getByLabel('Passwort').fill(password);
