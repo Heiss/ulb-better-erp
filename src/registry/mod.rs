@@ -23,6 +23,7 @@ use std::pin::Pin;
 
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
+use laravel::validation::Validate;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use ulb_core::registry::{self as rules, CommandSpec};
@@ -151,6 +152,39 @@ impl Call {
         serde_json::from_value(Value::Object(self.input.clone()))
             .map_err(|error| laravel::abort_with(422, format!("invalid input: {error}")))
     }
+
+    /// The input as a `#[laravel::input]` type, checked by its rules first,
+    /// so both doors answer a rule failure with Laravel's `422` and field
+    /// errors. The type's request-level `authorize` does not run (there is
+    /// no HTTP request on the MCP door): rights checks belong in the
+    /// command's `run` (test `no_input_relies_on_request_authorization`).
+    ///
+    /// # Errors
+    ///
+    /// `422` with the field errors, or when the input does not fit `T`.
+    pub async fn valid<T: Validate + DeserializeOwned>(&self) -> laravel::Result<T> {
+        T::declared_rules().validate(&self.input).await?;
+        self.input()
+    }
+
+    /// The id in the input field `name` (a path parameter); `404` when it
+    /// is not a number, as route model binding answers.
+    ///
+    /// # Errors
+    ///
+    /// `404`.
+    pub fn id(&self, name: &str) -> laravel::Result<u64> {
+        self.input.get(name).and_then(Value::as_u64).or_abort(404)
+    }
+}
+
+/// Serializes a command's result.
+///
+/// # Errors
+///
+/// `500` when the value cannot be serialized (a programming error).
+pub fn to_json(value: impl serde::Serialize) -> laravel::Result<Value> {
+    serde_json::to_value(value).map_err(|error| laravel::abort_with(500, error.to_string()))
 }
 
 /// Every registered command, sorted by name.
@@ -219,6 +253,7 @@ pub fn check() -> Result<(), String> {
     problems.extend(rules::check(&specs, &keys).iter().map(ToString::to_string));
     let views: Vec<(&str, &str)> = views().iter().map(|views| (views.bundle, views.prefix)).collect();
     problems.extend(rules::check_views(&views, &keys).iter().map(ToString::to_string));
+    problems.extend(crate::references::problems(&keys));
     if problems.is_empty() {
         Ok(())
     } else {

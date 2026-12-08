@@ -19,8 +19,7 @@ pub fn routes(route: &mut Router) {
         route.post("/logout", auth::logout::destroy);
     });
 
-    // Authenticated inside (src/org).
-    crate::org::routes(route);
+    crate::spaces::routes(route);
 
     route
         .fallback(async || laravel::abort(404))
