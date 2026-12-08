@@ -21,7 +21,7 @@ All entries are **[V]** unless marked.
 | Level | Tool | Users | Purpose | Visible in a browser |
 |---|---|---|---|---|
 | **Actors** | ai-driver, one Playwright context per persona | a few per env [U: limit to be measured on the CI runner] | conflicts people *see*: two people move the same card, edit the same work item, take the same ticket | yes, each actor |
-| **Load** | goose (Rust) via `load_start`, HTTP + SSE like the browser | target 2,000 concurrent sessions ([^testing], [U] until the owner confirms the number, Q4) | throughput, latency, lost updates, deadlocks, queue growth | through actors observing while load runs |
+| **Load** | goose (Rust) via `load_start`, HTTP + SSE like the browser | 2,000 concurrent users **[E]** (owner, 2026-12-08) | throughput, latency, lost updates, deadlocks, queue growth | through actors observing while load runs |
 
 * **Load-watch mode:** load runs in the background, the AI keeps one or
   more actors in the browser and checks that the UI stays usable (TKT-04)
@@ -32,6 +32,13 @@ All entries are **[V]** unless marked.
   goose transactions against the same HTTP routes. One source, no drift.
 * Load uses only the public HTTP routes and the test-env sign-in; no direct
   DB writes, so load sees the same rules as people.
+
+# Latency budgets
+
+**[V]** proposal of the requirements analysis, not confirmed: p95 read
+< 300 ms, p95 write < 1 s, chat delivery < 1 s, measured at 2,000
+concurrent users. They become the `slow` threshold of the driver and the
+nightly load gate once confirmed.
 
 # Conflict scenarios (first set)
 

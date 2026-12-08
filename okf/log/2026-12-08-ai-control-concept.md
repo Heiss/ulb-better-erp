@@ -18,3 +18,6 @@ time travel and seeders, `APP_ENV=testing` in the start guard).
 Update: dynamic product MCP tools per DocType (doctype-engine bundle) and
 organisation-unit scoped personas (ORG-01) added to driver tools,
 evaluation and abuse review (A12).
+
+Update: load target 2,000 concurrent users [E], latency budgets [V];
+seed organisations generic (GEN-01).

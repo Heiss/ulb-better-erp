@@ -61,4 +61,5 @@ The repository is public.
 * Decided 2026-12-08: Laravel for Rust (beta) with its Inertia + React
   client. The concept keeps the driver independent of framework internals
   ([Concept](/ai-control/concept.md), Framework).
-* Load target number (Q4 of the requirements analysis).
+* Decided 2026-12-08: 2,000 concurrent users [E]. Open: latency budgets
+  (proposal p95 read < 300 ms, write < 1 s, chat < 1 s).
