@@ -1,10 +1,12 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::{assigned, home, search};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/", home::show);
+    route.get("/assigned", assigned::index);
+    route.get("/search", search::index);
     crate::org::routes(route);
 
     route

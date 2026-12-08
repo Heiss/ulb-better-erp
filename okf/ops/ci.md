@@ -1,7 +1,7 @@
 ---
 type: Policy
 title: CI, gates and ratchets
-description: The CI jobs, the required CI Gate, mutation floors, what runs when, and the repository settings only the owner sets.
+description: The CI jobs, the required CI Gate, coverage and mutation floors, what runs when, and the repository settings only the owner sets.
 tags: [ci, gates, mutation, ratchets, security]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
@@ -12,23 +12,70 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * **[V]** `.github/workflows/ci.yml`, job **CI Gate**, is the one required
   check (as in the reference). It passes only when every job succeeded, or
   was skipped because the change touches documentation only (`okf/`,
-  `changes/`, top-level Markdown, issue and PR templates). Mutation may be
-  skipped on a push to `main`.
+  `changes/`, top-level Markdown, issue and PR templates). Mutation is
+  skipped everywhere except on the release pull request (below).
 * Jobs:
 
 | Job | Checks |
 |---|---|
 | Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431) |
 | Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`; `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change |
-| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` against PostgreSQL 18 |
-| Frontend | `npm run types:check`, `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
+| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate` |
+| Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
-| Mutation (changed code) | `cargo mutants --in-diff` on the lines the PR changes, then `cargo xtask mutation-gate` |
+| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards, then `cargo xtask mutation-gate` on the merged reports |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
 * Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;
-  `security-extended`), `mutation-nightly.yml` (whole workspace in 4
-  shards, 02:23 UTC).
+  `security-extended`), `mutation.yml` (complete mutation run: every
+  night on `main` at 02:23 UTC, called by the release pull request, or
+  started by hand).
+
+# Fast iteration: mutation only on the release pull request
+
+* **[E]** Pull requests, the merge queue and pushes to `main` run no
+  mutation tests; the heavy tests run on the release pull request (owner,
+  2026-12-08 18:15 UTC) and every night on `main` as the safety net, so
+  errors surface before the release pull request (owner, 18:28 UTC). A red
+  night opens or updates one issue (label `blocks-ci`), fixed first. Reason given by the owner: in the reference
+  project the mutation runs took up to about 3 hours of waiting and blocked
+  fast iteration; reworking afterwards is preferred to waiting.
+* **[E]** The release pull request runs the mutation setup of the reference
+  (nova-imperium `mutation.yml`, read 2026-12-08) (owner, 18:19 UTC).
+  **[V]** Port to Rust:
+  * Taken over: complete run in 12 parallel shards, a gate job that merges
+    the shard reports and checks the total score (break below 80 %) and
+    every per-file floor of `mutation-floors.txt`; the merged report kept
+    30 days as artifact `mutation-report`, the source for raising floors;
+    "Run workflow" runs the same complete run on any branch.
+  * Changed for Rust: cargo-mutants instead of Stryker; its own
+    `--shard k/n` split instead of the reference's weighted, stable shard
+    plan (scripts/mutation-shards.ts), its caches and weights, and the
+    re-run of static mutants, which are Stryker-specific; the reference's
+    release pull request runs no mutation job (#387 there), here it does.
+    Taken over as well: the nightly run and its two issues (floor missed,
+    run failed before the gate).
+  * Not ported yet: the reference's culprit search for a red night
+    (`night-culprit.yml`, halving the merges since the last green night).
+  * Not verified yet: run time of the 12 shards on this workspace and
+    whether 12 parallel jobs plus the other jobs stay within the
+    concurrency limit of the organisation's runners.
+* **[V]** In place of mutation on pull requests, a cheap deterministic gate
+  (one instrumented test build, no extra compile): `cargo xtask
+  coverage-gate` fails a pull request when a Rust file it adds or changes
+  has less than **80 %** of its lines covered (listed exceptions in
+  `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
+  floor. `cargo xtask ratchet` fails when a pull request lowers or removes
+  a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
+  the label `owner-review`.
+* **[V]** Red team: line coverage shows that code ran, not that a test
+  checks its result; an assertion-free test passes the gate. Mitigations:
+  the code-review skill checks assertions in review; the nightly complete mutation
+  run on `main` finds weak tests within a day, the release pull request
+  before a release, and
+  the fixes land through pull requests into `main` (owner: rework after).
+  Branch coverage (reference: 85 %) needs a nightly Rust toolchain and is
+  left out.
 
 # Quality limits
 
@@ -47,7 +94,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * **[V]** Floors per file in `mutation-floors.txt`: a file not listed must
   reach **80 %**; a security file gets a line with **90 %**; no file is
   asked for more than **95 %** (reference #338). Floors are raised from the
-  report of a full nightly run, never lowered by hand; a raise of a floor
+  report of the complete run of a release pull request, never lowered by
+  hand (`cargo xtask ratchet`); a raise of a floor
   only by the owner with the label `owner-review`.
 * **[V]** Excluded from mutation (`.cargo/mutants.toml`): entry points
   (`src/main.rs`, `crates/xtask/src/main.rs`, `build.rs`) and named
@@ -94,8 +142,9 @@ refused for it, 2026-12-08). The rules themselves are in
   `Geklärt` comment) is not built yet.
 * **[U]** Release workflow (release PR from fragments, CalVer, tag, image to
   ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
-  85 % branches) and the accessibility check (axe) are not built yet; they
-  follow in their own PRs.
+  85 % branches) are not built yet; they follow in their own PRs. The
+  accessibility check (axe-core) runs in the E2E job since the shell
+  (`e2e/tests/shell.spec.ts`).
 * **[V]** Security zones ([zones](/architecture/zones.md)): once the first
   V3-only bundle exists, a job builds and tests both zones (default = N,
   `--features zone-v3`), a check fails when the dependency tree of the N
