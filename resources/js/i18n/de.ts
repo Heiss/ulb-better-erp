@@ -29,6 +29,17 @@ export const de = {
         title: 'Mir zugewiesen',
         empty: 'Ihnen ist gerade nichts zugewiesen.',
     },
+    references: {
+        openShort: 'Kurzinfo zu {ref} öffnen',
+        openFull: 'Groß öffnen',
+        close: 'Schließen',
+        class: 'Informationsklasse {class}',
+        links: 'Verknüpfungen',
+        noLinks: 'Noch keine Verknüpfungen.',
+        linkTo: 'Mit Eintrag verknüpfen (Nummer wie WI-405)',
+        link: 'Verknüpfen',
+        unlink: 'Verknüpfung mit {ref} entfernen',
+    },
     login: {
         title: 'Anmelden',
         oidc: 'Mit dem Organisationskonto anmelden',
