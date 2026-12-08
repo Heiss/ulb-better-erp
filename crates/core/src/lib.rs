@@ -13,6 +13,7 @@ pub mod mcp;
 pub mod outbox;
 pub mod reference;
 pub mod registry;
+pub mod zone;
 
 mod bundle;
 mod class;

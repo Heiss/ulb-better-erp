@@ -13,6 +13,7 @@ pub mod routes;
 pub mod seeders;
 pub mod spaces;
 pub mod testing;
+pub mod zones;
 
 // Own group, so slices that add a module above do not touch this line.
 pub mod registry;
