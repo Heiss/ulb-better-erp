@@ -64,13 +64,23 @@ impl FromStr for InformationClass {
     }
 }
 
-/// The deployment a definition is loaded into (`okf/architecture/zones.md`).
+/// The deployment a definition is loaded into (`okf/architecture/zones.md`):
+/// zone N or zone V3. Displayed as `N` and `V3`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Zone {
-    /// The normal zone: classes V1 and V2.
-    Normal,
-    /// The shielded zone: classes V1 to V3.
+    /// Zone N, the normal zone: classes V1 and V2.
+    N,
+    /// Zone V3, the shielded zone: classes V1 to V3.
     V3,
+}
+
+impl fmt::Display for Zone {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::N => "N",
+            Self::V3 => "V3",
+        })
+    }
 }
 
 impl Zone {
@@ -101,7 +111,7 @@ pub enum ClassError {
         entity_class: InformationClass,
     },
     /// The class may not live in the zone; V4 is refused in every zone.
-    #[error("`{element}` is {class}, which zone {zone:?} does not admit")]
+    #[error("`{element}` is {class}, which zone {zone} does not admit")]
     Refused {
         /// The entity, or `entity.field`.
         element: String,
@@ -203,11 +213,12 @@ impl Definition {
         self.fields
             .iter()
             .find(|(field, _)| field == name)
-            .map(|(_, class)| class.unwrap_or_else(|| self.default_field_class()))
+            .map(|(_, declared)| self.resolved(*declared))
     }
 
-    fn default_field_class(&self) -> InformationClass {
-        self.class.max(InformationClass::default())
+    /// A field's class: the declared one, else the entity's, at least V2.
+    fn resolved(&self, declared: Option<InformationClass>) -> InformationClass {
+        declared.unwrap_or_else(|| self.class.max(InformationClass::default()))
     }
 
     /// Checks the definition for `zone` and returns the effective class of
@@ -227,7 +238,7 @@ impl Definition {
                     field: field.clone(),
                 });
             }
-            let class = declared.unwrap_or_else(|| self.default_field_class());
+            let class = self.resolved(*declared);
             if class < self.class {
                 return Err(ClassError::FieldBelowEntity {
                     entity: self.name.clone(),
@@ -285,16 +296,16 @@ mod tests {
         let definition = Definition::new("note").field("text");
         assert_eq!(definition.entity_class(), V2);
         assert_eq!(definition.field_class("text"), Some(V2));
-        assert_eq!(definition.check(Zone::Normal), Ok(V2));
+        assert_eq!(definition.check(Zone::N), Ok(V2));
     }
 
     #[test]
     fn v1_only_where_declared() {
         let open = Definition::new("catalog_entry").class(V1).classed_field("title", V1);
-        assert_eq!(open.check(Zone::Normal), Ok(V1));
+        assert_eq!(open.check(Zone::N), Ok(V1));
         let undeclared = Definition::new("catalog_entry").class(V1).field("title");
         assert_eq!(undeclared.field_class("title"), Some(V2));
-        assert_eq!(undeclared.check(Zone::Normal), Ok(V2));
+        assert_eq!(undeclared.check(Zone::N), Ok(V2));
     }
 
     #[test]
@@ -337,7 +348,7 @@ mod tests {
 
     #[test]
     fn v4_is_refused_in_every_zone() {
-        for zone in [Zone::Normal, Zone::V3] {
+        for zone in [Zone::N, Zone::V3] {
             assert!(!zone.admits(V4));
             assert_eq!(
                 Definition::new("secret").class(V4).check(zone),
@@ -360,17 +371,17 @@ mod tests {
 
     #[test]
     fn v3_lives_only_in_zone_v3() {
-        assert!(Zone::V3.admits(V3) && !Zone::Normal.admits(V3));
+        assert!(Zone::V3.admits(V3) && !Zone::N.admits(V3));
         for class in [V1, V2] {
-            assert!(Zone::Normal.admits(class) && Zone::V3.admits(class));
+            assert!(Zone::N.admits(class) && Zone::V3.admits(class));
         }
         assert_eq!(Definition::new("person").class(V3).check(Zone::V3), Ok(V3));
         assert_eq!(
-            Definition::new("note").classed_field("salary", V3).check(Zone::Normal),
+            Definition::new("note").classed_field("salary", V3).check(Zone::N),
             Err(ClassError::Refused {
                 element: "note.salary".to_owned(),
                 class: V3,
-                zone: Zone::Normal
+                zone: Zone::N
             })
         );
     }
@@ -403,16 +414,21 @@ mod tests {
         let room = Definition::of::<Room>("room");
         assert_eq!(room.entity_class(), V1);
         assert_eq!(room.field_class("booking_contact"), Some(V2));
-        assert_eq!(room.check(Zone::Normal), Ok(V2));
-        assert_eq!(Definition::of::<Plain>("plain").check(Zone::Normal), Ok(V2));
+        assert_eq!(room.check(Zone::N), Ok(V2));
+        assert_eq!(Definition::of::<Plain>("plain").check(Zone::N), Ok(V2));
+    }
+
+    #[test]
+    fn zones_display_as_in_the_documentation() {
+        assert_eq!([Zone::N.to_string(), Zone::V3.to_string()], ["N", "V3"]);
     }
 
     #[test]
     fn errors_name_the_element() {
-        let refused = Definition::new("x").class(V4).check(Zone::Normal);
+        let refused = Definition::new("x").class(V4).check(Zone::N);
         assert_eq!(
             refused.map_err(|error| error.to_string()),
-            Err("`x` is V4, which zone Normal does not admit".to_owned())
+            Err("`x` is V4, which zone N does not admit".to_owned())
         );
     }
 }

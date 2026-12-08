@@ -8,16 +8,24 @@
 
 use std::collections::BTreeSet;
 
-/// Returns one finding per model without `impl Classified for <Name>`.
-/// `files` are `(path, source)` pairs; the result is sorted by path.
+/// Returns one finding per model without `impl Classified for <Name>` in
+/// the same crate. `files` are `(path, source)` pairs; the result is
+/// sorted by path.
 pub fn check(files: &[(String, String)]) -> Vec<String> {
-    let classified: BTreeSet<&str> = files.iter().flat_map(|(_, text)| classified_names(text)).collect();
-    let mut problems: Vec<String> = files
+    let sources: Vec<(&str, String)> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), strip_comments(text)))
+        .collect();
+    let classified: BTreeSet<(&str, &str)> = sources
+        .iter()
+        .flat_map(|(path, text)| classified_names(text).into_iter().map(|name| (crate_of(path), name)))
+        .collect();
+    let mut problems: Vec<String> = sources
         .iter()
         .flat_map(|(path, text)| {
             model_names(text)
                 .into_iter()
-                .filter(|name| !classified.contains(name))
+                .filter(|name| !classified.contains(&(crate_of(path), *name)))
                 .map(move |name| {
                     format!("{path}: model `{name}` declares no information class (add `impl Classified for {name}`)")
                 })
@@ -27,25 +35,98 @@ pub fn check(files: &[(String, String)]) -> Vec<String> {
     problems
 }
 
-fn is_model_attribute(line: &str) -> bool {
-    ["#[model]", "#[model(", "#[laravel::model]", "#[laravel::model("]
-        .iter()
-        .any(|start| line.starts_with(start))
+/// The crate a path belongs to: `crates/bundles/<key>`, `crates/<name>`,
+/// or the application at the root.
+fn crate_of(path: &str) -> &str {
+    let depth = if path.starts_with("crates/bundles/") {
+        3
+    } else if path.starts_with("crates/") {
+        2
+    } else {
+        return ".";
+    };
+    path.match_indices('/')
+        .nth(depth - 1)
+        .map_or(path, |(index, _)| &path[..index])
 }
 
-/// Names of the structs that follow a `#[model]` attribute, skipping other
-/// attributes and comments in between.
+/// The text without `//` and `/* */` comments, so that commented-out code
+/// neither declares nor hides anything.
+fn strip_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('/') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        if tail.starts_with("//") {
+            rest = tail.find('\n').map_or("", |end| &tail[end..]);
+        } else if tail.starts_with("/*") {
+            out.push(' ');
+            rest = tail.find("*/").map_or("", |end| &tail[end + 2..]);
+        } else {
+            out.push('/');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Length of the attribute `#[...]` at the start of `text`, with balanced
+/// brackets, or `None` if `text` does not start with a complete attribute.
+fn attribute_len(text: &str) -> Option<usize> {
+    if !text.starts_with("#[") {
+        return None;
+    }
+    let mut depth = 0_usize;
+    for (index, character) in text.char_indices() {
+        match character {
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn is_model_attribute(attribute: &str) -> bool {
+    let inner = attribute[2..attribute.len() - 1].trim();
+    let path = inner.split('(').next().unwrap_or_default().trim();
+    path == "model" || path == "laravel::model"
+}
+
+/// Names of the structs under a `#[model]` attribute, skipping further
+/// attributes (also over several lines) and the visibility in between.
 fn model_names(text: &str) -> Vec<&str> {
     let mut names = Vec::new();
-    let mut pending = false;
-    for line in text.lines().map(str::trim) {
-        if is_model_attribute(line) {
-            pending = true;
-        } else if pending && !(line.starts_with("#[") || line.starts_with("//") || line.is_empty()) {
-            if let Some(name) = ident_after(line, "struct ") {
-                names.push(name);
+    for (start, _) in text.match_indices("#[") {
+        let Some(length) = attribute_len(&text[start..]) else {
+            continue;
+        };
+        if !is_model_attribute(&text[start..start + length]) {
+            continue;
+        }
+        let mut rest = text[start + length..].trim_start();
+        while let Some(skip) = attribute_len(rest) {
+            rest = rest[skip..].trim_start();
+        }
+        if let Some(after_pub) = rest.strip_prefix("pub") {
+            rest = after_pub.trim_start();
+            if rest.starts_with('(') {
+                rest = rest.find(')').map_or("", |end| &rest[end + 1..]).trim_start();
             }
-            pending = false;
+        }
+        if let Some(name) = rest
+            .strip_prefix("struct")
+            .filter(|after| after.starts_with(char::is_whitespace))
+            .and_then(|after| ident_after(after, ""))
+        {
+            names.push(name);
         }
     }
     names
@@ -61,7 +142,7 @@ fn classified_names(text: &str) -> Vec<&str> {
 }
 
 fn ident_after<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
-    let rest = &line[line.find(marker)? + marker.len()..];
+    let rest = line[line.find(marker)? + marker.len()..].trim_start();
     let end = rest
         .find(|character: char| !(character.is_alphanumeric() || character == '_'))
         .unwrap_or(rest.len());
@@ -141,5 +222,47 @@ mod tests {
             none
         );
         assert_eq!(check(&files(&[("f.rs", "#[model]\nimpl Classified for ;")])), none);
+    }
+
+    #[test]
+    fn wrapped_attributes_and_one_line_models_are_found() {
+        let wrapped =
+            "#[model(\n    table = \"rooms\"\n)]\n#[derive(\n    Debug,\n    Clone,\n)]\npub(crate) struct Room {}\n";
+        assert_eq!(check(&files(&[("src/r.rs", wrapped)])).len(), 1);
+        assert_eq!(check(&files(&[("src/o.rs", "#[model] pub struct One;")])).len(), 1);
+        assert_eq!(check(&files(&[("src/n.rs", "#[model]\nstruct\nNext;")])).len(), 1);
+        assert_eq!(
+            check(&files(&[("src/s.rs", "#[model]\nstructure Not;")])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn commented_out_code_neither_declares_nor_hides() {
+        let block = "#[model]\nstruct Ghost;\n/* impl Classified for Ghost {} */\n";
+        assert_eq!(check(&files(&[("src/g.rs", block)])).len(), 1);
+        let hidden = "// #[model]\nstruct Hidden;\n/* #[model] */ struct AlsoHidden; a / b";
+        assert_eq!(check(&files(&[("src/h.rs", hidden)])), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_impl_counts_only_in_the_models_crate() {
+        let model = "#[model]\npub struct Entry;";
+        let class = "impl Classified for Entry {}";
+        let found = check(&files(&[
+            ("crates/bundles/wiki/src/entry.rs", model),
+            ("crates/bundles/wiki/src/classes.rs", class),
+            ("crates/bundles/tickets/src/entry.rs", model),
+            ("src/models/entry.rs", model),
+            ("crates/core/src/entry.rs", model),
+            ("crates/core/src/lib.rs", class),
+        ]));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found[0].starts_with("crates/bundles/tickets/") && found[1].starts_with("src/models/"));
+    }
+
+    #[test]
+    fn an_unclosed_attribute_is_ignored() {
+        assert_eq!(check(&files(&[("u.rs", "#[model\nstruct U;")])), Vec::<String>::new());
     }
 }

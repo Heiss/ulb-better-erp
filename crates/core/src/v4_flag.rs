@@ -197,11 +197,11 @@ mod tests {
     fn only_the_reviewer_lowers_and_the_artifact_is_visible_again() {
         let flagged = FlagState::Flagged { by: 7 };
         assert_eq!(
-            flagged.lower(USER, InformationClass::V2, Zone::Normal),
+            flagged.lower(USER, InformationClass::V2, Zone::N),
             Err(FlagError::NotReviewer)
         );
         let (state, event) = flagged
-            .lower(REVIEWER, InformationClass::V2, Zone::Normal)
+            .lower(REVIEWER, InformationClass::V2, Zone::N)
             .expect("the reviewer lowers");
         assert_eq!(state, FlagState::Clear);
         assert_eq!(
@@ -222,7 +222,7 @@ mod tests {
             Err(FlagError::ClassRefused(InformationClass::V4))
         );
         assert_eq!(
-            flagged.lower(REVIEWER, InformationClass::V3, Zone::Normal),
+            flagged.lower(REVIEWER, InformationClass::V3, Zone::N),
             Err(FlagError::ClassRefused(InformationClass::V3))
         );
         assert!(flagged.lower(REVIEWER, InformationClass::V3, Zone::V3).is_ok());
@@ -233,7 +233,7 @@ mod tests {
         for state in [FlagState::Clear, FlagState::Deleted] {
             assert_eq!(state.delete(REVIEWER), Err(FlagError::NotFlagged));
             assert_eq!(
-                state.lower(REVIEWER, InformationClass::V2, Zone::Normal),
+                state.lower(REVIEWER, InformationClass::V2, Zone::N),
                 Err(FlagError::NotFlagged)
             );
         }

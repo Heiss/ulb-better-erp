@@ -58,14 +58,17 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   it V1. `Definition::check(zone)` refuses a field below its entity, a
   field declared twice, V3 in zone N and V4 everywhere, and returns the
   effective class. `cargo xtask check-classes` (CI job "Fragments and OKF
-  log") fails for any `#[model]` struct without `impl Classified`; the
+  log") fails for any `#[model]` struct without `impl Classified` in the
+  same crate (comments ignored, attributes over several lines read); a
+  model's `impl` lives in the model's file; the
   check for DocType definition files comes with the DocType engine.
 * **Built (#6) [D]:** the flag "möglicherweise V4" as a state machine
   `ulb_core::FlagState` (Clear → Flagged → Deleted, or back to Clear by
   lowering): flagged is hidden for everyone except the review role,
   including the user who flagged it; a second flag is refused; only the
   review role deletes or lowers, and lowering only to a class the zone
-  admits. Every step returns an `AuditEvent` that the caller stores with
+  admits; a flagged artifact counts as V4, so every admitted class is
+  lower, and lowering to V1 is the reviewer's audited decision. Every step returns an `AuditEvent` that the caller stores with
   the framework's time. Storage, the button and the Playwright test follow
   once an artifact bundle and roles exist (follow-up issue).
 

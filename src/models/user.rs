@@ -35,3 +35,19 @@ impl UserFactory {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
     }
 }
+
+/// Accounts of staff: intranet data of zone N [D] (`okf/architecture/zones.md`).
+impl ulb_core::Classified for User {
+    const CLASS: ulb_core::InformationClass = ulb_core::InformationClass::V2;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::User;
+    use ulb_core::{Definition, InformationClass, Zone};
+
+    #[test]
+    fn user_is_intranet_data_of_zone_n() {
+        assert_eq!(Definition::of::<User>("users").check(Zone::N), Ok(InformationClass::V2));
+    }
+}
