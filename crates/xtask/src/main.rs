@@ -3,6 +3,7 @@
 
 mod changes;
 mod coverage;
+mod culprit;
 mod frontmatter;
 mod log;
 mod mutation;
@@ -12,7 +13,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json>... [--floors <file>] | coverage-gate <llvm-cov.json> [changed.txt] [floors] | ratchet <base-floors> <head-floors>>";
+const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json>... [--floors <file>] | coverage-gate <llvm-cov.json> [changed.txt] [floors] | ratchet <base-floors> <head-floors> | night-culprit <plan|bisect|issue> <arg>>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -22,6 +23,7 @@ fn main() -> ExitCode {
         Some("mutation-gate") => mutation_gate(&args[1..]),
         Some("coverage-gate") => coverage_gate(args.get(1), args.get(2), args.get(3)),
         Some("ratchet") => ratchet(args.get(1), args.get(2)),
+        Some("night-culprit") => culprit::run(&args[1..]),
         _ => Err(vec![USAGE.to_owned()]),
     };
     match result {
@@ -104,7 +106,7 @@ fn coverage_gate(
     let report: serde_json::Value = serde_json::from_str(&read_file(report.ok_or_else(|| vec![USAGE.to_owned()])?)?)
         .map_err(|error| vec![error.to_string()])?;
     let root = std::env::current_dir().map_err(|error| vec![error.to_string()])?;
-    let (files, total) = coverage::read(&report, &root.to_string_lossy()).map_err(|error| vec![error])?;
+    let (files, _) = coverage::read(&report, &root.to_string_lossy()).map_err(|error| vec![error])?;
     let changed: Vec<String> = match changed {
         Some(path) => read_file(path)?
             .lines()
@@ -116,6 +118,7 @@ fn coverage_gate(
     };
     let floors = mutation::parse_floors(&read_file(floors.map_or("coverage-floors.txt", String::as_str))?)
         .map_err(|error| vec![error])?;
+    let total = coverage::counted_total(&files, &floors);
     eprintln!("workspace: {:.1} % of lines", total.percent());
     let problems = coverage::check(&files, total, &changed, &floors);
     if problems.is_empty() { Ok(()) } else { Err(problems) }

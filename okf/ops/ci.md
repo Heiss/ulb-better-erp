@@ -55,8 +55,15 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     release pull request runs no mutation job (#387 there), here it does.
     Taken over as well: the nightly run and its two issues (floor missed,
     run failed before the gate).
-  * Not ported yet: the reference's culprit search for a red night
-    (`night-culprit.yml`, halving the merges since the last green night).
+  * Culprit search (`night-culprit.yml`, `cargo xtask night-culprit`,
+    port of the reference's #655): after a red scheduled run of
+    `mutation.yml` on `main`, the commits since the last green night are
+    halved; each step mutates only the files the gate named and checks
+    them against `mutation-floors.txt` of that commit; one issue (marker
+    `<!-- night-culprit -->`, label `blocks-ci`) names the pull request. It
+    only reads and reports. Changed for Rust: the reference re-runs the
+    failed unit and E2E tests; here the night runs mutation tests, so the
+    steps re-run mutation on the named files.
   * Not verified yet: run time of the 12 shards on this workspace and
     whether 12 parallel jobs plus the other jobs stay within the
     concurrency limit of the organisation's runners.
@@ -65,7 +72,9 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   coverage-gate` fails a pull request when a Rust file it adds or changes
   has less than **80 %** of its lines covered (listed exceptions in
   `coverage-floors.txt`), or when the workspace falls below its `TOTAL`
-  floor. `cargo xtask ratchet` fails when a pull request lowers or removes
+  floor of **90 %** (the reference's line floor). The total leaves out the
+  files listed at 0: entry points and thin shells around gh, git and cargo,
+  whose logic is tested through fakes. `cargo xtask ratchet` fails when a pull request lowers or removes
   a line of `coverage-floors.txt` or `mutation-floors.txt`, unless it has
   the label `owner-review`.
 * **[V]** Red team: line coverage shows that code ran, not that a test

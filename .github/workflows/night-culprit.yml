@@ -1,0 +1,83 @@
+name: Night culprit
+
+# When the nightly complete mutation run on main is red, this workflow finds
+# the pull request that broke it (port of the reference's night-culprit.yml,
+# #655 there; okf/ops/ci.md): the commits since the last green nightly run
+# are halved, only the files the gate named are mutated at each step
+# (cargo xtask night-culprit), and one issue names the pull request. It only
+# reads and reports: it opens or updates one issue and never pushes, reverts
+# or quarantines anything. A red night is fixed first.
+on:
+    # Safe here: runs only after a red scheduled run on main of this
+    # repository, checks out that commit of main, never pull request code,
+    # and may only write an issue.
+    workflow_run: # zizmor: ignore[dangerous-triggers]
+        workflows: [Mutation tests (complete)]
+        branches: [main]
+        types: [completed]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: night-culprit
+    cancel-in-progress: false
+
+env:
+    CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: 0
+    DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+
+jobs:
+    search:
+        name: Find the pull request that broke the night
+        if: >-
+            github.event.workflow_run.conclusion == 'failure' &&
+            github.event.workflow_run.event == 'schedule' &&
+            github.event.workflow_run.head_branch == 'main' &&
+            github.event.workflow_run.head_repository.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 180
+        permissions:
+            contents: read
+            actions: read
+            issues: write
+            pull-requests: read
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        env:
+            GH_TOKEN: ${{ github.token }}
+            RUN_ID: ${{ github.event.workflow_run.id }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+              with:
+                  tool: cargo-mutants
+            # The xtask of the red commit runs every step, from a copy: the
+            # checkout moves to older commits while the search goes on.
+            - name: Build the search tool of the red commit
+              run: |
+                  cargo build -p xtask
+                  cp target/debug/xtask "$RUNNER_TEMP/xtask"
+            - name: Read the red run
+              run: |
+                  "$RUNNER_TEMP/xtask" night-culprit plan "$RUN_ID" > "$RUNNER_TEMP/plan.json"
+                  cat "$RUNNER_TEMP/plan.json"
+            - name: Halve the commits since the last green night
+              run: '"$RUNNER_TEMP/xtask" night-culprit bisect "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/result.json"'
+            - name: Open or update the issue
+              run: '"$RUNNER_TEMP/xtask" night-culprit issue "$RUNNER_TEMP/result.json"'
