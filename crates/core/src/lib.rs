@@ -9,5 +9,7 @@
 //! `app.travel()` in tests), never from the system clock.
 
 mod bundle;
+pub mod mcp;
+pub mod registry;
 
 pub use bundle::{Bundle, BundleKey, ResolveError, resolve};

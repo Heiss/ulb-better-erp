@@ -4362,6 +4362,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 name = "ulb-better-erp"
 version = "0.1.0"
 dependencies = [
+ "inventory",
  "laravel-rust",
  "mimalloc",
  "serde",
@@ -4376,6 +4377,7 @@ dependencies = [
 name = "ulb-core"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "thiserror",
 ]
 

@@ -1,0 +1,103 @@
+//! The MCP door (`POST /mcp`): the core's protocol rules
+//! (`ulb_core::mcp`) over the registry's commands. The caller is the
+//! signed-in user; `tools/list` shows only tools of bundles that are on.
+
+use laravel::http::{HeaderMap, header};
+use laravel::prelude::*;
+use serde_json::Value;
+use ulb_core::mcp::{self, Failure, Headers, Outcome, ServerInfo, Tool};
+use ulb_core::registry as rules;
+
+use super::{all_switches, commands, execute};
+use crate::models::User;
+
+const INSTRUCTIONS: &str = "ULB-BETTER-ERP: every tool is a command of the platform and runs with the \
+    rights of the signed-in account. Tools of switched-off bundles are not listed. A refused call \
+    returns isError with the HTTP status the REST API would answer.";
+
+const SERVER: ServerInfo<'static> = ServerInfo {
+    name: "ulb-better-erp",
+    version: env!("CARGO_PKG_VERSION"),
+    instructions: INSTRUCTIONS,
+};
+
+/// `GET` and `DELETE` on the endpoint: the stateless revision has neither a
+/// stream nor a session.
+pub async fn not_allowed() -> Response {
+    Response::new(Json(Value::Null)).with_status(405)
+}
+
+/// One JSON-RPC message per POST, answered with a single JSON object.
+pub async fn endpoint(
+    Authenticated(user): Authenticated<User>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> laravel::Result<Response> {
+    let text_of = |name| {
+        headers
+            .get(name)
+            .and_then(|value: &header::HeaderValue| value.to_str().ok())
+    };
+    if !same_origin(text_of(header::ORIGIN), text_of(header::HOST)) {
+        return Ok(Response::new(Json(Value::Null)).with_status(403));
+    }
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let headers = Headers {
+        protocol_version: text("mcp-protocol-version"),
+        method: text("mcp-method"),
+        name: text("mcp-name"),
+    };
+    let outcome = mcp::handle(&body, &headers, &tools().await?, &SERVER);
+    let (status, body) = match outcome {
+        Outcome::Reply { status, body } => (status, body),
+        Outcome::Call {
+            id,
+            name,
+            arguments,
+            modern,
+        } => {
+            let result = match super::command(&name) {
+                Some(command) => execute(command, user, arguments).await.map_err(failure),
+                None => Err(Failure {
+                    status: 404,
+                    message: format!("no command {name}"),
+                }),
+            };
+            (200, Some(mcp::call_result(&id, modern, result)))
+        }
+    };
+    Ok(match body {
+        Some(body) => Response::new(Json(body)).with_status(status),
+        None => Response::new(()).with_status(status),
+    })
+}
+
+/// An `Origin` header, if sent, must name this host (DNS rebinding guard
+/// of the transport); scheme and port are part of the host comparison.
+fn same_origin(origin: Option<&str>, host: Option<&str>) -> bool {
+    origin.is_none_or(|origin| {
+        let without_scheme = origin.split_once("://").map_or(origin, |(_, rest)| rest);
+        host.is_some_and(|host| host.eq_ignore_ascii_case(without_scheme))
+    })
+}
+
+/// A tool per command; listed when its bundle is on for the instance.
+async fn tools() -> laravel::Result<Vec<Tool>> {
+    let switches = all_switches().await?;
+    Ok(commands()
+        .into_iter()
+        .map(|command| Tool {
+            name: command.name.to_owned(),
+            description: command.description.to_owned(),
+            input_schema: (command.input_schema)(),
+            listed: rules::is_on(command.bundle, None, &switches),
+        })
+        .collect())
+}
+
+fn failure(error: laravel::Error) -> Failure {
+    Failure {
+        status: error.status().as_u16(),
+        message: error.to_string(),
+    }
+}
