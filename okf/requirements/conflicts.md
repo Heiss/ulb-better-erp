@@ -1,0 +1,162 @@
+---
+type: Analysis
+title: Conflicts and gaps
+description: Where the requirements file of 26.-27.11. and the scope of 2026-12-08 disagree, what is missing, and the working decision for each until the owner answers.
+tags: [requirements, conflicts, gaps, red-team]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
+---
+
+# How to read
+
+Each item names both sides with their source, a working decision **[V]**
+the build follows until the owner decides, and whether it **blocks**. A
+blocking item is listed in [Open points](/open-points.md).
+
+# Conflicts between the requirements file and the new scope
+
+## C1 Language: TypeScript vs Rust - blocks: no
+
+* GRD-05 [E]: "komplett in TypeScript für Frontend und Backend".
+* S4 [E] 2026-12-08: Rust; web client in "Laravel rust".
+* **[V]** The newer statement wins: Rust. GRD-05 counts as changed.
+* **[U]** "Laravel rust": Laravel is PHP. The closest Rust framework in the
+  same spirit is Loco (Rails-like, Axum, SeaORM; 1.0.1 of 2026-07-31). Read
+  as Loco.
+* Consequence: AUT-06 (automations in JavaScript [E]) stays; the Rust
+  server must embed a JavaScript sandbox ([Rust stack](/architecture/stack.md)).
+* Consequence: Playwright has no maintained Rust binding **[U]**; the e2e
+  tests and the AI driver package are TypeScript. "Rust only" therefore
+  holds for the product, not for the tests.
+
+## C2 GitLab: data platform vs development platform - blocks: yes (Q1)
+
+* GRD-01, GRD-07, GRD-09 [E]: GitLab is the data platform; work items, even
+  without code, are stored in GitLab; the platform is a second view.
+* S1/S2 [E]: a Jira alternative, GitLab "als Entwicklungsplattform".
+* The wording of S2 allows both: (a) GitLab stays the store of work items
+  (GRD-01 holds), or (b) the platform owns tickets and work items and links
+  to GitLab issues and MRs.
+* Load: with (a), thousands of concurrent users read through the GitLab API
+  (rate limits, latency against TKT-04 "ohne Ladezeiten").
+* **[V]** (a) with a local read model: GitLab is the system of record for
+  work items, the platform keeps a projection updated by webhooks, writes
+  go to GitLab first. This keeps GRD-01 and meets TKT-04.
+
+## C3 Storage: SQLite vs thousands of concurrent users - blocks: yes (Q2)
+
+* GRD-02 [E]: enrichment in SQLite. Prototype assumption: chat in SQLite.
+* S10 [E]: thousands of concurrent users.
+* SQLite allows one writer at a time and one host. Chat (CHT-01), ticket
+  mail intake and audit write often. [req] section 18 asks itself whether
+  SQLite suffices for chat.
+* **[V]** PostgreSQL behind a repository trait per aggregate; SQLite only
+  for the single-binary developer mode. This replaces an [E] and needs the
+  owner.
+
+## C4 Mail "like Stalwart" - blocks: yes (Q3)
+
+* TKT-11 [E]: requests also without login, by mail. KAD-08 [E]: announce by
+  mail. SVC-05 [E, partly open]: Exchange hard to connect, Stalwart with a
+  function account and SAML/LDAP wished. KAD-02: Open-Xchange or Stalwart
+  later.
+* S3 [E] 2026-12-08: ticket system with mail via SMTP and Outlook/Exchange,
+  "fungiert wie stalwart".
+* Readings:
+  1. The platform is a mail client of a function mailbox: SMTP out,
+     IMAP/EWS/Graph in from Exchange.
+  2. The platform runs or embeds Stalwart (Rust, AGPL-3.0 [U]) as its mail
+     and calendar server; Exchange/Outlook users reach it like an Exchange
+     server (Stalwart 1.2, Nov 2026: MAPI over HTTP, EWS, ActiveSync,
+     Autodiscover; no NTLM/Kerberos).
+  3. The platform itself speaks Exchange protocols to Outlook. Out of scope
+     in size.
+* **[V]** Reading 1 as the mail-gateway bundle with a port trait; Stalwart
+  as the SMTP/IMAP/CalDAV server of the test environment (it also serves as
+  the mail sink of the e2e tests, as nova-imperium uses a local SMTP sink).
+* License: if Stalwart code is linked into the binary, AGPL applies to the
+  platform **[U]**; running it as a separate container avoids that.
+
+## C5 "Only a test environment" vs replacing OTRS, Jira, SAP - blocks: no
+
+* TKT-01 [E] replaces OTRS; S1 replaces Jira, Confluence, SAP.
+* S6 [E]: only available in a test environment.
+* **[V]** This project builds and runs the platform in test environments
+  only (CI, preview per PR). Migration from OTRS/Mattermost (open in [req]
+  section 18) is out of scope until the owner says otherwise.
+* Consequence: the test environment needs its own GitLab. GRD-03 needs
+  GitLab Ultimate (custom status, custom fields, epics). A GitLab container
+  in CI needs an Ultimate licence or the Ultimate-only parts fail **[U]**.
+
+## C6 Sign-in - blocks: no
+
+* GRD-15 [changed] and RCH-03 [E]: stakeholders work only in the platform,
+  without GitLab rights. TKT-11 [E]: requesters with Uni login or mail.
+* [req] section 18: central IdP (Shibboleth, LDAP) open.
+* **[V]** OIDC as the one sign-in port; in the test environment the GitLab
+  instance is the OIDC provider for teams, local accounts for stakeholders
+  and requesters. Writes of stakeholders go to GitLab with a technical
+  account; the platform audit names the person (as [req] GRD-15 notes).
+
+## C7 "SAP alternative" vs ERPNext - blocks: no
+
+* KAP-05 [E]: working times will be in ERPNext. KAP-02 [E]: absences by
+  hand.
+* S1: SAP alternative.
+* **[V]** The capacity bundle is the "SAP" part; ERPNext is a later import
+  port, absences by hand first. No payroll, no finance (GRD-12).
+
+## C8 uniGPT vs the AI package - blocks: no
+
+* GRD-14 [E]: uniGPT of Uni Münster for MCP and in-app AI; tool calling
+  unverified ([req]).
+* S5 [E]: an AI package to drive the web client in Playwright.
+* **[V]** Two parts: (1) the product MCP server (tools per bundle, the
+  rights of the calling person), model-neutral; (2) a dev/test package
+  (`tools/ai-driver`, TypeScript) that starts the app with seed data and
+  drives it through Playwright for agents such as Claude Code. uniGPT is a
+  configured LLM endpoint, not a dependency of tests.
+
+## C9 Public repository vs internal content - blocks: no
+
+* `Heiss/ulb-better-erp` is public (2026-12-08).
+* [req] names internal tools, people's roles and services of the ULB.
+* **[V]** Like nova-imperium: no names, mails, internal hostnames, tokens
+  in the repository; seed data is invented and marked as such. The
+  requirements file itself is not committed; the OKF cites requirement IDs.
+
+# Conflicts inside the requirements file
+
+Taken from [req] section 20, unchanged, with the working decision:
+
+| ID | Conflict | Working decision |
+|---|---|---|
+| C10 | GRD-15 vs RCH-03 (stakeholder GitLab account) | RCH-03 wins (newer) [V] |
+| C11 | TKT-07 vs TKT-08 (flows by service team vs central) | central catalog of flows and SLAs, editing right is a role the service team can hold [V] |
+| C12 | GRD-11 vs prototype (one team per service) | GRD-11 [E] holds; prototype data is not a requirement |
+| C13 | AUT-02 vs STK-02 (CI trigger by stakeholders) | trigger is a permission of a role, default: team member [V] |
+
+# Gaps
+
+Not in [req] nor in the new scope, but needed to build:
+
+* **G1 Personal data and staff council.** Capacity, tickets and metrics hold
+  personal data; [req] section 18 says the agreement is not done. Test data
+  only until then [V].
+* **G2 Accessibility.** [req] section 19 notes BITV NRW / WCAG 2.1 AA as
+  likely mandatory; not decided. **[V]** axe in Playwright as in
+  nova-imperium.
+* **G3 Non-functional numbers.** "Thousands" and "ohne Ladezeiten" have no
+  numbers. **[V]** load target 2,000 concurrent sessions, p95 < 300 ms for
+  reads, < 1 s for writes, chat delivery < 1 s; to confirm (Q4).
+* **G4 Search.** UX-03 wants search; scope (which artifacts, full text) not
+  stated. **[V]** PostgreSQL full text over titles and bodies.
+* **G5 Notifications.** CHT-03 "jeder kriegt es mit", TKT-06, KAD-08: no
+  channel list. **[V]** in-app plus mail.
+* **G6 Backup, retention, deletion.** Not stated; test environment only, so
+  deferred [V].
+* **G7 Feature switches.** nova-imperium switches per round; here **[V]**
+  per instance and per space, every bundle outside the core has one.
+* **G8 Abuse review.** nova-imperium checks every feature for abuse; here
+  **[V]** a "Rights and privacy review" section per bundle page (who sees
+  what, RCH-02, KAP-07, KPI-05).

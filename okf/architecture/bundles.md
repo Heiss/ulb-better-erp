@@ -1,0 +1,127 @@
+---
+type: Architecture
+title: Core and feature bundles
+description: The small core, the feature bundles with their requirement IDs, the dependency graph and the build order.
+tags: [architecture, bundles, core, dependencies]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
+---
+
+# Rules
+
+* **[E]** Small core, large feature bundles, explicit dependencies (owner,
+  2026-12-08).
+* **[V]** A bundle is one crate under `crates/bundles/<name>`. It depends on
+  `core` and on the bundles listed below, nothing else; Cargo enforces it,
+  a CI check compares `Cargo.toml` with this page.
+* **[V]** No cycles. A bundle that needs data of a later bundle reads it
+  through a port trait in `core` that the later bundle implements.
+* **[V]** Every bundle outside the core has an on/off switch per instance
+  and per space (G7 of [Conflicts](/requirements/conflicts.md)).
+
+# Core
+
+Always on, no switch. Only what at least two bundles need.
+
+| Part | Requirements | Content |
+|---|---|---|
+| identity | GRD-15, RCH-03, TKT-11 | OIDC sign-in port, sessions, local accounts |
+| organisation | STR-02, GRD-10 | directorate (Direktion), divisions (Dezernate), staff units (Stabsreferate), departments, teams |
+| roles | RCH-01, ANF-04, FLV-11, KAD-07, AUT-09 | roles defined at run time, assignment, permission checks |
+| spaces | BRD-05, CHT-08 | spaces (Räume) as the container of board, wiki, files, chat |
+| references | WI-03, UX-05 | typed IDs (`WI-405`), badge resolver registry, links between any artifacts |
+| events | WI-04 | append-only event log per artifact (history, audit, metrics source) |
+| registry | S9 | feature switches, HTTP routes, MCP tools, views, jobs registered by bundles |
+| outbox | TKT-06, KAD-08 | notifications and side effects as jobs |
+| shell | UX-01..06, WI-02, CHT-02 | layout, German texts, light/dark switch, left navigation, chat column slot |
+
+# Feature bundles
+
+| # | Bundle | Requirements | Depends on | Replaces |
+|---|---|---|---|---|
+| 1 | gitlab-sync | GRD-01, 03, 07, 08, 09, 10, ANF-02, ANF-09 | core | - |
+| 2 | work-items | WI-01..11 | gitlab-sync | Jira |
+| 3 | board | BRD-01..04, BRD-06, KAP-03 (WIP) | work-items | Jira, Businessmap |
+| 4 | chat | CHT-01..05 | core | Mattermost |
+| 5 | files | CHT-07, GRD-04 | core | - (Nextcloud port) |
+| 6 | wiki | CHT-06, CHT-08, GRD-04 | gitlab-sync, files | Confluence |
+| 7 | approvals | ANF-04, 05, 06, 08 | core | - |
+| 8 | requirements | ANF-01, 02, 03, 07, 11 | work-items, approvals | Jira/Confluence |
+| 9 | penpot-link | ANF-10 | requirements | - |
+| 10 | mail-gateway | TKT-11, KAD-08, S3 | core | - |
+| 11 | sla-workflows | TKT-06, 07, 08 | approvals | OTRS |
+| 12 | tickets | TKT-01..05, 09, 10, 12, BRD-06 | work-items, mail-gateway, sla-workflows | OTRS, Jira SM |
+| 13 | stakeholder-portal | STK-01..05, ANF-11 | requirements, tickets | - |
+| 14 | automation | AUT-01, 02, 04..12 | approvals, gitlab-sync | - |
+| 15 | ai-agent | AUT-03, TKT-10, KAD-09 (hints), GRD-14 (in-app) | automation, tickets | - |
+| 16 | capacity | KAP-01..07, SVC-07 | work-items | SAP (capacity) |
+| 17 | service-catalog | SVC-01..11 | board, approvals, capacity | Confluence template |
+| 18 | strategy-okr | STR-01, 03..10 | work-items, approvals | OpenProject (manual) |
+| 19 | flight-levels | FLV-01..12 | strategy-okr, board | - |
+| 20 | cadences-calendar | KAD-01..10, CRM-10, SVC-05 | chat, mail-gateway, capacity | - |
+| 21 | metrics-reports | KPI-01..05 | gitlab-sync, approvals | - |
+| 22 | crm | CRM-01..09 | service-catalog, tickets, files | - |
+
+The MCP server (GRD-14) is not a bundle: core owns the MCP endpoint, every
+bundle registers its tools. The AI driver package for Playwright is a dev
+tool outside the product ([Rust stack](/architecture/stack.md)).
+
+# Dependency graph
+
+```mermaid
+graph TD
+  core --> gitlab[gitlab-sync]
+  core --> chat
+  core --> files
+  core --> approvals
+  core --> mail[mail-gateway]
+  gitlab --> wi[work-items]
+  wi --> board
+  gitlab --> wiki
+  files --> wiki
+  wi --> req[requirements]
+  approvals --> req
+  req --> penpot[penpot-link]
+  approvals --> sla[sla-workflows]
+  wi --> tickets
+  mail --> tickets
+  sla --> tickets
+  req --> portal[stakeholder-portal]
+  tickets --> portal
+  approvals --> auto[automation]
+  gitlab --> auto
+  auto --> ai[ai-agent]
+  tickets --> ai
+  wi --> cap[capacity]
+  board --> svc[service-catalog]
+  approvals --> svc
+  cap --> svc
+  wi --> okr[strategy-okr]
+  approvals --> okr
+  okr --> flv[flight-levels]
+  board --> flv
+  chat --> kad[cadences-calendar]
+  mail --> kad
+  cap --> kad
+  gitlab --> kpi[metrics-reports]
+  approvals --> kpi
+  svc --> crm
+  tickets --> crm
+  files --> crm
+```
+
+# Build order **[V]**
+
+Topological, the first slice delivers one usable flow per replaced tool:
+
+1. core, gitlab-sync, work-items, board (Jira core flow).
+2. chat, files, wiki (Confluence core flow).
+3. mail-gateway, approvals, sla-workflows, tickets (OTRS / ticket flow).
+4. capacity (the "SAP" part).
+5. requirements, stakeholder-portal, penpot-link.
+6. automation, ai-agent.
+7. service-catalog, crm, strategy-okr, flight-levels, cadences-calendar,
+   metrics-reports.
+
+Steps 2, 3 and 4 have no dependency between them and can run in parallel
+threads after step 1.
