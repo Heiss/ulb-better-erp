@@ -10,3 +10,6 @@ ahead of its slice: the outbox table, its jobs and operator commands need
 the framework, so they live in `src/outbox/` next to the framework-free
 rules in `crates/core/src/outbox.rs`
 (okf/architecture/patterns/central-lists.md).
+
+The declare pull request carries the label `kein-changelog`: it changes
+`src/` but nothing a user can notice.
