@@ -43,4 +43,5 @@ sources:
 | Conflicts between open pull requests | CI job "Merge conflicts", `cargo xtask conflicts` |
 | A change of a central list stays alone | `cargo xtask central-lists` ([central lists](/architecture/patterns/central-lists.md)) |
 | Every Rust file is mutated or excluded on purpose | `cargo xtask mutation-files` |
+| No conflict markers committed | `cargo xtask conflict-markers` |
 | 4, the start itself | **[U]** no check yet: a thread started outside the queue is not detected |

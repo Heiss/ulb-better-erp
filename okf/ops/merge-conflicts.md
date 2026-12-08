@@ -19,7 +19,11 @@ high, a design pattern brings it down (owner, 2026-12-08 18:25 UTC).
 * `cargo xtask conflicts` lists the open pull requests (`gh api`), fetches
   their heads (`refs/pull/<n>/head`) and runs `git merge-tree --write-tree`
   on every pair (n·(n-1)/2 runs, each from their merge base). A pair
-  conflicts when merge-tree reports a conflicted file.
+  conflicts when merge-tree reports a conflicted file that both pull requests
+  edit in their own diff (`pulls/<n>/files`). A file that only one of them
+  carries from a newer `main` is the other one's conflict with `main`, which
+  it sees itself when it merges `main` (found 2026-12-08: #127 failed against
+  #117 on `crates/core/src/lib.rs`, which #127 never edited).
 * The report (job summary of the CI job **Merge conflicts**, or stdout
   locally) gives: conflicting pairs of all pairs, the files of each pair, and
   how often each file conflicts, most often first. That file list is where a

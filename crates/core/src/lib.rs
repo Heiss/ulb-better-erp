@@ -8,9 +8,14 @@
 //! (`okf/ops/bundles.md`). Time comes from Laravel (`laravel::now()`, and
 //! `app.travel()` in tests), never from the system clock.
 
+pub mod mcp;
+pub mod reference;
+pub mod registry;
+
 mod bundle;
 mod class;
 pub mod org;
+pub mod space;
 mod v4_flag;
 
 pub use class::{ClassError, Classified, Definition, InformationClass, UnknownClass, Zone};

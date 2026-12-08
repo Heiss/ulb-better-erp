@@ -78,6 +78,10 @@ jobs:
                   cargo xtask check-changes
                   cargo xtask check-log
                   cargo xtask check-classes
+            - name: No merge conflict markers in any tracked file
+              run: |
+                  git ls-files > tracked.txt
+                  cargo xtask conflict-markers tracked.txt
             - name: Coverage and mutation floors only rise
               if: needs.changes.outputs.base != '' && !contains(github.event.pull_request.labels.*.name, 'owner-review')
               env:
