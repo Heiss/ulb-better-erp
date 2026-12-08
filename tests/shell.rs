@@ -44,7 +44,7 @@ async fn an_empty_search_has_an_empty_query(app: Application) {
 #[laravel::test]
 async fn an_overlong_search_is_cut_to_200_characters(app: Application) {
     let long = "a".repeat(500);
-    app.get(&format!("/search?q={long}"))
+    app.get(format!("/search?q={long}"))
         .await
         .assert_ok()
         .assert_inertia()
