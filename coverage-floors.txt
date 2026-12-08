@@ -6,3 +6,6 @@ TOTAL 83
 # Entry points run in the E2E job, not in unit tests.
 src/main.rs 0
 crates/xtask/src/main.rs 0
+# Declarative #[model] structs only: llvm-cov counts the macro expansion
+# (unused generated accessors), there is no hand-written logic to cover.
+src/org/models.rs 0
