@@ -79,6 +79,23 @@ fn waves(text: &str) -> Result<BTreeMap<String, u8>, String> {
     Ok(found)
 }
 
+/// The key rule of `ulb_core::resolve`: 4 to 32 characters of a-z, 0-9 or '-'.
+/// Checked here too, so that a bad key fails in CI before a crate exists.
+fn check_keys(graph: &BTreeMap<String, BundleInfo>) -> Result<(), String> {
+    let valid = |key: &str| {
+        (4..=32).contains(&key.len())
+            && key
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    };
+    match graph.keys().find(|key| !valid(key)) {
+        Some(key) => Err(format!(
+            "bundle key `{key}` must be 4 to 32 characters of a-z, 0-9 or '-'"
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Fails on a missing dependency or a cycle; Kahn's algorithm.
 fn check_acyclic(graph: &BTreeMap<String, BundleInfo>) -> Result<(), String> {
     for (key, info) in graph {
@@ -151,6 +168,7 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, BundleInfo>, String> {
     if let Some(extra) = steps.keys().next() {
         return Err(format!("build order names `{extra}`, which is no bundle"));
     }
+    check_keys(&graph)?;
     check_acyclic(&graph)?;
     check_order(&graph)?;
     Ok(graph)
@@ -253,6 +271,22 @@ mod tests {
         for (page, expected) in cases {
             assert_eq!(parse(&page), Err(expected.to_owned()), "{expected}");
         }
+    }
+
+    #[test]
+    fn bundle_keys_follow_the_core_rule() {
+        for key in ["crm", "Chat", "chat_x", "abcdefghijklmnopqrstuvwxyz0123456"] {
+            let page = PAGE
+                .replace("| chat |", &format!("| {key} |"))
+                .replace("2. chat", &format!("2. {key}"));
+            let expected = format!("bundle key `{key}` must be 4 to 32 characters of a-z, 0-9 or '-'");
+            assert_eq!(parse(&page), Err(expected));
+        }
+        let longest = "abcdefghijklmnopqrstuvwxyz012345";
+        let page = PAGE
+            .replace("| chat |", &format!("| {longest} |"))
+            .replace("2. chat", &format!("2. {longest}"));
+        assert_eq!(parse(&page).map(|graph| graph.len()), Ok(4));
     }
 
     #[test]
