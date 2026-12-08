@@ -73,9 +73,10 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
 
 Packages: stage 1 first (may exceed the limit of own pull requests by one),
 then own pull requests that need work (draft, conflict, red CI, behind
-`main`, no CI), then new work. At most 4 own pull requests open, 4 packages,
-4 issues per package (reference values [V]), 4 builders (owner, 2026-12-08:
-the requirements are built in 4 parallel threads).
+`main`, no CI), then new work. At most 6 own pull requests open (**[D]**:
+four build threads plus infrastructure work, from the owner's four parallel
+threads, 2026-12-08), 4 packages, 4 issues per package (reference value
+[V]), 4 builders (owner, 2026-12-08).
 
 # Bundle rules (new against the reference)
 
@@ -88,11 +89,14 @@ the requirements are built in 4 parallel threads).
 * **[D]** A dependency issue in a later wave than its dependent does not
   hold it back, but the queue lists it under "Wave inversions": fix the
   labels.
-* **[D]** One pull request per bundle at a time: while an issue of a bundle
-  is `in progress`, `in review` or named by an open pull request, no other
-  issue of that bundle is buildable, and one run proposes at most one new
-  package per bundle. Two threads then never change the same bundle crate
-  (low merge conflicts).
+* **[D]** Several slices of one bundle may be built at the same time when
+  none waits for another (blocked-by links, sub-issue order through them);
+  one run may propose several packages of one bundle. Overlap between pull
+  requests is caught by the merge-conflict check of the CI. Derived from the
+  owner's instruction of 2026-12-08 18:15 UTC to build the requirements in
+  four parallel threads; it replaces the earlier [D] "one pull request per
+  bundle at a time", which left three of four builders idle while the core
+  bundle was busy.
 * **[D]** A bundle slice is cut to one pull request, so it is never bundled
   with another issue. Issues without a bundle are bundled by a shared domain
   label, same stage and wave (reference).
