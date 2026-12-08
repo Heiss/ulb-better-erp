@@ -17,7 +17,10 @@ sources:
   release profile with `strip = true`), CA certificates, time zone data,
   the built client assets in `/app/public`, the views, an empty
   `/app/storage` and `/run/ulb-secrets`, both owned by user `65532:65532`.
-  No shell, no package manager. Measured 2026-12-08: 78.8 MB before strip.
+  No shell, no package manager. Measured 2026-12-08: 78.8 MB before strip,
+  59.1 MB after (unpacked); 16.9 MB as `Size` of `docker image inspect` on
+  the GitHub runner, whose containerd image store reports the compressed
+  content. The budget refers to that runner value.
 * **[E]** Entry point is the own CLI: `ENTRYPOINT ["/ulb"]`, default
   `CMD ["serve"]`; every framework and own command runs the same way
   (`docker run IMAGE migrate --force`, `... secrets:init`, `... list`).
@@ -53,7 +56,8 @@ sources:
 * The image is built with Buildx (GitHub Actions cache).
 * `cargo xtask image-check` on `docker image inspect`: entry point
   `["/ulb"]`, command `["serve"]`, health check through the CLI, user
-  `65532:65532`, size at most `image_bytes` of `budgets.json`. The budget
+  `65532:65532`, size at most `image_bytes` of `budgets.json` (18 MB,
+  measured on the runner). The budget
   is raised only with `owner-review`.
 * `/bin/sh` must not start in the image; `ulb list` must answer;
   `ulb healthcheck` must fail without a server.

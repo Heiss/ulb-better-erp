@@ -229,16 +229,24 @@ mod tests {
         assert_eq!(hex(&[0x00, 0x0f, 0xa5, 0xff]), "000fa5ff");
     }
 
+    // Random inputs, not literals: the tests must not hold fixed key material
+    // (CodeQL rust/hard-coded-cryptographic-value).
+    fn two_random() -> ([u8; 32], [u8; 32]) {
+        (random32().unwrap(), random32().unwrap())
+    }
+
     #[test]
     fn fresh_directory_gets_every_file() {
-        let files = missing(|_| false, &[0; 32], &[0xab; 32], &DB).unwrap();
-        let password = "ab".repeat(32);
+        let (key, password) = two_random();
+        let files = missing(|_| false, &key, &password, &DB).unwrap();
+        let password = hex(&password);
+        assert_eq!(password.len(), 64);
         assert_eq!(
             files,
             vec![
                 SecretFile {
                     name: "app_key",
-                    content: format!("base64:{}", "A".repeat(43) + "=")
+                    content: format!("base64:{}", base64(&key))
                 },
                 SecretFile {
                     name: "database_url",
@@ -254,15 +262,17 @@ mod tests {
 
     #[test]
     fn existing_files_are_kept() {
-        assert_eq!(missing(|_| true, &[1; 32], &[2; 32], &DB), Some(vec![]));
-        let only_key = missing(|name| name != "app_key", &[0; 32], &[0; 32], &DB).unwrap();
+        let (key, password) = two_random();
+        assert_eq!(missing(|_| true, &key, &password, &DB), Some(vec![]));
+        let only_key = missing(|name| name != "app_key", &key, &password, &DB).unwrap();
         assert_eq!(only_key.len(), 1);
         assert_eq!(only_key[0].name, "app_key");
     }
 
     #[test]
     fn half_a_database_secret_needs_a_person() {
-        assert_eq!(missing(|name| name == "db_password", &[0; 32], &[0; 32], &DB), None);
-        assert_eq!(missing(|name| name == "database_url", &[0; 32], &[0; 32], &DB), None);
+        let (key, password) = two_random();
+        assert_eq!(missing(|name| name == "db_password", &key, &password, &DB), None);
+        assert_eq!(missing(|name| name == "database_url", &key, &password, &DB), None);
     }
 }
