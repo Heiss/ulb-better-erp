@@ -19,6 +19,7 @@
 //! gate named and checks them against their floors.
 
 mod shell;
+mod steps;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -298,7 +299,7 @@ pub fn issue_text(outcome: &Outcome) -> (String, String) {
 ///
 /// Fails on a wrong command line or a failing step.
 pub fn run(args: &[String]) -> Result<(), Vec<String>> {
-    shell::run(args).map_err(|error| vec![error])
+    steps::run(&shell::System, args).map_err(|error| vec![error])
 }
 
 #[cfg(test)]

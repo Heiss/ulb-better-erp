@@ -98,7 +98,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * **[D]** The same holds for a thin wrapper at a wrapper path (a module
   in `crates/xtask/src/commands/` or a `shell.rs`; `coverage::is_thin_wrapper`):
   at most 30 code lines and no `if`, `else`, `match`, `for`, `while`,
-  `loop` or `unsafe`, so only straight calls into tested code. A wrapper
+  `loop` or `unsafe` (`impl Trait for Type` is no loop), so only straight calls into tested code. A wrapper
   that grows a branch loses the exemption by itself; a short handler in
   `src/` keeps its floor, because straight code can still be wrong. Pattern lines such
   as `**/shell.rs 0` were rejected: they would also exempt a future file
