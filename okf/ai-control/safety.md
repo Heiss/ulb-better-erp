@@ -52,10 +52,9 @@ feature `zone-v3`) ([Zones](/architecture/zones.md)). For AI control
 * **V3 test data is synthetic only** and marked; the V3 test env carries
   the same start guard (L2) as N. The real V3 zone is never a target: it
   is production (L1-L5) and has no external LLM [E-derived from zones.md].
-* **[U]** An external LLM (Claude) reading *synthetic* V3 test data is
-  allowed by this concept; zones.md forbids external LLMs for V3 data. If
-  the owner reads that rule as "no external LLM in V3 test envs either",
-  V3 is tested by Verify specs only.
+* **[D]** An external LLM (Claude) may drive a V3 test env with synthetic
+  data only; the no-external-LLM rule of [Zones](/architecture/zones.md)
+  protects real V3 data (stated there explicitly).
 
 # Abuse review
 

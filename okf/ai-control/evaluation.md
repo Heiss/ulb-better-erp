@@ -48,6 +48,9 @@ All entries are **[V]** unless marked.
   generic checks in Explore mode.
 * **Organisation scope (ORG-01):** every rights check runs with a persona
   in one organisation unit and a negative twin in a sibling unit.
+* **Information classes:** an artifact flagged "möglicherweise V4" is
+  hidden for every persona except the review role; generated negative
+  checks in UI, product MCP, search and badges ([Zones](/architecture/zones.md)).
 * Checks are Playwright specs, so the same file runs in CI without an AI.
 * A meta test fails if a requirement marked "entschieden" in the map of an
   enabled bundle has no check. Ratchet file `ratchets/requirements-without-check.txt`,
