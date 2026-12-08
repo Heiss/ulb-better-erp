@@ -14,6 +14,7 @@ pub mod registry;
 mod bundle;
 mod class;
 pub mod org;
+pub mod reference;
 mod v4_flag;
 
 pub use class::{ClassError, Classified, Definition, InformationClass, UnknownClass, Zone};
@@ -21,4 +22,3 @@ pub use v4_flag::{ActorId, AuditEvent, FlagError, FlagState, Viewer};
 // Further `pub use` lines go above this one, `pub mod` lines below it,
 // so parallel pull requests touch different lines.
 pub use bundle::{Bundle, BundleKey, ResolveError, resolve};
-pub mod reference;
