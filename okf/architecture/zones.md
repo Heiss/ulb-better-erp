@@ -24,6 +24,7 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
 | SEC-06 | V4 is data the university may basically never process, because of a very strong impact on its reputation; only with utmost care and measures: "V4 Daten sind, die wir im Grunde niemals verarbeiten dürfen ... Nur mit äußerster Vorsicht und Maßnahmen." (owner, 2026-12-08 16:59 UTC) | [E] |
 | SEC-07 | V1 is open data, V2 is intranet: "V1 sind offene Daten, V2 Intranet". (owner, 2026-12-08 17:00 UTC) | [E] |
 | SEC-08 | Which data beyond personnel data is V3. | [U], not stated |
+| SEC-09 | Data derived from V3 content can be traced through the system; from a V3 record a V2 or V1 view can be produced, like views in PostgreSQL: "Abgeleitete Daten von V3 Inhalten lassen sich verfolgen durchs System. Also dass man aus einem V3 Datensatz eine V2 oder V1 Sicht erzeugen kann, wie in PostgreSQL die Views." (owner, 2026-12-08 17:04 UTC) | [E] |
 
 # Information class per data element [D]
 
@@ -81,12 +82,29 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 | everything else, including facilities and the phone directory | N | class V2 by default, V1 only where declared [D]; not personnel files; the phone directory holds work numbers only (V2) |
 | data of class V4 | none | refused (SEC-06) |
 
-8. **Release path V3 → N** (the only way data leaves V3): a person with the
-   release role confirms a named, non-personal value (a commitment flag, a
-   team WIP limit for teams of at least 5 people [D, against
-   re-identification]), the release is audited, and N receives it through
-   N's normal API as an ordinary write by a technical account. No automatic
-   flow, no bulk export.
+8. **Release path V3 → N: classified views (SEC-09)** - the only way data
+   leaves V3.
+   * A *classified view* is a definition, like a PostgreSQL view: source
+     DocTypes in V3, selected fields, filters, aggregations, and a declared
+     output class V2 or V1.
+   * The engine checks the definition deterministically: every output field
+     is either of class V2/V1 already or the result of an aggregation over
+     a group of at least 5 people [D, against re-identification]; free
+     text of V3 fields is never an output; a V1 view may not draw from a
+     V2-only output without its own check.
+   * A view goes live only after approval by the release role with four
+     eyes (two different people) [D]; any change to the definition needs a
+     new approval. The approved definition is versioned.
+   * The view runs inside V3. Its results are pushed to N through N's normal
+     API by a technical account; N stores them as ordinary V2/V1 records.
+     There is no other export.
+   * **Lineage:** every derived record in N carries the view ID and version
+     and the run time, never the IDs of the V3 source records. Inside V3 a
+     lineage table maps each run to its source records, so V3 can answer
+     "where did this go", and N can answer "where did this come from" up to
+     the view, without learning the persons.
+   * Examples: "Kapazität zugesagt" per team (KAP-06), WIP limit per team
+     (KAP-03), training hours per department, skills coverage per team.
 9. **Inside V3, per bundle:**
    * AI and MCP: no external LLM (uniGPT is outside the zone); MCP of V3 is
      reachable only from inside the zone; off by default.
@@ -110,7 +128,9 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 | Z4 | Shared database or backup | Separate servers and backups; restore tests per zone |
 | Z5 | Operator error in firewall rules | Default deny in both directions; a smoke test from N's network must fail to reach V3 |
 | Z6 | The AI driver or an agent with N credentials | Test and agent credentials are per zone; V3 test data is synthetic |
-| Z7 | Small-team aggregates re-identify a person | Release only for teams of 5 or more [D]; releases are audited |
+| Z7 | Small-team aggregates re-identify a person | Classified views aggregate only over groups of 5 or more [D]; checked when the view is saved and on every run (a group that shrinks below 5 is suppressed) |
+| Z9 | A classified view is defined carelessly and publishes personal fields | Deterministic check of the definition, four-eyes approval, versioned definitions, re-approval on change |
+| Z10 | Several V2 views combined re-identify a person (difference attack) | [U] not fully solvable; views over the same source must use the same groups, and the approval shows the other live views on that source |
 | Z8 | Screenshots, printing, photos | Out of reach of software; covered by policy, not by the platform |
 
 # Consequences for the rest of the bundle

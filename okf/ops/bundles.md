@@ -29,6 +29,7 @@ sources:
 | `crates/bundles/<key>` (`ulb-bundle-<key>`) | One feature bundle = one Laravel package: a library crate with a `ServiceProvider` (config, routes, migrations, commands, views) and an implementation of `ulb_core::Bundle` |
 | `crates/xtask` | Repository checks: `cargo xtask check-changes`, `check-log`, `mutation-gate` |
 | `e2e/` | Playwright tests against the running application |
+| `tools/<name>/` | Planned **[V]**: TypeScript packages outside the Rust build, each with its own `package.json` and CI job |
 | `okf/` | Decisions (this bundle) |
 | `changes/` | Changelog fragments (German) |
 
