@@ -1,2 +1,4 @@
+pub mod assigned;
 pub mod auth;
-pub mod welcome;
+pub mod home;
+pub mod search;

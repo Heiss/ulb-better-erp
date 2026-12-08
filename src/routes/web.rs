@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, welcome};
+use crate::http::handlers::{assigned, auth, home, search};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -13,7 +13,9 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).group(|route| {
-        route.get("/", welcome::show);
+        route.get("/", home::show);
+        route.get("/assigned", assigned::index);
+        route.get("/search", search::index);
         route.post("/logout", auth::logout::destroy);
     });
 

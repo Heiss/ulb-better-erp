@@ -5,7 +5,7 @@ use laravel::prelude::*;
 
 use super::login;
 use crate::config::identity::Identity;
-use crate::http::handlers::welcome;
+use crate::http::handlers::home;
 use crate::identity::{NoAccount, OIDC, account_for};
 use crate::models::User;
 
@@ -46,7 +46,7 @@ pub async fn callback(auth: Auth<User>, identity: Section<Identity>) -> laravel:
 
     auth.login(&user).await?;
 
-    Ok(Redirect::intended(welcome::show, ()))
+    Ok(Redirect::intended(home::show, ()))
 }
 
 fn refused(message: &str) -> Redirect {

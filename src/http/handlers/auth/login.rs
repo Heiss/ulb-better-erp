@@ -8,7 +8,7 @@ use laravel::validation::{ValidRequest, invalid};
 
 use super::FAILED;
 use crate::config::identity::Identity;
-use crate::http::handlers::welcome;
+use crate::http::handlers::home;
 use crate::identity;
 use crate::models::User;
 
@@ -63,5 +63,5 @@ pub async fn store(
     rate_limit::clear(&throttles[0].key).await?;
     auth.login(&user).await?;
 
-    Ok(Redirect::intended(welcome::show, ()))
+    Ok(Redirect::intended(home::show, ()))
 }
