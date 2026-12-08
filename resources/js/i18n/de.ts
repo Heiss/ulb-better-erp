@@ -37,6 +37,17 @@ export const de = {
         submit: 'Anmelden',
         none: 'Die Anmeldung ist nicht eingerichtet. Bitte wenden Sie sich an die Administration.',
     },
+    references: {
+        openShort: 'Kurzinfo zu {ref} öffnen',
+        openFull: 'Groß öffnen',
+        close: 'Schließen',
+        class: 'Informationsklasse {class}',
+        links: 'Verknüpfungen',
+        noLinks: 'Noch keine Verknüpfungen.',
+        linkTo: 'Mit Eintrag verknüpfen (Nummer wie WI-405)',
+        link: 'Verknüpfen',
+        unlink: 'Verknüpfung mit {ref} entfernen',
+    },
     search: {
         title: 'Suche',
         prompt: 'Geben Sie links einen Suchbegriff ein.',

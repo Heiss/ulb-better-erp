@@ -4,6 +4,7 @@
 //! stores the rows, loads them into an [`OrgTree`] and offers them over
 //! JSON (REST) under `/api/org`. Decisions: `okf/architecture/organisation.md`.
 
+mod badge;
 mod handlers;
 mod models;
 mod seed;
