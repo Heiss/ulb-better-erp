@@ -104,9 +104,15 @@ jobs:
               env:
                   BASE: ${{ needs.changes.outputs.base }}
                   LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+                  PR: ${{ github.event.pull_request.number }}
                   QUEUE_REF: ${{ github.event.merge_group.head_ref }}
                   GH_TOKEN: ${{ github.token }}
               run: |
+                  # The event's labels are those at the push; a re-run keeps them.
+                  # Read the current labels, so a label added later counts.
+                  if [ -n "$PR" ]; then
+                    LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq 'map(.name) | join(",")')
+                  fi
                   # A merge_group event carries no labels: read them from the
                   # pull request named in the queue branch (gh-readonly-queue/main/pr-<n>-<sha>).
                   if [ -n "$QUEUE_REF" ]; then
