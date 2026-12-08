@@ -179,9 +179,12 @@ jobs:
                   cargo xtask zone-deps metadata.json
             # Instrumented builds run the tests and measure the lines: the
             # workspace (zone N), then the zone V3 tests in the V3 build; the
-            # report merges both.
+            # report merges both. `clean` first: with --no-report the report reads
+            # every instrumented binary in the target directory, including stale
+            # ones restored by the cache, whose old line maps count as uncovered.
             - name: Tests with line coverage
               run: |
+                  cargo llvm-cov clean --workspace
                   cargo llvm-cov --workspace --no-report
                   cargo llvm-cov --no-report -p ulb-better-erp --features zone-v3 --test zones_v3
                   cargo llvm-cov report --json --summary-only --output-path coverage.json
