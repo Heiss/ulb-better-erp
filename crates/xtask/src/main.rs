@@ -7,13 +7,14 @@ mod culprit;
 mod frontmatter;
 mod log;
 mod mutation;
+mod queue;
 mod ratchet;
 
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json>... [--floors <file>] | coverage-gate <llvm-cov.json> [changed.txt] [floors] | ratchet <base-floors> <head-floors> | night-culprit <plan|bisect|issue> <arg>>";
+const USAGE: &str = "usage: cargo xtask <check-changes | check-log | mutation-gate <outcomes.json>... [--floors <file>] | coverage-gate <llvm-cov.json> [changed.txt] [floors] | ratchet <base-floors> <head-floors> | night-culprit <plan|bisect|issue> <arg> | queue [options]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,6 +25,7 @@ fn main() -> ExitCode {
         Some("coverage-gate") => coverage_gate(args.get(1), args.get(2), args.get(3)),
         Some("ratchet") => ratchet(args.get(1), args.get(2)),
         Some("night-culprit") => culprit::run(&args[1..]),
+        Some("queue") => queue::run(&args[1..]),
         _ => Err(vec![USAGE.to_owned()]),
     };
     match result {

@@ -22,6 +22,7 @@ okf_version: "0.2"
 * [Security zones](/architecture/zones.md) - zone N and zone V3 for personnel data: two deployments of one code base, separate stores, network separation
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
 * [Patterns for low merge conflicts](/architecture/patterns.md) - self-registration, one crate per bundle, append-only files
+* [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 
 # AI control
 
