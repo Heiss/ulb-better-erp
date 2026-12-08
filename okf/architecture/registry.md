@@ -110,6 +110,8 @@ Decided by Claude under the owner's delegation; overridable.
 | R3 | A switch blocks nothing (route added outside `Views` or `execute`) | `every_switch_blocks_every_command_and_view_of_its_bundle` runs over every registered bundle; views outside the prefix are not views of the bundle |
 | R9 | A caller leaves out the space to pass a space switch | `space_id` only as path parameter (start check `SpaceOutsidePath`); generic test switches space 7 off for every bundle |
 | R10 | The schema marks a field optional that the command needs; MCP clients leave it out and get `422` | `every_needed_field_is_declared_required` calls every command with exactly the required fields; a refusal for a missing or undeclared field fails |
+| R11 | An input relies on request-level `authorize`, which `Call::valid` cannot run without an HTTP request | Rights checks only in `run`; `no_input_relies_on_request_authorization` scans `src/` |
+| R12 | A tool result breaks MCP clients: `structuredContent` must be an object | Only object values go into `structuredContent`, lists and empty results stay in the text block; the shared test helper asserts it for every call |
 | R4 | Tool list leaks commands of switched-off bundles | Not listed; calling them returns the switch refusal |
 | R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
 | R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |

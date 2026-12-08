@@ -655,3 +655,33 @@ async fn every_needed_field_is_declared_required(app: Application) {
         );
     }
 }
+
+/// `Call::valid` checks an input's rules, not its request-level
+/// `authorize`: commands have no HTTP request on the MCP door. Rights
+/// checks therefore live in the command's `run` (okf/architecture/registry.md
+/// R11); an input that relies on `authorize` would pass unchecked on both
+/// doors.
+#[test]
+fn no_input_relies_on_request_authorization() {
+    fn scan(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).expect("readable source dir").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).expect("readable source file");
+                for (number, line) in text.lines().enumerate() {
+                    if line.contains("validate(authorize") || line.contains("impl ValidatesRequest") {
+                        found.push(format!("{}:{}: {}", path.display(), number + 1, line.trim()));
+                    }
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    scan(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+    assert!(
+        found.is_empty(),
+        "move these rights checks into the command's run: {found:#?}"
+    );
+}

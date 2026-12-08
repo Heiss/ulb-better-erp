@@ -45,7 +45,12 @@ pub async fn rest(app: &Application, user: &User, command: &Command, input: &Val
             .json(Value::Object(rest))
     };
     let response = request.await;
-    (response.status().as_u16(), response.json())
+    let body = if response.text().is_empty() {
+        Value::Null
+    } else {
+        response.json()
+    };
+    (response.status().as_u16(), body)
 }
 
 pub fn mcp_request(id: u64, method: &str, mut params: Value) -> Value {
@@ -87,5 +92,14 @@ pub async fn tool(app: &Application, user: &User, command: &Command, input: &Val
             result["structuredContent"].clone(),
         );
     }
-    (command.status, result["structuredContent"].clone())
+    // `structuredContent` must be an object (MCP); the text block carries
+    // the command's value exactly as REST answers it.
+    let structured = &result["structuredContent"];
+    assert!(
+        structured.is_null() || structured.is_object(),
+        "{}: structuredContent must be an object or absent: {body}",
+        command.name
+    );
+    let text = result["content"][0]["text"].as_str().unwrap_or("null");
+    (command.status, serde_json::from_str(text).unwrap_or(Value::Null))
 }

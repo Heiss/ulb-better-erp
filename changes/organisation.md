@@ -2,4 +2,4 @@
 art: neu
 ---
 
-Die Organisation lässt sich als Baum abbilden: Direktion, Dezernate, Stabsreferate, Abteilungen, Teams und Institute mit eigenen Nutzern. Das Organigramm sehen alle; Mitglieder und Daten eines Instituts sieht nur das Institut selbst und die Ebene darüber, außer sie werden ausdrücklich freigegeben.
+Die Organisation lässt sich als Baum abbilden: Direktion bis Team, dazu Institute mit eigenen Nutzern. Das Organigramm sehen alle; Mitglieder eines Instituts sieht nur das Institut und die Ebene darüber, außer bei Freigabe. Auch per KI-Assistent (MCP) nutzbar, mit denselben Rechten.

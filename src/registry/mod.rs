@@ -155,7 +155,9 @@ impl Call {
 
     /// The input as a `#[laravel::input]` type, checked by its rules first,
     /// so both doors answer a rule failure with Laravel's `422` and field
-    /// errors.
+    /// errors. The type's request-level `authorize` does not run (there is
+    /// no HTTP request on the MCP door): rights checks belong in the
+    /// command's `run` (test `no_input_relies_on_request_authorization`).
     ///
     /// # Errors
     ///

@@ -1,8 +1,9 @@
 //! Organisation units and institutes (#7, STR-02, ORG-01, GRD-10, GRD-11).
 //!
 //! The rules live in the framework-free core (`ulb_core::org`); this module
-//! stores the rows, loads them into an [`OrgTree`] and offers them over
-//! JSON (REST) under `/api/org`. Decisions: `okf/architecture/organisation.md`.
+//! stores the rows, loads them into an [`OrgTree`] and offers them as
+//! registry commands (REST under `/api/org` and MCP tools, #119).
+//! Decisions: `okf/architecture/organisation.md`.
 
 mod commands;
 mod handlers;
