@@ -14,3 +14,7 @@ points for the owner. Concept only, nothing built.
 Update: web client decided as Laravel for Rust (beta, owner 2026-12-08);
 concept adapted (Inertia + React client, in-process test harness with
 time travel and seeders, `APP_ENV=testing` in the start guard).
+
+Update: dynamic product MCP tools per DocType (doctype-engine bundle) and
+organisation-unit scoped personas (ORG-01) added to driver tools,
+evaluation and abuse review (A12).

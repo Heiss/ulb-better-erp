@@ -46,7 +46,8 @@ Each gap gets a rule and a deterministic test, as in nova-imperium.
 | A7 | **False findings** flood issues | replay on a fresh env before an issue; false-finding rate reported | driver test |
 | A8 | **Load generator used as DoS** against other hosts | `load_start` only against an attested env (L3); goose target from the env handle, not an argument | driver test |
 | A9 | **Bypassing the UI** to make a check pass (direct API, JS evaluate) | no such tools; checks act through `act` only; `domain_read` is read-only | tool list snapshot test |
-| A10 | **Product MCP grows test tools** | product MCP tools register through the bundle registry; a test lists them and fails on names from the driver or test-env set | registry test |
+| A10 | **Product MCP grows test tools** | product MCP tools register through the bundle registry or the doctype-engine; a test lists them and fails on names from the driver or test-env set; DocType names that collide with reserved names are rejected | registry test, DocType name test |
+| A12 | **User-defined DocType leaks fields** to a role or org unit that must not see them | field-level permission checked in UI and product MCP; generated negative checks per DocType | generated DocType checks |
 | A11 | **AI agent of the product (AUT-03, uniGPT) confused with the test driver** | separate packages, separate auth: the product agent acts with a person's rights and confirmation (AUT-03 [E]); the driver has no product credentials beyond personas | by construction, see [Concept](/ai-control/concept.md) |
 
 # Residual risks

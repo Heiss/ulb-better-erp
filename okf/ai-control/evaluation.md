@@ -42,6 +42,12 @@ All entries are **[V]** unless marked.
 * Rights are checked from both sides: a persona that must not see
   something (RCH-02 "Dezernat sieht keine Team-Details", KAP-07) gets a
   negative check in UI **and** in the product MCP.
+* **DocTypes:** for each DocType in a seed set, generic checks are
+  generated (create, read, update, field-level permission per role, both in
+  UI and product MCP). A DocType added by users at run time gets the same
+  generic checks in Explore mode.
+* **Organisation scope (ORG-01):** every rights check runs with a persona
+  in one organisation unit and a negative twin in a sibling unit.
 * Checks are Playwright specs, so the same file runs in CI without an AI.
 * A meta test fails if a requirement marked "entschieden" in the map of an
   enabled bundle has no check. Ratchet file `ratchets/requirements-without-check.txt`,

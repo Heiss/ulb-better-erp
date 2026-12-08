@@ -53,8 +53,8 @@ All entries are **[V]** unless marked.
 
 | Tool | Args | Effect | Hint |
 |---|---|---|---|
-| `persona_list` | `env` | seeded personas with role, team, space; no secrets | read-only |
-| `actor_open` | `env`, `persona`, `device` (`desktop`, `phone`) | own browser context, signed in via the test-env sign-in; returns `actor` | destructive |
+| `persona_list` | `env` | seeded personas with role, organisation unit (ORG-01: institutes of the two-tier library), team, space; no secrets | read-only |
+| `actor_open` | `env`, `persona`, `org_unit` (must be one the persona holds a role in), `device` (`desktop`, `phone`) | own browser context, signed in via the test-env sign-in; returns `actor` | destructive |
 | `actor_close` | `actor` | closes the context, keeps its trace | destructive |
 
 ## Act
@@ -75,7 +75,8 @@ All entries are **[V]** unless marked.
 | `screenshot` | PNG of the actor's viewport, for humans and for UX review |
 | `console_errors` | console errors, CSP violations, failed requests since the last call |
 | `mail_outbox` | mails the platform sent (Stalwart sink), parsed headers and text |
-| `domain_read` | state of an artifact through the **product MCP** with the actor's rights (what the UI should show) |
+| `domain_read` | state of an artifact through the **product MCP** with the actor's rights (what the UI should show); `kind` may be a built-in artifact or a DocType |
+| `doctype_list` | DocTypes of the env with their generated product MCP tools and field permissions per role |
 | `events_since` | domain events since a cursor (core event log, WI-04) |
 | `timing` | server and client timings of the last actions (TKT-04 "ohne Ladezeiten") |
 
@@ -95,6 +96,18 @@ All entries are **[V]** unless marked.
 | `load_start` | `env`, `scenario`, `users`, `ramp`, `duration` | starts the load generator (goose) against the env |
 | `load_status` | `run` | users, throughput, p50/p95/p99, errors |
 | `invariants_check` | `env` | runs the invariant set ([Concurrency](/ai-control/concurrency.md)) |
+
+# Dynamic product tools (DocTypes)
+
+* **[V]** The doctype-engine bundle generates product MCP tools per
+  DocType (list/get/create/update) with field-level permissions. The
+  product tool set is therefore dynamic.
+* The driver never hard-codes product tool names. It reads them per env
+  (`tools/list` of the product MCP, refreshed on `toolsListChanged` through
+  `subscriptions/listen`, MCP 2026-07-28) and exposes them only through
+  `domain_read` / `doctype_list`, read-only.
+* The driver's *own* tool set stays fixed; a DocType never adds a driver
+  tool.
 
 # Not offered, on purpose
 
