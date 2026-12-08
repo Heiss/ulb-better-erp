@@ -89,7 +89,9 @@ Claude does not change repository settings. To do in GitHub, by the owner:
   V3-only bundle exists, a job builds and tests both zones (default = N,
   `--features zone-v3`), a check fails when the dependency tree of the N
   build (`cargo tree`) contains a V3 bundle crate, and the stack smoke test
-  proves that zone N cannot reach the stores of zone V3. Not built yet: no
-  bundle exists.
+  proves that zone N cannot reach the stores of zone V3. Next to it, an
+  xtask check that every model, DocType and field declares its information
+  class (V1 to V4), V3 definitions are refused by the N build and V4
+  definitions everywhere. Not built yet: no bundle or model exists.
 * **[U]** CI time budget (reference: about 5 minutes per PR) is not
   measured yet; the Laravel build is the expected long pole.
