@@ -7,10 +7,12 @@
 //! edits this file (okf/architecture/patterns/registration-by-directory.md).
 
 mod changes;
+mod conflicts;
 mod coverage;
 mod frontmatter;
 mod log;
 mod mutation;
+mod mutation_files;
 mod queue;
 mod ratchet;
 
