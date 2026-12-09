@@ -6,6 +6,7 @@ use crate::http::middleware::{HandleInertiaRequests, example_middleware, sign_ou
 use crate::identity::{OIDC, Oidc, check_local_accounts};
 use crate::models::User;
 use crate::routes;
+use crate::zones::{self, Zones};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -36,11 +37,18 @@ pub fn configure() -> ApplicationBuilder {
         })
         // Wrong bundle or command declarations stop the start (#13).
         .booted(|_| async { crate::registry::check().map_err(|problems| laravel::abort_with(500, problems)) })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            // Wrong zone settings stop the start (#16): N holds no V3 setting,
+            // V3 does not run without its networks.
+            if let Err(problems) = config.section::<Zones>().check(zones::ZONE) {
+                panic!("{problems}");
+            }
+            middleware.prepend(zones::zone_networks);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware)
-                    .append(sign_out_refused_accounts);
+                    .append(sign_out_refused_accounts)
+                    .append(zones::second_factor);
             });
         })
 }

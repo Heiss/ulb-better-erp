@@ -5,7 +5,8 @@ import { t } from '../i18n';
 import { NARROW_WIDTH, chatOpen, storeChatOpen } from './chat';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
-import { spacesOf, userName, zoneOf } from './props';
+import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
+import ZoneBand from './ZoneBand';
 
 const storage = () => window.localStorage;
 
@@ -14,7 +15,6 @@ const storage = () => window.localStorage;
  * that nothing covers (UX-01..06, WI-02, CHT-02). Used as a persistent layout by every page.
  */
 export default function Shell({ children }: { children: ReactNode }) {
-    const zone = zoneOf(usePage().props);
     const [chat, setChat] = useState(() => chatOpen(storage(), window.innerWidth));
     const narrow = useNarrow();
     const toggleChat = () => {
@@ -24,11 +24,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
     return (
         <div className="flex h-dvh flex-col">
-            {zone === 'v3' && (
-                <div data-zone="v3" className="bg-red-800 px-4 py-1 text-center text-sm font-semibold text-white">
-                    {t('shell.zoneV3')}
-                </div>
-            )}
+            <ZoneBand />
             {narrow ? (
                 <PhoneLayout chat={chat} setChat={setChat} toggleChat={toggleChat}>
                     {children}
@@ -112,6 +108,7 @@ function Navigation() {
     const { url, props } = usePage();
     const user = userName(props);
     const spaces = spacesOf(props);
+    const zoneLink = zoneLinkOf(props);
     const [path, search = ''] = url.split('?');
     const query = new URLSearchParams(search).get('q') ?? '';
 
@@ -183,6 +180,16 @@ function Navigation() {
                 </section>
             )}
             <div className="mt-auto flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+                {zoneLink && (
+                    // A full page load: the other zone is another deployment (okf/architecture/zones.md).
+                    <a
+                        href={zoneLink}
+                        data-zone-link={zoneOf(props) === 'v3' ? 'n' : 'v3'}
+                        className="rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                        {t(zoneOf(props) === 'v3' ? 'shell.toZoneN' : 'shell.toZoneV3')}
+                    </a>
+                )}
                 <ThemeSwitch />
                 {user && (
                     <>
