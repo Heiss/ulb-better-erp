@@ -1,8 +1,21 @@
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-/** Title and main heading of a page inside the shell; the tab shows the German page title only. */
-export default function Page({ title, children }: { title: string; children: ReactNode }) {
+import FlagButton from '../v4/FlagButton';
+
+/**
+ * Title and main heading of a page inside the shell; the tab shows the German page title only. The page
+ * of an artifact passes its ID as `v4Reference` and gets the button "möglicherweise V4" (SEC-06, issue 116).
+ */
+export default function Page({
+    title,
+    v4Reference,
+    children,
+}: {
+    title: string;
+    v4Reference?: string;
+    children: ReactNode;
+}) {
     // A message the server flashed with the last redirect (shared prop `status`).
     const { status } = usePage<{ status?: string | null }>().props;
     return (
@@ -15,6 +28,11 @@ export default function Page({ title, children }: { title: string; children: Rea
                 </p>
             )}
             {children}
+            {v4Reference !== undefined && (
+                <div className="mt-6">
+                    <FlagButton reference={v4Reference} />
+                </div>
+            )}
         </>
     );
 }

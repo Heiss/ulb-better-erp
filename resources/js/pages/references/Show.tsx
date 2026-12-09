@@ -7,7 +7,6 @@ import { type BadgeInfo, badgeStore } from '../../references/badges';
 import RefText from '../../references/RefText';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
-import FlagButton from '../../v4/FlagButton';
 
 interface Props {
     badge: BadgeInfo;
@@ -23,16 +22,13 @@ export default function Show({ badge, links }: Props) {
         form.post(`/references/${badge.id}/links`, { preserveScroll: true, onSuccess: () => form.reset() });
     };
     return (
-        <Page title={`${badge.id} ${badge.title}`}>
+        <Page title={`${badge.id} ${badge.title}`} v4Reference={badge.id}>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 {badge.kind} · {t('references.class', { class: badge.class })}
             </p>
             <p className="mt-2">
                 <RefText text={badge.summary} />
             </p>
-            <div className="mt-4">
-                <FlagButton reference={badge.id} />
-            </div>
             <h2 className="mt-6 mb-2 text-lg font-semibold">{t('references.links')}</h2>
             {links.length === 0 ? (
                 <p className="text-zinc-700 dark:text-zinc-300">{t('references.noLinks')}</p>

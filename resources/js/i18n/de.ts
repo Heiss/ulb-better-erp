@@ -72,6 +72,11 @@ export const de = {
         files: 'Dateien',
         chat: 'Chat',
     },
+    search: {
+        title: 'Suche',
+        prompt: 'Geben Sie links einen Suchbegriff ein.',
+        noHits: 'Keine Treffer für „{query}“.',
+    },
     v4: {
         flag: 'möglicherweise V4',
         flagHint:
@@ -84,10 +89,5 @@ export const de = {
         hiddenForReviewer: 'Inhalt für Sie nicht sichtbar',
         delete: '{ref} löschen',
         lower: '{ref} auf {class} senken',
-    },
-    search: {
-        title: 'Suche',
-        prompt: 'Geben Sie links einen Suchbegriff ein.',
-        noHits: 'Keine Treffer für „{query}“.',
     },
 } as const;
