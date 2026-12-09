@@ -258,6 +258,30 @@ async fn plain_members_see_but_do_not_edit(app: Application) -> laravel::Result<
     Ok(())
 }
 
+/// Security audit 2026-12-09: without `org.members.manage` an unknown
+/// account id answers like a known one, so account ids cannot be probed
+/// through the member commands (as `core.roles.assign` already does).
+#[laravel::test]
+async fn member_commands_do_not_reveal_whether_an_account_exists(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let plain = join(&org.institute_1, false).await?;
+    let known = User::factory().create().await?;
+    let unknown = known.id + 10_000;
+    let members = format!("/api/org/units/{}/members", org.institute_1.id);
+    for user_id in [known.id, unknown] {
+        app.post(&members)
+            .acting_as(&plain)
+            .json(json!({ "user_id": user_id }))
+            .await
+            .assert_forbidden();
+        app.delete(format!("{members}/{user_id}"))
+            .acting_as(&plain)
+            .await
+            .assert_forbidden();
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn membership_gives_sight_never_rights(app: Application) -> laravel::Result<()> {
     let org = org().await?;
