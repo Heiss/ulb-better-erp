@@ -1,3 +1,171 @@
-//! The application side of the two zones (SEC-02..04): IP filter, zone band
-//! and the menu entry to the V3 zone. Declared ahead of its slice
-//! (okf/architecture/patterns/central-lists.md); built in issue #16.
+//! The application side of the two zones N and V3 (SEC-02 to SEC-04,
+//! `okf/architecture/zones.md`): the zone of this build, its checked
+//! settings, the network filter and the second factor of zone V3, and the
+//! props the shell shows (zone band, link to the other zone). The rules
+//! are `ulb_core::zone`.
+
+mod classes;
+mod console;
+mod factor;
+mod middleware;
+
+use laravel::config::Section;
+use ulb_core::Zone;
+use ulb_core::zone::{self as rules, ZoneSettings};
+
+pub use factor::{SESSION_KEY, WRONG, ZoneSecondFactor, enrol};
+pub use middleware::{second_factor, zone_networks};
+
+use crate::identity::account::AccountKind;
+
+/// The zone of this build: V3 with the cargo feature `zone-v3`, else N.
+/// Never a setting, so a configuration error cannot switch it.
+pub const ZONE: Zone = if cfg!(feature = "zone-v3") { Zone::V3 } else { Zone::N };
+
+/// The zone settings as read from the environment; checked by
+/// [`settings`] (`ulb_core::zone::check_settings`).
+#[derive(Debug, Clone, Section)]
+pub struct Zones {
+    /// Zone V3: networks admitted, such as `10.20.0.0/16, 192.0.2.7`.
+    #[env("ZONE_V3_ALLOWED_IPS")]
+    pub allowed_ips: Option<String>,
+    /// Zone V3: address of zone N (links back, N's API).
+    #[env("ZONE_N_URL")]
+    pub n_url: Option<String>,
+    /// Zone V3: file with the read-only token for N's API (#89).
+    #[env("ZONE_N_API_TOKEN_FILE")]
+    pub n_api_token_file: Option<String>,
+    /// Zone N: browser address of zone V3 for the menu entry.
+    #[env("ZONE_V3_URL")]
+    pub v3_url: Option<String>,
+}
+
+impl Zones {
+    fn value(&self, name: &str) -> Option<String> {
+        match name {
+            rules::ALLOWED_IPS => self.allowed_ips.clone(),
+            rules::N_URL => self.n_url.clone(),
+            rules::N_API_TOKEN_FILE => self.n_api_token_file.clone(),
+            rules::V3_URL => self.v3_url.clone(),
+            _ => None,
+        }
+    }
+
+    /// The settings of `zone`, checked.
+    ///
+    /// # Errors
+    ///
+    /// Every problem, one per line.
+    pub fn check(&self, zone: Zone) -> Result<ZoneSettings, String> {
+        rules::check_settings(zone, |name| self.value(name))
+            .map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
+    }
+}
+
+/// The checked settings of this build's zone. The start already stopped on
+/// invalid settings (`src/app.rs`), so an error here is a server error.
+///
+/// # Errors
+///
+/// `500` with the problems.
+pub fn settings() -> laravel::Result<ZoneSettings> {
+    laravel::config()
+        .section::<Zones>()
+        .check(ZONE)
+        .map_err(|problems| laravel::abort_with(500, problems))
+}
+
+/// Who sees the menu entry to the other zone. Interim rule until roles
+/// (#9) bring the key `zones.v3.enter` [D]: staff accounts. The entry is a
+/// convenience; zone V3 decides itself whom it admits (network, enrolled
+/// second factor).
+#[must_use]
+pub fn may_see_link(kind: AccountKind) -> bool {
+    kind == AccountKind::Staff
+}
+
+/// The shell's props: `zone` (`"n"` or `"v3"`; V3 shows the band) and
+/// `zoneLink`, the address of the other zone for the signed-in account of
+/// `kind`, or `null` for guests and accounts without the right.
+#[must_use]
+pub fn props(settings: &ZoneSettings, kind: Option<AccountKind>) -> serde_json::Value {
+    let link = match settings.zone {
+        Zone::N => settings.v3_url.as_ref().filter(|_| kind.is_some_and(may_see_link)),
+        Zone::V3 => settings.n_url.as_ref().filter(|_| kind.is_some()),
+    };
+    serde_json::json!({
+        "zone": settings.zone.to_string().to_lowercase(),
+        "zoneLink": link,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use ulb_core::Zone;
+
+    use super::{Zones, may_see_link, props};
+    use crate::identity::account::AccountKind;
+
+    fn zones() -> Zones {
+        Zones {
+            allowed_ips: Some("10.0.0.0/8".into()),
+            n_url: Some("https://n.example.test".into()),
+            n_api_token_file: Some("/run/secrets/n".into()),
+            v3_url: None,
+        }
+    }
+
+    #[test]
+    fn every_setting_is_read_from_its_variable() {
+        let settings = zones().check(Zone::V3).unwrap_or_else(|problems| panic!("{problems}"));
+        assert_eq!(settings.n_url.as_deref(), Some("https://n.example.test"));
+        assert_eq!(settings.n_api_token_file.as_deref(), Some("/run/secrets/n"));
+        let n = Zones {
+            allowed_ips: None,
+            n_url: None,
+            n_api_token_file: None,
+            v3_url: Some("https://v3.example.test".into()),
+        };
+        assert_eq!(
+            n.check(Zone::N).ok().and_then(|s| s.v3_url).as_deref(),
+            Some("https://v3.example.test")
+        );
+        assert_eq!(
+            zones().check(Zone::N).err().unwrap_or_default().lines().count(),
+            3,
+            "three V3 settings in zone N"
+        );
+    }
+
+    #[test]
+    fn only_staff_see_the_link_to_zone_v3() {
+        assert!(may_see_link(AccountKind::Staff));
+        assert!(!may_see_link(AccountKind::Stakeholder));
+        assert!(!may_see_link(AccountKind::Requester));
+    }
+
+    #[test]
+    fn props_name_the_zone_and_the_link_for_the_user() {
+        let n = Zones {
+            allowed_ips: None,
+            n_url: None,
+            n_api_token_file: None,
+            v3_url: Some("https://v3.example.test".into()),
+        }
+        .check(Zone::N)
+        .unwrap_or_else(|problems| panic!("{problems}"));
+        let (staff, stakeholder) = (AccountKind::Staff, AccountKind::Stakeholder);
+        assert_eq!(
+            props(&n, Some(staff)),
+            serde_json::json!({ "zone": "n", "zoneLink": "https://v3.example.test" })
+        );
+        assert_eq!(props(&n, Some(stakeholder))["zoneLink"], serde_json::Value::Null);
+        assert_eq!(props(&n, None)["zoneLink"], serde_json::Value::Null);
+        let v3 = zones().check(Zone::V3).unwrap_or_else(|problems| panic!("{problems}"));
+        assert_eq!(
+            props(&v3, Some(stakeholder)),
+            serde_json::json!({ "zone": "v3", "zoneLink": "https://n.example.test" })
+        );
+        assert_eq!(props(&v3, None)["zoneLink"], serde_json::Value::Null);
+    }
+}

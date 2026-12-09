@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { spacesOf, userName, zoneOf } from './props';
+import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
 
 describe('zoneOf', () => {
     it('is v3 only when the server says so', () => {
@@ -46,5 +46,16 @@ describe('spacesOf', () => {
         expect(
             spacesOf({ spaces: [null, { id: '1', name: 'a' }, { id: 1.5, name: 'b' }, { id: 3, name: '' }] }),
         ).toEqual([]);
+    });
+});
+
+describe('zoneLinkOf', () => {
+    it('takes only http(s) addresses', () => {
+        expect(zoneLinkOf({ zoneLink: 'https://v3.example.test' })).toBe('https://v3.example.test');
+        expect(zoneLinkOf({ zoneLink: 'http://localhost:8000' })).toBe('http://localhost:8000');
+        expect(zoneLinkOf({ zoneLink: 'javascript:alert(1)' })).toBeNull();
+        expect(zoneLinkOf({ zoneLink: 'https://a b' })).toBeNull();
+        expect(zoneLinkOf({ zoneLink: null })).toBeNull();
+        expect(zoneLinkOf({})).toBeNull();
     });
 });

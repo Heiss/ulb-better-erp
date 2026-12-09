@@ -4,7 +4,7 @@ title: Two zones for information classes
 description: The normal zone and the shielded V3 zone for personnel data - one-way data flow, network and build separation, the smooth switch, and the red-team of "users barely notice" against "no leak by operating error".
 tags: [architecture, security, information-class, v3, personnel, zones]
 status: draft
-generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:05:00Z }
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T21:50:00Z }
 sources:
   - id: owner
     title: Message of the owner in the project, 2026-12-08 16:58 UTC
@@ -142,6 +142,78 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
    * DocTypes: V3 has its own DocType engine instance; a DocType cannot be
      moved between zones by configuration, only by a code change.
 
+# Built (#16)
+
+Decided by Claude under the owner's delegation; overridable.
+
+* **Zone from the build [D]:** the application's cargo feature `zone-v3`
+  makes the V3 build; `app::zones::ZONE` is `Zone::V3` there and `Zone::N`
+  otherwise. No setting chooses the zone, so a wrong environment cannot
+  turn an N build into V3 or back. Spaces (`spaces::zone()`) and references
+  (`references::ZONE`) still read their own constant `N` and move to
+  `zones::ZONE` with #160 [U].
+* **V3 crates [D]:** a V3-only bundle says `[package.metadata.ulb] zone =
+  "v3"` in its manifest and is an optional dependency of the application
+  that only `zone-v3` enables. `cargo xtask zone-deps` (CI job "Rust lint
+  and tests") walks the normal dependencies of the application in `cargo
+  metadata` with default features and fails on any V3 crate (with the way
+  to it), on `zone-v3` switched on by another workspace crate, and on an
+  unknown zone value. Dev and build dependencies do not count.
+* **Settings, one zone each [D]** (`ulb_core::zone::check_settings`, start
+  stops on any problem):
+
+| Variable | Zone | Required | Meaning |
+|---|---|---|---|
+| `ZONE_V3_ALLOWED_IPS` | V3 | yes | networks admitted, CIDR or single addresses, separated by commas or spaces; `/0` and host bits after the prefix are refused |
+| `ZONE_N_URL` | V3 | yes | address of zone N: the link back, and N's API |
+| `ZONE_N_API_TOKEN_FILE` | V3 | no [U] | file with V3's read-only token for N's API; required once API tokens exist (#89) |
+| `ZONE_V3_URL` | N | no | browser address of zone V3 for the menu entry |
+
+  A variable of the other zone stops the start, so N holds no V3 network,
+  credential or N-API token, and one environment file cannot serve both
+  zones. Addresses must be `https://` (plain `http://` only for
+  localhost) without user, query or fragment.
+* **`ZONE_V3_URL` in zone N [D]:** the acceptance criterion says "N holds no
+  V3 address". The menu entry (SEC-04) needs the browser to know where V3
+  is, so N holds this one address as text for a link; N's server never
+  connects to it and has no route there (Z5). This reading is a deviation
+  for the owner to confirm.
+* **Network filter [D]:** global middleware `zones::zone_networks`, first
+  of all: in V3 every request whose client address is outside
+  `ZONE_V3_ALLOWED_IPS` gets `403`, the sign-in page included. Only `/up`
+  answers everyone (no data; the orchestrator probes it from the host).
+* **Second factor [D]:** a time-based one-time password (RFC 6238: SHA-1,
+  6 digits, 30 s, one step of drift each way; tested against the RFC
+  vectors), because the identity provider's own MFA cannot be checked from
+  the platform and local accounts have none. Asked once per session after
+  sign-in (`zones::second_factor` in the `web` group; pages redirect to
+  `/zone/second-factor`, `/api` and `/mcp` answer `403`). The pass is
+  stored in the session with the person's ID and the session ID is renewed;
+  sign-out ends it. A code works once (the last used step is stored).
+  Failed codes: 5 a minute and 20 an hour per person.
+* **Enrolment = admission [D]:** an operator runs `zone:second-factor
+  <email>` in zone V3, which prints the secret and the `otpauth://` address
+  once and replaces an earlier secret. Without an enrolment nobody passes
+  the second factor, so until roles (#9) bring a V3 role, enrolment is the
+  admission to zone V3. The secret is stored encrypted with the
+  application key (`zone_second_factors`, class V3; the table stays empty
+  in zone N).
+* **Band and menu entry [D]:** shared props `zone` (`"n"`/`"v3"`) and
+  `zoneLink`. The band is the component `ZoneBand`, used by the shell, the
+  sign-in page and the second-factor page (#122 in part). In zone N
+  `zoneLink` is `ZONE_V3_URL` for staff accounts only, until #9 brings the
+  permission key `zones.v3.enter`; in zone V3 it is `ZONE_N_URL` for every
+  signed-in person. The link is a full page load.
+* **Tests:** rules in `crates/core/src/zone_tests.rs`; zone N in
+  `tests/zones.rs`; zone V3 in `tests/zones_v3.rs`, compiled only by the V3
+  build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
+  both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
+* **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
+  read-only account and token on N's API (#159, after #89); the V3 image,
+  compose and Helm layout with its own network, the smoke test "N cannot
+  reach V3" (Z5), trusted proxies (Z11) and spaces/references reading
+  `zones::ZONE` (#160); a Playwright run against a V3 build (#122).
+
 # Red-team: "barely notice" against "no leak by operating error"
 
 | # | Leak path | Answer |
@@ -156,6 +228,11 @@ Decided by Claude under the owner's delegation (16:49 UTC); overridable.
 | Z9 | A classified view is defined carelessly and publishes personal fields | Deterministic check of the definition, four-eyes approval, versioned definitions, re-approval on change |
 | Z10 | Several V2 views combined re-identify a person (difference attack) | [U] not fully solvable; views over the same source must use the same groups, and the approval shows the other live views on that source |
 | Z8 | Screenshots, printing, photos | Out of reach of software; covered by policy, not by the platform |
+| Z11 | Behind a reverse proxy, every request carries the proxy's address; an operator lists the proxy in `ZONE_V3_ALLOWED_IPS` and so admits everyone | [U] the deployment must set Laravel's trusted proxies to exactly the proxy (promise of the sign-in work, I12) before V3 runs behind one; no check yet |
+| Z12 | A second-factor pass of one person carries over when another person signs in on the same browser session | The pass stores the person's ID and counts only for that ID; the session ID is renewed on pass and on sign-out (`the_pass_of_one_person_does_not_count_for_another`) |
+| Z13 | Guessing six digits | 5 failures a minute, 20 an hour per person; three accepted steps give about 6 in 10^5 per hour (`guessing_is_limited_to_five_codes_a_minute`) |
+| Z14 | A copied N environment file starts a V3 build open to all, or an N build holds V3 secrets | Each zone variable belongs to one zone; a foreign one, a missing required one or `/0` stops the start (`zone_n_holds_no_setting_of_zone_v3`, `zone_v3_does_not_start_open_to_every_address`) |
+| Z15 | A V3 bundle linked into the N build by a careless dependency | `cargo xtask zone-deps` in CI fails with the dependency path |
 
 # V3 beyond personnel data (SEC-08) [D]
 
