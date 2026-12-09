@@ -19,7 +19,13 @@ function files(directory: string): string[] {
     );
 }
 
-function showsBand(source: string): boolean {
+/** Source without comments, so a band in a comment does not count. */
+function code(source: string): string {
+    return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+}
+
+function showsBand(text: string): boolean {
+    const source = code(text);
     return /\.layout\s*=\s*\([^)]*\)\s*=>\s*<Shell>/.test(source) || /<ZoneBand\s*\/>/.test(source);
 }
 
@@ -29,6 +35,8 @@ describe('zone band', () => {
         expect(showsBand('return (<><ZoneBand /><main /></>);')).toBe(true);
         expect(showsBand('return <main />;')).toBe(false);
         expect(showsBand("import ZoneBand from '../shell/ZoneBand';")).toBe(false);
+        expect(showsBand('// <ZoneBand />\nreturn <main />;')).toBe(false);
+        expect(showsBand('/* Home.layout = (page) => <Shell>{page}</Shell> */')).toBe(false);
     });
 
     it('is shown by every page', () => {

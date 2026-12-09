@@ -50,12 +50,11 @@ async fn no_page_shows_the_band(app: Application) {
         pages::Visitor::signed_in(&user, serde_json::json!({})),
     ];
     let zones = pages::zone_of_every_page(&app, &visitors).await;
-    for path in ["/login", "/", "/assigned", "/search", "/spaces/1", pages::MISSING] {
-        assert!(zones.contains_key(path), "no page seen at {path}: {zones:?}");
-    }
-    for (path, seen) in &zones {
-        assert!(seen.iter().all(|zone| zone == "n"), "{path} not in zone N: {seen:?}");
-    }
+    pages::assert_every_page_in_zone(
+        &zones,
+        &["/login", "/", "/assigned", "/search", "/spaces/1", pages::MISSING],
+        "n",
+    );
 }
 
 #[laravel::test(app = with_v3_link)]

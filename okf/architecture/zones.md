@@ -209,8 +209,8 @@ Decided by Claude under the owner's delegation; overridable.
   build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
   both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
 * **Every page shows the band [D] (#122):** `tests/pages/mod.rs` walks the
-  route table: every `GET` route behind `HandleInertiaRequests` (parameters
-  filled with `1`) plus a missing path, visited as guest, signed in, and
+  route table: every `GET` route, with or without the Inertia middleware
+  (parameters filled with `1`) plus a missing path, visited as guest, signed in, and
   signed in with the second factor passed. Every HTML answer must be an
   Inertia page with `zone` = `"v3"` (`every_page_shows_the_band`) or `"n"`
   in the N build (`no_page_shows_the_band`); a new page route is covered
@@ -220,7 +220,10 @@ Decided by Claude under the owner's delegation; overridable.
 * **Limit [U]:** the error page gets the shared props only when they
   resolve; if the share itself fails (database down), the error page of a
   V3 build shows no band. The zone is a build constant the frontend cannot
-  know otherwise; accepted for now.
+  know otherwise; accepted for now. The framework route
+  `/_workflow/resume` (laravel-rust, outside the web group) answers a
+  broken signature with the framework's plain 403 page, without band; it
+  is the one entry of `NOT_PAGES` in `tests/pages/mod.rs`.
 * **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
   read-only account and token on N's API (#159, after #89); the V3 image,
   compose and Helm layout with its own network, the smoke test "N cannot

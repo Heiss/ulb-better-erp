@@ -19,7 +19,7 @@ export default defineConfig({
     },
     // The pages need a signed-in account (issue #8): `setup` signs in once
     // with the e2e account and every project starts with that session.
-    // The V3 build (`ZONE=v3`, CI job "E2E V3", #122) runs only `*.v3.ts`:
+    // The V3 build (`ZONE=v3`, V3 steps of the CI job "E2E (Playwright)", #122) runs only `*.v3.ts`:
     // its pages need the second factor, which the N specs do not pass.
     projects:
         process.env.ZONE === 'v3'

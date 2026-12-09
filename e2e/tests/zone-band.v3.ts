@@ -5,7 +5,7 @@ import { cli } from './cli';
 import { totp } from './totp';
 
 // Zone V3 (#122, okf/architecture/zones.md, Z1): the band on every kind of page of the V3
-// build, in a real browser. Runs only in the CI job "E2E V3" (`ZONE=v3`, V3 build); the
+// build, in a real browser. Runs only in the V3 steps of the CI job "E2E (Playwright)" (`ZONE=v3`, V3 build); the
 // complete list of pages is checked server-side by tests/zones_v3.rs.
 
 const band = (page: import('@playwright/test').Page) => page.locator('[data-zone="v3"]');

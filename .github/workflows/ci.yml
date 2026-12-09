@@ -290,13 +290,13 @@ jobs:
                   ZONE_N_URL: http://localhost:8001
               run: |
                   # Stop the N build and wait until it is gone, so /up answers from V3.
-                  pkill -f target/debug/ulb-better-erp
+                  pkill -f target/debug/ulb-better-erp || true
                   while pgrep -f target/debug/ulb-better-erp > /dev/null; do sleep 0.2; done
                   cargo build --locked --features zone-v3
                   ./target/debug/ulb-better-erp migrate:fresh --force
-                  ./target/debug/ulb-better-erp > server.log 2>&1 &
+                  ./target/debug/ulb-better-erp > server-v3.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
-                  cat server.log; exit 1
+                  cat server-v3.log; exit 1
             - name: Run Playwright in zone V3
               working-directory: e2e
               env:
@@ -305,7 +305,7 @@ jobs:
                   ZONE_N_URL: http://localhost:8001
               run: npx playwright test --trace off
             - if: failure()
-              run: cat server.log
+              run: cat server.log server-v3.log 2> /dev/null || true
             - if: failure()
               uses: actions/upload-artifact@v7
               with:
