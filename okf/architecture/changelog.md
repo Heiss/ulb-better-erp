@@ -68,7 +68,19 @@ so GitHub release notes read as one paragraph and the server can parse it:
 * Navigation entry "Änderungen" at the bottom of the left navigation;
   version and date per section ("Version 26.12.1 – 09.12.2026").
 * Rendering: the server sends the parsed entries as data; the browser
-  renders plain text (no Markdown, no HTML).
+  renders plain text (no Markdown, no HTML); a unit test refuses
+  `dangerouslySetInnerHTML` anywhere in `resources/js`.
+* Dot: the shared Inertia prop `changelogNewest` is the key of the newest
+  version (`unreleased-<hash>` for the coming one, so a new fragment shows
+  the dot again); the browser stores the seen key under
+  `ulb.changelog.seen`.
+
+# Where
+
+`build.rs` (embedding), `src/changelog/` (`parse.rs` pure, `commands.rs`,
+`views.rs`), `resources/js/pages/changelog/Index.tsx`,
+`resources/js/shell/changelog.ts`; tests `tests/changelog.rs`,
+`resources/js/shell/changelog.test.ts`, `e2e/tests/changelog.spec.ts`.
 
 # Checks
 
@@ -76,4 +88,4 @@ so GitHub release notes read as one paragraph and the server can parse it:
 |---|---|
 | CHG-01 | `cargo xtask check-changes`: `warum` present and valid |
 | CHG-01 for released text | `cargo xtask check-changes` also parses `CHANGELOG.md`: every entry has its "Warum:" line (from the first release after this rule) |
-| CHG-02..06 | feature tests in `tests/`, Playwright `e2e/changelog.spec.ts` |
+| CHG-02..06 | `tests/changelog.rs`, `e2e/tests/changelog.spec.ts`, `resources/js/shell/changelog.test.ts` |

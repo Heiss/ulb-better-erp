@@ -8,7 +8,7 @@ use crate::models::User;
 use crate::routes;
 use crate::zones::{self, Zones};
 
-laravel::db::migrations!(fn migrations = "database/migrations");
+laravel::db::migrations!(pub(crate) fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -37,6 +37,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         // Wrong bundle or command declarations stop the start (#13).
         .booted(|_| async { crate::registry::check().map_err(|problems| laravel::abort_with(500, problems)) })
+        // A database migrated by a newer version stops the start (#176, MIG-06).
+        .booted(|_| async { crate::migrations::start_check().await })
         .with_middleware(|middleware, config| {
             // Wrong zone settings stop the start (#16): N holds no V3 setting,
             // V3 does not run without its networks.
@@ -44,6 +46,15 @@ pub fn configure() -> ApplicationBuilder {
             let checked = config.section::<Zones>().check(zones::ZONE);
             if let Err(problems) = checked.and_then(|settings| zones::n_api::check_token_file(&settings)) {
                 panic!("{problems}");
+            }
+            // A production session cookie must be Secure off loopback (#204).
+            // Same rule as `laravel::cookie` 0.2: `SESSION_SECURE_COOKIE`, else an https `APP_URL`.
+            let secure = config
+                .session
+                .secure
+                .unwrap_or_else(|| config.app.url.starts_with("https://"));
+            if let Err(problem) = ulb_core::secure_cookie::check(config.app.env.as_str(), secure, &config.app.url) {
+                panic!("{problem}");
             }
             middleware.prepend(zones::zone_networks);
             // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).

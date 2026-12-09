@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { t } from '../i18n';
+import { CHANGELOG_PATH, newestOf, unseen } from './changelog';
 import { NARROW_WIDTH, chatOpen, storeChatOpen } from './chat';
 import { ActionAnchor, ActionButton, ActionLink, Field } from '../ui/controls';
 import { navigation } from './navigation';
@@ -35,7 +36,8 @@ export default function Shell({ children }: { children: ReactNode }) {
                     className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[16rem_minmax(0,1fr)_20rem]' : 'grid-cols-[16rem_minmax(0,1fr)_3rem]'}`}
                 >
                     <Navigation />
-                    <div className="min-w-0 overflow-y-auto">
+                    {/* Focusable, so a long page scrolls with the keyboard too (WCAG 2.1.1, found on "Änderungen"). */}
+                    <div className="min-w-0 overflow-y-auto" tabIndex={0}>
                         <Main>{children}</Main>
                     </div>
                     <ChatColumn open={chat} onToggle={toggleChat} />
@@ -80,7 +82,10 @@ function PhoneLayout({
             <div
                 className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[minmax(0,1fr)_85%]' : 'grid-cols-[minmax(0,1fr)_3rem]'}`}
             >
-                <div className={`min-w-0 ${chat ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+                <div
+                    className={`min-w-0 ${chat ? 'overflow-hidden' : 'overflow-y-auto'}`}
+                    tabIndex={chat ? undefined : 0}
+                >
                     {menuOpen && <Navigation />}
                     <Main>{children}</Main>
                 </div>
@@ -207,6 +212,7 @@ function Navigation() {
                         {t(zoneOf(props) === 'v3' ? 'shell.toZoneN' : 'shell.toZoneV3')}
                     </ActionAnchor>
                 )}
+                <ChangelogLink current={path === CHANGELOG_PATH} newest={newestOf(props)} />
                 <ThemeSwitch />
                 {user && (
                     <>
@@ -222,6 +228,27 @@ function Navigation() {
                 )}
             </div>
         </nav>
+    );
+}
+
+/** "Änderungen" with a dot until the newest version was opened on this device (CHG-05). */
+function ChangelogLink({ current, newest }: { current: boolean; newest: string | null }) {
+    const dot = !current && unseen(storage(), newest);
+    return (
+        <ActionLink
+            uiId="shell.changelog"
+            label={dot ? `${t('shell.changelog')} ${t('shell.changelogNew')}` : t('shell.changelog')}
+            href={CHANGELOG_PATH}
+            aria-current={current ? 'page' : undefined}
+            className={`flex items-center justify-between rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
+        >
+            <span>{t('shell.changelog')}</span>
+            {dot && (
+                <span data-changelog-dot className="h-2.5 w-2.5 rounded-full bg-sky-600">
+                    <span className="sr-only">{t('shell.changelogNew')}</span>
+                </span>
+            )}
+        </ActionLink>
     );
 }
 

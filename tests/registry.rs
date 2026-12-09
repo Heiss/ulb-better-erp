@@ -5,7 +5,9 @@
 //! cover every bundle that registers itself later.
 
 use app::models::User;
-use app::registry::{self, BundleEntry, Call, Command, CommandFuture, Method, Views};
+use app::registry::{
+    self, BundleEntry, Call, Command, CommandFuture, CommandSpace, Method, SpaceFuture, SpaceOf, Views,
+};
 use laravel::testing::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
@@ -91,6 +93,26 @@ inventory::submit! {
         status: 201, description: "Echo in a space", input_schema: space_note_schema, run: space_echo,
     }
 }
+// How each fixture command finds its space (#205): the notes by the
+// object hook, the space echo by its path.
+inventory::submit! { CommandSpace { command: "demo_notes.echo", space: SpaceOf::Object(note_space) } }
+inventory::submit! { CommandSpace { command: "demo_notes.show", space: SpaceOf::Object(note_space) } }
+inventory::submit! { CommandSpace { command: "demo_notes.replace", space: SpaceOf::Object(note_space) } }
+inventory::submit! { CommandSpace { command: "demo_notes.touch", space: SpaceOf::Object(note_space) } }
+inventory::submit! { CommandSpace { command: "demo_notes.remove", space: SpaceOf::Object(note_space) } }
+inventory::submit! { CommandSpace { command: "demo_notes.space_echo", space: SpaceOf::Path } }
+
+/// The fixture's object hook: note `n` lies in space `n / 100` (below 100:
+/// in no space); note 404 does not exist, so the hook answers `404` as a
+/// real hook does for an unknown or invisible object.
+fn note_space(call: &Call) -> SpaceFuture<'_> {
+    Box::pin(async move {
+        let note = call.id("note")?;
+        laravel::abort_if(note == 404, 404)?;
+        Ok(Some(note / 100).filter(|space| *space != 0))
+    })
+}
+
 inventory::submit! {
     Views {
         bundle: BUNDLE,
@@ -447,6 +469,51 @@ async fn a_space_switch_blocks_only_that_space(app: Application) {
         .assert_ok()
         .assert_see("space notes");
     app.get("/demo-notes").acting_as(&user).await.assert_ok();
+}
+
+/// #205: a command that addresses an object by its own id, without
+/// `{space_id}`, obeys the switch of the object's space on both doors.
+#[laravel::test]
+async fn a_space_switch_blocks_commands_on_objects_of_that_space(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    let refusal = json!({ "status": 403, "message": format!("bundle `{BUNDLE}` is switched off") });
+    for name in ["demo_notes.show", "demo_notes.echo", "demo_notes.remove"] {
+        let command = fixture(name);
+        assert!(!command.path.contains("{space_id}"), "{name} addresses its object only");
+        let in_seven = json!({ "note": 701 });
+        assert_eq!(
+            rest(&app, &user, command, &in_seven).await.0,
+            403,
+            "REST {name} in space 7"
+        );
+        assert_eq!(
+            tool(&app, &user, command, &in_seven).await,
+            (403, refusal.clone()),
+            "MCP {name} in space 7"
+        );
+        for other in [801, 1] {
+            let input = json!({ "note": other });
+            assert_eq!(
+                rest(&app, &user, command, &input).await.0,
+                command.status,
+                "REST {name} note {other}"
+            );
+            assert_eq!(
+                tool(&app, &user, command, &input).await.0,
+                command.status,
+                "MCP {name} note {other}"
+            );
+        }
+    }
+    let show = fixture("demo_notes.show");
+    assert_eq!(
+        rest(&app, &user, show, &json!({ "note": 404 })).await.0,
+        404,
+        "the hook answers for an unknown object before the switch"
+    );
+    registry::set_switch(BUNDLE, 7, true).await.unwrap();
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 701 })).await.0, 200);
 }
 
 #[laravel::test]

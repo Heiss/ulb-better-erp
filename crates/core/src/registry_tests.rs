@@ -359,3 +359,139 @@ fn a_space_must_be_a_path_parameter() {
     });
     assert_eq!(check(&[scoped], &["tickets"]), []);
 }
+
+fn with_schema(spec: CommandSpec, properties: &serde_json::Value) -> CommandSpec {
+    CommandSpec {
+        input_schema: json!({ "type": "object", "properties": properties }),
+        ..spec
+    }
+}
+
+#[test]
+fn fitting_space_declarations_pass() {
+    let commands = [
+        command("tickets.list", "GET", "/api/tickets"),
+        command("tickets.show", "GET", "/api/tickets/{ticket}"),
+        command("tickets.in_space", "GET", "/api/spaces/{space_id}/tickets/{ticket}"),
+        with_schema(
+            command("tickets.move", "POST", "/api/tickets/move"),
+            &json!({ "ticket_id": {} }),
+        ),
+        CommandSpec {
+            bundle: CORE.into(),
+            ..command("core.registry.show", "GET", "/api/registry/{x}")
+        },
+    ];
+    let sources = [
+        ("tickets.list", SpaceSource::Instance),
+        ("tickets.show", SpaceSource::Object),
+        ("tickets.in_space", SpaceSource::Path),
+        ("tickets.move", SpaceSource::Object),
+    ];
+    assert_eq!(check_spaces(&commands, &sources), []);
+}
+
+#[test]
+fn a_bundle_command_must_declare_its_space() {
+    let commands = [command("tickets.show", "GET", "/api/tickets/{ticket}")];
+    assert_eq!(
+        check_spaces(&commands, &[]),
+        [RegistryError::MissingSpaceSource("tickets.show".into())]
+    );
+}
+
+#[test]
+fn an_object_parameter_cannot_be_instance_wide() {
+    let commands = [
+        command("tickets.show", "GET", "/api/tickets/{ticket}"),
+        with_schema(
+            command("tickets.move", "POST", "/api/tickets/move"),
+            &json!({ "ticket_id": {}, "text": {} }),
+        ),
+        with_schema(
+            command("tickets.find", "POST", "/api/tickets/find"),
+            &json!({ "id": {} }),
+        ),
+    ];
+    let sources = [
+        ("tickets.show", SpaceSource::Instance),
+        ("tickets.move", SpaceSource::Instance),
+        ("tickets.find", SpaceSource::Instance),
+    ];
+    assert_eq!(
+        check_spaces(&commands, &sources),
+        [
+            RegistryError::InstanceWithObject("tickets.show".into(), "ticket".into()),
+            RegistryError::InstanceWithObject("tickets.move".into(), "ticket_id".into()),
+            RegistryError::InstanceWithObject("tickets.find".into(), "id".into()),
+        ]
+    );
+}
+
+#[test]
+fn the_space_comes_from_the_path_exactly_when_it_is_there() {
+    let commands = [
+        command("tickets.a", "GET", "/api/spaces/{space_id}/tickets"),
+        command("tickets.b", "GET", "/api/spaces/{space_id}/tickets/{ticket}"),
+        command("tickets.c", "GET", "/api/tickets/{ticket}"),
+    ];
+    let sources = [
+        ("tickets.a", SpaceSource::Instance),
+        ("tickets.b", SpaceSource::Object),
+        ("tickets.c", SpaceSource::Path),
+    ];
+    assert_eq!(
+        check_spaces(&commands, &sources),
+        [
+            RegistryError::SpacePathMismatch("tickets.a".into()),
+            RegistryError::SpacePathMismatch("tickets.b".into()),
+            RegistryError::SpacePathMismatch("tickets.c".into()),
+        ]
+    );
+}
+
+#[test]
+fn an_object_source_needs_an_id() {
+    let commands = [with_schema(
+        command("tickets.list", "GET", "/api/tickets"),
+        &json!({ "space_id": {}, "q": {} }),
+    )];
+    assert_eq!(
+        check_spaces(&commands, &[("tickets.list", SpaceSource::Object)]),
+        [RegistryError::ObjectWithoutId("tickets.list".into())]
+    );
+}
+
+#[test]
+fn space_declarations_name_one_bundle_command_once() {
+    let commands = [
+        command("tickets.list", "GET", "/api/tickets"),
+        CommandSpec {
+            bundle: CORE.into(),
+            ..command("core.registry.show", "GET", "/api/registry")
+        },
+    ];
+    let sources = [
+        ("tickets.list", SpaceSource::Instance),
+        ("tickets.list", SpaceSource::Instance),
+        ("tickets.gone", SpaceSource::Instance),
+        ("core.registry.show", SpaceSource::Instance),
+    ];
+    assert_eq!(
+        check_spaces(&commands, &sources),
+        [
+            RegistryError::DuplicateSpaceSource("tickets.list".into()),
+            RegistryError::UnknownSpaceSource("tickets.gone".into()),
+            RegistryError::SpaceSourceForCore("core.registry.show".into()),
+        ]
+    );
+}
+
+#[test]
+fn id_fields_list_path_parameters_first_without_the_space() {
+    let spec = with_schema(
+        command("tickets.x", "POST", "/api/spaces/{space_id}/tickets/{ticket}"),
+        &json!({ "space_id": {}, "ticket": {}, "owner_id": {}, "idea": {}, "id": {} }),
+    );
+    assert_eq!(id_fields(&spec), ["ticket", "id", "owner_id"]);
+}

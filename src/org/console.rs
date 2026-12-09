@@ -26,6 +26,34 @@ pub async fn unit_by_ref(reference: &str) -> laravel::Result<Result<OrgUnit, Str
     })
 }
 
+/// Makes `user_id` a member of `unit` (kept if it is one already); with
+/// `manages` it also gets the role "Leitung" for the unit. Used by
+/// `org:join` and `load:accounts`.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn join(unit: &OrgUnit, user_id: u64, manages: bool) -> laravel::Result<()> {
+    super::locked(async || {
+        let existing = OrgUnitMember::query()
+            .filter(OrgUnitMember::org_unit_id.eq(unit.id) & OrgUnitMember::user_id.eq(user_id))
+            .first()
+            .await?;
+        if existing.is_none() {
+            create!(OrgUnitMember {
+                org_unit_id: unit.id,
+                user_id: user_id
+            })
+            .await?;
+        }
+        if manages {
+            crate::roles::give_root_role(crate::roles::LEAD, |entry| !entry.root_only, user_id, unit.id).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// Add an account to an organisation unit; with `--manages` it also gets
 /// the role "Leitung" (every key that is not root-only) for the unit.
 #[command("org:join")]
@@ -51,24 +79,7 @@ pub async fn org_join(
             return Ok(1);
         }
     };
-    super::locked(async || {
-        let existing = OrgUnitMember::query()
-            .filter(OrgUnitMember::org_unit_id.eq(unit.id) & OrgUnitMember::user_id.eq(user.id))
-            .first()
-            .await?;
-        if existing.is_none() {
-            create!(OrgUnitMember {
-                org_unit_id: unit.id,
-                user_id: user.id
-            })
-            .await?;
-        }
-        if manages {
-            crate::roles::give_root_role(crate::roles::LEAD, |entry| !entry.root_only, user.id, unit.id).await?;
-        }
-        Ok(())
-    })
-    .await?;
+    join(&unit, user.id, manages).await?;
     let role = if manages { "lead" } else { "member" };
     console.success(format!("`{email}` is {role} of `{}` ({}).", unit.name, unit.id));
     Ok(0)

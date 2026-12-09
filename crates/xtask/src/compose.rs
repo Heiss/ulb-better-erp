@@ -58,6 +58,30 @@ pub fn check_limits(config: &Value, budget_bytes: u64) -> Vec<String> {
     problems
 }
 
+/// Findings: no service runs the framework's `migrate` directly; the
+/// deployment runs `migrate:safe`, which holds the migration lock and
+/// refuses a database of a newer version (MIG-06, `okf/ops/migrations.md`).
+#[must_use]
+pub fn check_migrate(config: &Value) -> Vec<String> {
+    let Some(services) = config.get("services").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let mut services: Vec<_> = services.iter().collect();
+    services.sort_by_key(|(name, _)| name.as_str());
+    services
+        .into_iter()
+        .filter(|(_, service)| {
+            let first = match service.get("command") {
+                Some(Value::Array(words)) => words.first().and_then(Value::as_str),
+                Some(Value::String(line)) => line.split_whitespace().next(),
+                _ => None,
+            };
+            first.is_some_and(|word| word == "migrate" || word.starts_with("migrate:") && word != "migrate:safe")
+        })
+        .map(|(name, _)| format!("service `{name}` runs `migrate` directly; run `migrate:safe` (MIG-06)"))
+        .collect()
+}
+
 /// Findings on the containers after `up`: each one is running (and
 /// healthy, where it has a health check) or has exited with code 0.
 /// `ps` is one JSON object per line, as `docker compose ps --format json`
@@ -93,6 +117,27 @@ pub fn check_state(ps: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_migrate_safe_may_migrate() {
+        let config = serde_json::json!({ "services": {
+            "a": { "command": ["migrate", "--force"] },
+            "b": { "command": "migrate:fresh --seed" },
+            "c": { "command": ["migrate:safe"] },
+            "d": { "command": ["serve"] },
+            "e": {},
+            "f": { "command": "migrate:safe" },
+            "g": { "command": 3 },
+        }});
+        assert_eq!(
+            check_migrate(&config),
+            vec![
+                "service `a` runs `migrate` directly; run `migrate:safe` (MIG-06)",
+                "service `b` runs `migrate` directly; run `migrate:safe` (MIG-06)",
+            ]
+        );
+        assert_eq!(check_migrate(&serde_json::json!({})), Vec::<String>::new());
+    }
     use serde_json::json;
 
     fn config() -> Value {
