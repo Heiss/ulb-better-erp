@@ -45,4 +45,5 @@ sources:
 | A change of a central list stays alone | `cargo xtask central-lists` ([central lists](/architecture/patterns/central-lists.md)) |
 | Every Rust file is mutated or excluded on purpose | `cargo xtask mutation-files` |
 | No conflict markers committed | `cargo xtask conflict-markers` |
+| OKF indexes are generated, not hand-kept | `cargo xtask okf-index` ([OKF index](/ops/okf-index.md)) |
 | 4, the start itself | **[U]** no check yet: a thread started outside the queue is not detected |

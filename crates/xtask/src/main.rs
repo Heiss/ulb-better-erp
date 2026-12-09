@@ -23,6 +23,7 @@ mod migrations;
 mod mutation;
 mod mutation_files;
 mod npm_deps;
+mod okf_index;
 mod queue;
 mod ratchet;
 mod release;
@@ -92,7 +93,8 @@ fn read_file(path: &str) -> Result<String, Vec<String>> {
     fs::read_to_string(path).map_err(|error| vec![format!("{path}: {error}")])
 }
 
-/// Runs `check` on every Markdown file of `dir` except `README.md`.
+/// Runs `check` on every Markdown file of `dir` except `README.md` and the
+/// generated `index.md` (`cargo xtask okf-index`).
 #[expect(
     clippy::case_sensitive_file_extension_comparisons,
     reason = "the convention is lower-case .md"
@@ -102,7 +104,7 @@ fn check_dir(dir: &str, check: impl Fn(&str, &str) -> Vec<String>) -> Result<(),
     let mut names: Vec<String> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".md") && name != "README.md")
+        .filter(|name| name.ends_with(".md") && name != "README.md" && name != "index.md")
         .collect();
     names.sort();
     let problems: Vec<String> = names

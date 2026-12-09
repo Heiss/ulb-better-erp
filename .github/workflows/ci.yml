@@ -126,6 +126,10 @@ jobs:
               run: |
                   git ls-files > tracked.txt
                   cargo xtask conflict-markers tracked.txt
+            - name: OKF directory indexes generated from the pages
+              run: |
+                  git ls-files okf > okf-files.txt
+                  cargo xtask okf-index okf-files.txt
             - name: Every npm dependency and override is used
               run: cargo xtask npm-deps tracked.txt
             - name: Labels of the pull request, read live

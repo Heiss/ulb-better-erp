@@ -1,6 +1,8 @@
 //! A minimal reader for the YAML front matter of Markdown files: flat
 //! `key: value` lines between two `---` lines. Enough for changelog
-//! fragments and log entries; anything nested is kept as raw text.
+//! fragments, log entries and OKF pages; only top-level lines (not
+//! indented, not list items) are keys, the first of a key wins, and a
+//! nested value is ignored.
 
 use std::collections::BTreeMap;
 
@@ -27,11 +29,14 @@ pub fn parse(text: &str) -> Result<Document<'_>, String> {
         .find("\n---\n")
         .or_else(|| rest.strip_suffix("\n---").map(str::len))
         .ok_or("front matter is not closed with ---")?;
-    let fields = rest[..end]
+    let mut fields = BTreeMap::new();
+    for (key, value) in rest[..end]
         .lines()
+        .filter(|line| !line.starts_with([' ', '\t', '-']))
         .filter_map(|line| line.split_once(':'))
-        .map(|(key, value)| (key.trim(), value.trim()))
-        .collect();
+    {
+        fields.entry(key.trim()).or_insert(value.trim());
+    }
     let body = rest.get(end + 5..).unwrap_or("").trim();
     Ok(Document { fields, body })
 }
@@ -46,6 +51,15 @@ mod tests {
         assert_eq!(doc.fields.get("art"), Some(&"neu"));
         assert_eq!(doc.fields.get("type"), Some(&"x"));
         assert_eq!(doc.body, "Hallo.");
+    }
+
+    #[test]
+    fn nested_keys_are_not_fields_and_the_first_key_wins() {
+        let doc = parse("---\ntitle: Page\nsources:\n  - id: a\n    title: Source\n- title: Item\ntitle: Later\n---\n")
+            .unwrap();
+        assert_eq!(doc.fields.get("title"), Some(&"Page"));
+        assert_eq!(doc.fields.get("sources"), Some(&""));
+        assert_eq!(doc.fields.len(), 2);
     }
 
     #[test]
