@@ -1,4 +1,3 @@
-import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { t } from '../../i18n';
@@ -6,6 +5,7 @@ import Badge from '../../references/Badge';
 import { type BadgeInfo, badgeStore } from '../../references/badges';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
+import { ActionLink } from '../../ui/controls';
 
 interface Flag {
     reference: string;
@@ -53,25 +53,23 @@ export default function Index({ flags }: { flags: Flag[] }) {
                             </p>
                             <div className="flex flex-wrap gap-2">
                                 {flag.lower_to.map((cls) => (
-                                    <Link
+                                    <ActionLink
                                         key={cls}
+                                        uiId={`v4.lower-${cls}:${flag.reference}`}
+                                        label={t('v4.lower', { ref: flag.reference, class: cls })}
                                         href={`/v4-flags/${flag.reference}/lower`}
                                         method="post"
                                         data={{ class: cls }}
-                                        as="button"
                                         className={`${action} border-zinc-400`}
-                                    >
-                                        {t('v4.lower', { ref: flag.reference, class: cls })}
-                                    </Link>
+                                    />
                                 ))}
-                                <Link
+                                <ActionLink
+                                    uiId={`v4.delete:${flag.reference}`}
+                                    label={t('v4.delete', { ref: flag.reference })}
                                     href={`/v4-flags/${flag.reference}/delete`}
                                     method="post"
-                                    as="button"
                                     className={`${action} border-red-700 text-red-800 dark:border-red-400 dark:text-red-300`}
-                                >
-                                    {t('v4.delete', { ref: flag.reference })}
-                                </Link>
+                                />
                             </div>
                         </li>
                     ))}

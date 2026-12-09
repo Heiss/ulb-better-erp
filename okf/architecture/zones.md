@@ -103,11 +103,12 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
     per artifact type, follow-up) [U].
   * The review list shows the badge only if the reviewer sees the
     artifact under its normal rules; else the ID and "Inhalt für Sie
-    nicht sichtbar". Whether the review role must see every content is
-    open [U].
+    nicht sichtbar" [D] (narrow variant, decided by Claude under
+    delegation 2026-12-09; the owner may widen it).
   * Web: button "möglicherweise V4" (`resources/js/v4/FlagButton.tsx`,
-    two clicks, no browser dialog) on the references page, the page of
-    every type without its own; bundles put it on their own pages. The
+    two clicks, no browser dialog, UI registry controls) appears on every
+    page that passes `v4Reference` to `shell/Page`: the references page
+    now, each bundle's artifact pages later. The
     review page is `/v4-flags` (no navigation entry yet).
   * REST and MCP: `v4.flags.index`, `v4.flags.store`, `v4.flags.delete`,
     `v4.flags.lower` (`/api/v4-flags`).

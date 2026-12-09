@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { type FormEvent, useId, useState } from 'react';
 
 import { t } from '../i18n';
+import { ActionButton } from '../ui/controls';
 
 /**
  * The button "möglicherweise V4" (SEC-06, issue 116) for the page of any artifact: a first click
@@ -18,13 +19,13 @@ export default function FlagButton({ reference }: { reference: string }) {
     };
     if (!asking) {
         return (
-            <button
-                type="button"
-                onClick={() => setAsking(true)}
+            <ActionButton
+                uiId="v4.flag"
+                label={t('v4.flag')}
+                expanded={false}
+                onPress={() => setAsking(true)}
                 className="rounded-md border border-red-700 px-3 py-1.5 text-sm text-red-800 hover:bg-red-50 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950"
-            >
-                {t('v4.flag')}
-            </button>
+            />
         );
     }
     return (
@@ -37,20 +38,19 @@ export default function FlagButton({ reference }: { reference: string }) {
                 {t('v4.flagHint')}
             </p>
             <div className="flex flex-wrap gap-2">
-                <button
+                <ActionButton
+                    uiId="v4.flag-confirm"
+                    label={t('v4.confirm')}
                     type="submit"
-                    disabled={form.processing}
+                    disabledReason={form.processing ? t('ui.busy') : null}
                     className="rounded-md bg-red-700 px-3 py-1.5 text-sm text-white hover:bg-red-800 disabled:opacity-50"
-                >
-                    {t('v4.confirm')}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setAsking(false)}
+                />
+                <ActionButton
+                    uiId="v4.flag-cancel"
+                    label={t('v4.cancel')}
+                    onPress={() => setAsking(false)}
                     className="rounded-md px-3 py-1.5 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800"
-                >
-                    {t('v4.cancel')}
-                </button>
+                />
             </div>
         </form>
     );
