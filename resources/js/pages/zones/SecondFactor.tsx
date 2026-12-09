@@ -20,7 +20,10 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                 <main className="w-full max-w-sm space-y-6">
                     <h1 className="text-2xl font-semibold">{t('secondFactor.title')}</h1>
                     {!admitted ? (
-                        <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+                        <p
+                            role="status"
+                            className="rounded border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950"
+                        >
                             {t('secondFactor.notAdmitted')}
                         </p>
                     ) : enrolled ? (
