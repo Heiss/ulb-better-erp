@@ -200,7 +200,7 @@ Decided by Claude under the owner's delegation; overridable.
   in zone N).
 * **Band and menu entry [D]:** shared props `zone` (`"n"`/`"v3"`) and
   `zoneLink`. The band is the component `ZoneBand`, used by the shell, the
-  sign-in page and the second-factor page (#122 in part). In zone N
+  sign-in page, the second-factor page and the error page (#122). In zone N
   `zoneLink` is `ZONE_V3_URL` for staff accounts only, until #9 brings the
   permission key `zones.v3.enter`; in zone V3 it is `ZONE_N_URL` for every
   signed-in person. The link is a full page load.
@@ -208,11 +208,24 @@ Decided by Claude under the owner's delegation; overridable.
   `tests/zones.rs`; zone V3 in `tests/zones_v3.rs`, compiled only by the V3
   build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
   both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
+* **Every page shows the band [D] (#122):** `tests/pages/mod.rs` walks the
+  route table: every `GET` route behind `HandleInertiaRequests` (parameters
+  filled with `1`) plus a missing path, visited as guest, signed in, and
+  signed in with the second factor passed. Every HTML answer must be an
+  Inertia page with `zone` = `"v3"` (`every_page_shows_the_band`) or `"n"`
+  in the N build (`no_page_shows_the_band`); a new page route is covered
+  without touching the test. The frontend half is
+  `resources/js/shell/ZoneBand.test.ts`; the browser run is
+  `e2e/tests/zone-band.v3.ts` in the CI job E2E, against the V3 build.
+* **Limit [U]:** the error page gets the shared props only when they
+  resolve; if the share itself fails (database down), the error page of a
+  V3 build shows no band. The zone is a build constant the frontend cannot
+  know otherwise; accepted for now.
 * **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
   read-only account and token on N's API (#159, after #89); the V3 image,
   compose and Helm layout with its own network, the smoke test "N cannot
   reach V3" (Z5), trusted proxies (Z11) and spaces/references reading
-  `zones::ZONE` (#160); a Playwright run against a V3 build (#122).
+  `zones::ZONE` (#160).
 
 # Red-team: "barely notice" against "no leak by operating error"
 
