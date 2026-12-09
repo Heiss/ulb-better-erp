@@ -34,6 +34,25 @@ jobs:
             code: ${{ steps.scope.outputs.code }}
             base: ${{ steps.scope.outputs.base }}
         steps:
+            # When main is red, its fix is a pull request labelled blocks-ci.
+            # In the merge queue every other entry fails here within seconds,
+            # so the queue drops it at once and the fix reaches the front
+            # (serde 1.0.229 yanked, 2026-12-08: each entry ran the full CI
+            # for 15 minutes and the fix waited behind all of them).
+            - name: A pull request labelled blocks-ci goes first
+              if: github.event_name == 'merge_group'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+              run: |
+                  number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+                  [ -n "$number" ] || { echo "::error::No pull request number in $QUEUE_REF"; exit 1; }
+                  fixes=$(gh api -X GET search/issues \
+                    -f q="repo:$GITHUB_REPOSITORY is:pr is:open draft:false label:blocks-ci" --jq '.items[].number')
+                  if [ -n "$fixes" ] && ! echo "$fixes" | grep -qx "$number"; then
+                    echo "::error::main needs its fix first: $(echo "$fixes" | sed 's/^/#/' | paste -sd ' ') (label blocks-ci). Queue #$number again after it."
+                    exit 1
+                  fi
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
@@ -317,8 +336,30 @@ jobs:
                       e2e/runs/scenarios-*/result.json
                   retention-days: 14
                   if-no-files-found: ignore
+            # The V3 build (#122, okf/architecture/zones.md): the band on every kind of page,
+            # behind the second factor. Same database, rebuilt fresh; only `*.v3.ts`.
+            - name: Start the V3 build on a fresh database
+              env:
+                  ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
+                  ZONE_N_URL: http://localhost:8001
+              run: |
+                  # Stop the N build and wait until it is gone, so /up answers from V3.
+                  pkill -f target/debug/ulb-better-erp || true
+                  while pgrep -f target/debug/ulb-better-erp > /dev/null; do sleep 0.2; done
+                  cargo build --locked --features zone-v3
+                  ./target/debug/ulb-better-erp migrate:fresh --force
+                  ./target/debug/ulb-better-erp > server-v3.log 2>&1 &
+                  for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
+                  cat server-v3.log; exit 1
+            - name: Run Playwright in zone V3
+              working-directory: e2e
+              env:
+                  ZONE: v3
+                  ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
+                  ZONE_N_URL: http://localhost:8001
+              run: npx playwright test --trace off
             - if: failure()
-              run: cat server.log
+              run: cat server.log server-v3.log 2> /dev/null || true
             - if: failure()
               uses: actions/upload-artifact@v7
               with:
