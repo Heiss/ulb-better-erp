@@ -14,6 +14,7 @@ pub struct Terse<'a> {
     pub questions: &'a [super::model::Question],
     pub stale: &'a super::model::Stale,
     pub inversions: &'a [super::model::Inversion],
+    pub recurring: &'a [super::model::RecurringLine],
 }
 
 #[must_use]
@@ -27,6 +28,7 @@ pub fn terse(queue: &Queue) -> Terse<'_> {
         questions: &queue.questions,
         stale: &queue.stale,
         inversions: &queue.inversions,
+        recurring: &queue.recurring,
     }
 }
 
@@ -166,6 +168,22 @@ fn warning_rows(queue: &Queue) -> Vec<Vec<String>> {
     ]
 }
 
+fn recurring_rows(queue: &Queue) -> Vec<String> {
+    queue
+        .recurring
+        .iter()
+        .map(|line| {
+            let state = match (line.pull, line.overdue) {
+                (Some(number), _) => format!("in progress, PR #{number}"),
+                (None, 0) => "due today".to_owned(),
+                (None, days) if days > 0 => format!("due, {days} days overdue"),
+                (None, days) => format!("next in {} days", -days),
+            };
+            format!("- {} (due {}): {state}", line.task, line.due)
+        })
+        .collect()
+}
+
 /// The queue as Markdown.
 #[must_use]
 pub fn markdown(queue: &Queue) -> String {
@@ -179,6 +197,7 @@ pub fn markdown(queue: &Queue) -> String {
         header_lines(queue),
         section("Packages", packages),
         section("Order of the buildable work", order_rows(queue)),
+        section("Recurring tasks (okf/ops/recurring.md)", recurring_rows(queue)),
     ];
     parts.extend(item_rows(queue));
     parts.extend(warning_rows(queue));

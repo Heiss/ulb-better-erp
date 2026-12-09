@@ -64,7 +64,8 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
 
 # Order (explained; the code decides)
 
-1. Stage: 1 red nightly run, `blocks-ci`, security bug; 2 `prio:hoch`;
+1. Stage: 1 red nightly run, `blocks-ci`, security bug; 2 `prio:hoch`,
+   due [recurring task](/ops/recurring.md) (wave 1);
    3 `ready`; 4 `prio:niedrig`, `follow-up`.
 2. Within stage 1: red CI before security bugs.
 3. **Wave**, lower first **[D]**.
@@ -72,7 +73,8 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
    lowest number.
 
 Packages: stage 1 first (may exceed the limit of own pull requests by one),
-then own pull requests that need work (draft, conflict, red CI, behind
+then one due recurring task ([recurring tasks](/ops/recurring.md); stage 2,
+wave 1, no build slot), then own pull requests that need work (draft, conflict, red CI, behind
 `main`, no CI), then new work. At most 6 own pull requests open (**[D]**:
 four build threads plus infrastructure work, from the owner's four parallel
 threads, 2026-12-08), 4 packages, 4 issues per package (reference value
