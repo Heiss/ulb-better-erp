@@ -360,7 +360,7 @@ fn a_space_must_be_a_path_parameter() {
     assert_eq!(check(&[scoped], &["tickets"]), []);
 }
 
-fn with_schema(spec: CommandSpec, properties: serde_json::Value) -> CommandSpec {
+fn with_schema(spec: CommandSpec, properties: &serde_json::Value) -> CommandSpec {
     CommandSpec {
         input_schema: json!({ "type": "object", "properties": properties }),
         ..spec
@@ -375,7 +375,7 @@ fn fitting_space_declarations_pass() {
         command("tickets.in_space", "GET", "/api/spaces/{space_id}/tickets/{ticket}"),
         with_schema(
             command("tickets.move", "POST", "/api/tickets/move"),
-            json!({ "ticket_id": {} }),
+            &json!({ "ticket_id": {} }),
         ),
         CommandSpec {
             bundle: CORE.into(),
@@ -406,11 +406,11 @@ fn an_object_parameter_cannot_be_instance_wide() {
         command("tickets.show", "GET", "/api/tickets/{ticket}"),
         with_schema(
             command("tickets.move", "POST", "/api/tickets/move"),
-            json!({ "ticket_id": {}, "text": {} }),
+            &json!({ "ticket_id": {}, "text": {} }),
         ),
         with_schema(
             command("tickets.find", "POST", "/api/tickets/find"),
-            json!({ "id": {} }),
+            &json!({ "id": {} }),
         ),
     ];
     let sources = [
@@ -454,7 +454,7 @@ fn the_space_comes_from_the_path_exactly_when_it_is_there() {
 fn an_object_source_needs_an_id() {
     let commands = [with_schema(
         command("tickets.list", "GET", "/api/tickets"),
-        json!({ "space_id": {}, "q": {} }),
+        &json!({ "space_id": {}, "q": {} }),
     )];
     assert_eq!(
         check_spaces(&commands, &[("tickets.list", SpaceSource::Object)]),
@@ -491,7 +491,7 @@ fn space_declarations_name_one_bundle_command_once() {
 fn id_fields_list_path_parameters_first_without_the_space() {
     let spec = with_schema(
         command("tickets.x", "POST", "/api/spaces/{space_id}/tickets/{ticket}"),
-        json!({ "space_id": {}, "ticket": {}, "owner_id": {}, "idea": {}, "id": {} }),
+        &json!({ "space_id": {}, "ticket": {}, "owner_id": {}, "idea": {}, "id": {} }),
     );
     assert_eq!(id_fields(&spec), ["ticket", "id", "owner_id"]);
 }
