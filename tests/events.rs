@@ -196,7 +196,9 @@ async fn a_gitlab_change_keeps_the_time_stamp_of_gitlab(app: Application) {
     let (_, body) = get(&app, &viewer, "/api/events/EV-1").await;
     let event = &body["events"][0];
     assert_eq!(event["source"], "gitlab");
-    assert_eq!(event["actor"], json!({ "kind": "external", "name": "jdoe" }));
+    // `EV` has no owning unit and no bundle linked `jdoe`: the name is
+    // hidden from a viewer without `org.people.view` at the root (#207).
+    assert_eq!(event["actor"], json!({ "kind": "hidden" }));
     assert_eq!(event["occurred_at"], stored.occurred_at.to_string());
     assert_ne!(event["occurred_at"], event["recorded_at"]);
 
@@ -622,6 +624,13 @@ async fn an_event_without_a_scope_of_a_scoped_type_shows_no_values(app: Applicat
     let (_, body) = get(&app, &viewer, "/api/events/EVS-1").await;
     assert_eq!(body["events"][0]["values_hidden"], true, "{body}");
     assert_eq!(body["events"][0]["after"], Value::Null);
+}
+
+#[test]
+fn every_owned_type_names_one_registered_artifact_type() {
+    assert_eq!(log::owners::problems(), Vec::<String>::new());
+    assert!(log::owners::of("ORG").is_some());
+    assert!(log::owners::of("EV").is_none());
 }
 
 #[test]

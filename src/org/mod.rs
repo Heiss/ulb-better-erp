@@ -148,6 +148,20 @@ pub async fn persons_seen_by(viewer_id: u64, persons: &BTreeSet<u64>) -> laravel
     Ok(seen)
 }
 
+/// RCH-02 (#207): whether `viewer_id` sees the persons of `unit`; for
+/// `None`, whether they see persons without a unit (holders of
+/// `org.people.view` at the root). For persons known only by a name, such
+/// as an external actor of an artifact owned by `unit`.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn sees_persons_in(viewer_id: u64, unit: Option<UnitId>) -> laravel::Result<bool> {
+    let tree = load_tree().await?;
+    let viewer = crate::roles::actor(viewer_id).await?;
+    Ok(viewer.sees_person(&tree, unit.as_slice()))
+}
+
 /// Advisory lock key shared by every write to the organisation tables.
 const ORG_WRITE_LOCK: i64 = 7;
 

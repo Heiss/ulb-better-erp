@@ -318,17 +318,40 @@ pub async fn history(user_id: u64, id: &str, before: Option<u64>) -> laravel::Re
             EventView::of(event, values)
         })
         .collect();
-    hide_actors(user_id, &mut events).await?;
+    hide_actors(user_id, &artifact, &mut events).await?;
     Ok(Some(History { badge, events, next }))
 }
 
-/// RCH-02 (#163): replaces every account the viewer may not see as a
-/// person by [`ActorView::Hidden`] (`crate::org::persons_seen_by`). Seeing
-/// an artifact is not seeing who works on it: the division may read a
-/// team's artifact without learning who changed it. External names stay
-/// until a bundle links them to accounts (#207); person fields in the values
-/// follow in #208.
-async fn hide_actors(viewer_id: u64, events: &mut [EventView]) -> laravel::Result<()> {
+/// RCH-02 (#163, #207): replaces every actor the viewer may not see as a
+/// person by [`ActorView::Hidden`]. Seeing an artifact is not seeing who
+/// works on it: the division may read a team's artifact without learning
+/// who changed it.
+///
+/// * An account is named to whoever sees it as a person
+///   (`crate::org::persons_seen_by`).
+/// * A person of an external source that a bundle linked to an account
+///   ([`identities::link`]) is that account, under the same rule.
+/// * Any other external person is named only to whoever sees the persons
+///   of the artifact's owning unit ([`owners`]); without an owning unit,
+///   only to holders of `org.people.view` at the root.
+///
+/// Person fields in the values follow in #208.
+async fn hide_actors(viewer_id: u64, artifact: &RefId, events: &mut [EventView]) -> laravel::Result<()> {
+    let external: BTreeSet<(String, String)> = events
+        .iter()
+        .filter_map(|event| match &event.actor {
+            ActorView::External { name } => Some((event.source.clone(), name.clone())),
+            _ => None,
+        })
+        .collect();
+    let links = identities::linked(&external).await?;
+    for event in events.iter_mut() {
+        if let ActorView::External { name } = &event.actor
+            && let Some(id) = links.get(&(event.source.clone(), name.clone()))
+        {
+            event.actor = ActorView::Account { id: *id };
+        }
+    }
     let accounts: BTreeSet<u64> = events
         .iter()
         .filter_map(|event| match event.actor {
@@ -336,16 +359,37 @@ async fn hide_actors(viewer_id: u64, events: &mut [EventView]) -> laravel::Resul
             _ => None,
         })
         .collect();
-    if accounts.is_empty() {
-        return Ok(());
-    }
-    let seen = crate::org::persons_seen_by(viewer_id, &accounts).await?;
+    let seen = if accounts.is_empty() {
+        BTreeSet::new()
+    } else {
+        crate::org::persons_seen_by(viewer_id, &accounts).await?
+    };
+    let unlinked = events
+        .iter()
+        .any(|event| matches!(event.actor, ActorView::External { .. }));
+    let names_seen = unlinked && sees_owners_persons(viewer_id, artifact).await?;
     for event in events {
-        if matches!(event.actor, ActorView::Account { id } if !seen.contains(&id)) {
+        let hidden = match event.actor {
+            ActorView::Account { id } => !seen.contains(&id),
+            ActorView::External { .. } => !names_seen,
+            ActorView::System | ActorView::Hidden => false,
+        };
+        if hidden {
             event.actor = ActorView::Hidden;
         }
     }
     Ok(())
+}
+
+/// Whether `viewer_id` sees the persons of the unit that owns `artifact`
+/// ([`owners`]); without an owning unit, whether they see persons without
+/// a unit.
+async fn sees_owners_persons(viewer_id: u64, artifact: &RefId) -> laravel::Result<bool> {
+    let owner = match owners::of(artifact.prefix()) {
+        Some(kind) => (kind.owner)(artifact.number()).await?,
+        None => None,
+    };
+    crate::org::sees_persons_in(viewer_id, owner).await
 }
 
 /// The scopes of `rows` that `user_id` may see, as the type answers.
@@ -362,6 +406,10 @@ async fn visible_scopes(
     }
     (kind.visible)(scopes::ScopeLookup { user_id, scopes: asked }).await
 }
+
+// External persons (#207): links to accounts and owning units.
+pub mod identities;
+pub mod owners;
 
 // GDPR redaction (#149). Kept at the end of the file, so the slices that
 // extend this module do not edit the same lines.

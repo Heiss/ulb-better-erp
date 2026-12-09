@@ -532,3 +532,21 @@ fn the_lock_key_is_fnv_1a_of_the_id() {
     assert_ne!(key("WI-1"), key("WO-1"));
     assert_eq!(LOCK_CLASS, 148);
 }
+
+#[test]
+fn a_link_needs_an_external_source_and_a_clean_name() {
+    assert_eq!(check_link(GITLAB, "jdoe"), Ok(()));
+    assert_eq!(check_link("gl", "J. Doe"), Ok(()));
+    assert_eq!(check_link(PLATFORM, "jdoe"), Err(EventError::ExternalActorOnPlatform));
+    assert_eq!(
+        check_link("GitLab", "jdoe"),
+        Err(EventError::Source("GitLab".to_owned()))
+    );
+    assert_eq!(check_link("g", "jdoe"), Err(EventError::Source("g".to_owned())));
+    for name in ["", " jdoe", "jdoe ", "jd\u{202e}oe", "jd\u{200b}oe"] {
+        assert_eq!(check_link(GITLAB, name), Err(EventError::ActorName), "{name:?}");
+    }
+    let longest = "a".repeat(MAX_ACTOR_NAME_LEN);
+    assert_eq!(check_link(GITLAB, &longest), Ok(()));
+    assert_eq!(check_link(GITLAB, &format!("{longest}a")), Err(EventError::ActorName));
+}
