@@ -19,12 +19,12 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Job | Checks |
 |---|---|
 | Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431); on a pull request the base of every diff is the first parent of the merge commit, not the event's `base.sha`, which is stale when main moved before the checkout |
-| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
-| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask rulesets` and a release dry run ([release](/ops/release.md)), `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
+| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` and again for the V3 build (`--features zone-v3`); `cargo xtask zone-deps` on `cargo metadata`: the N build reaches no crate marked `[package.metadata.ulb] zone = "v3"` ([zones](/architecture/zones.md)); `cargo llvm-cov --workspace` (the tests, instrumented) plus `tests/zones_v3.rs` in the V3 build, one merged report, and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
-| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards, then `cargo xtask mutation-gate` on the merged reports |
-| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image ([image](/ops/docker.md)) |
+| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards (without `src/zones/`) plus one job that mutates `src/zones/` in the V3 build against its unit tests and `tests/zones_v3.rs`, then `cargo xtask mutation-gate` on the merged reports |
+| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image, Trivy on image and repository, CycloneDX SBOM as artifact, `cargo xtask compose-limits`, Compose smoke (minimal, demo twice) ([image and Compose](/ops/docker.md)) |
 | Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
@@ -168,8 +168,7 @@ refused for it, 2026-12-08). The rules themselves are in
 
 * **[U]** Check "Sources of decisions" (every PR names an issue with a
   `Geklärt` comment) is not built yet.
-* **[U]** Release workflow (release PR from fragments, CalVer, tag, image to
-  ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
+* **[U]** The load test, coverage gate (cargo-llvm-cov 90 % lines /
   85 % branches) are not built yet; they follow in their own PRs. The
   accessibility check (axe-core) runs in the E2E job since the shell
   (`e2e/tests/shell.spec.ts`).

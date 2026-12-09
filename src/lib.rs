@@ -14,8 +14,12 @@ pub mod routes;
 pub mod seeders;
 pub mod spaces;
 pub mod testing;
+pub mod zones;
 
 // Own group, so slices that add a module above do not touch this line.
 pub mod registry;
+
+// Roles (#9), declared ahead of the slice (central-lists pattern).
+pub mod roles;
 
 pub use app::{configure, create};
