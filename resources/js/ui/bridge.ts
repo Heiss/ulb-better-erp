@@ -50,7 +50,12 @@ export interface UiState {
     dialogs: { title: string }[];
 }
 
-export type Refusal = 'unknown' | 'disabled' | 'not_visible' | 'not_editable' | 'timeout';
+export type Refusal = 'unknown' | 'disabled' | 'not_visible' | 'not_editable' | 'covered' | 'timeout';
+/** Where a trusted pointer click (driver) has to land, or why it must not happen. */
+export type Target =
+    | { ok: true; x: number; y: number }
+    | { ok: false; refused: Refusal; reason?: string; state: UiState };
+
 export type Outcome = { ok: true; state: UiState } | { ok: false; refused: Refusal; reason?: string; state: UiState };
 
 /** What the bridge needs from the document; a fake in unit tests. */
@@ -60,6 +65,8 @@ export interface Host {
     dialogs(): { title: string }[];
     visible(element: Element): boolean;
     setValue(element: Element, value: string): void;
+    /** Scrolls the element into view; its centre in viewport pixels and whether another element covers it. */
+    locate(element: Element): { x: number; y: number; covered: boolean };
     /** Resolves after the next paint. */
     frame(): Promise<void>;
 }
@@ -140,6 +147,25 @@ export class Bridge {
         return true;
     }
 
+    /**
+     * The checks of `press`/`fill` without acting: the driver then clicks with a real (trusted)
+     * pointer at the returned point, so Event Timing (INP) sees it and an overlay is found.
+     */
+    target(kind: 'action' | 'field', id: string): Target {
+        const entry = kind === 'action' ? this.registry.actions.find(id) : this.registry.fields.find(id);
+        if (entry === undefined) return this.refuse('unknown');
+        if ('disabledReason' in entry.spec && entry.spec.disabledReason !== null) {
+            return this.refuse('disabled', entry.spec.disabledReason);
+        }
+        const element = entry.element;
+        if (element === null || !element.isConnected || !this.host.visible(element)) return this.refuse('not_visible');
+        const input = element as HTMLInputElement;
+        if (kind === 'field' && (input.disabled || input.readOnly)) return this.refuse('not_editable');
+        const { x, y, covered } = this.host.locate(element);
+        if (covered) return this.refuse('covered');
+        return { ok: true, x, y };
+    }
+
     async press(id: string): Promise<Outcome> {
         const entry = this.registry.actions.find(id);
         if (entry === undefined) return this.refuse('unknown');
@@ -166,8 +192,15 @@ export class Bridge {
         return idle ? { ok: true, state: this.state() } : this.refuse('timeout');
     }
 
-    private refuse(refused: Refusal, reason?: string): Outcome {
-        const outcome: Outcome = { ok: false, refused, state: this.state() };
+    private refuse(
+        refused: Refusal,
+        reason?: string,
+    ): { ok: false; refused: Refusal; reason?: string; state: UiState } {
+        const outcome: { ok: false; refused: Refusal; reason?: string; state: UiState } = {
+            ok: false,
+            refused,
+            state: this.state(),
+        };
         if (reason !== undefined) outcome.reason = reason;
         return outcome;
     }
@@ -201,6 +234,14 @@ export function browserHost(doc: Document, win: Window): Host {
             element.dispatchEvent(new Event('change', { bubbles: true }));
         },
         frame: () => new Promise((resolve) => win.requestAnimationFrame(() => resolve())),
+        locate: (element) => {
+            element.scrollIntoView({ block: 'center', inline: 'center' });
+            const box = element.getBoundingClientRect();
+            const x = box.left + box.width / 2;
+            const y = box.top + box.height / 2;
+            const top = doc.elementFromPoint(x, y);
+            return { x, y, covered: top === null || !(top === element || element.contains(top)) };
+        },
     };
 }
 
@@ -210,6 +251,7 @@ export interface UiBridgeApi {
     press(id: string): Promise<Outcome>;
     fill(id: string, value: string): Promise<Outcome>;
     waitIdle(timeoutMs?: number): Promise<boolean>;
+    target(kind: 'action' | 'field', id: string): Target;
 }
 
 interface RouterEvents {
@@ -229,5 +271,6 @@ export function installBridge(win: Window & { __ulbUi?: UiBridgeApi }, router: R
         press: (id) => bridge.press(id),
         fill: (id, value) => bridge.fill(id, value),
         waitIdle: (timeoutMs) => bridge.waitIdle(timeoutMs),
+        target: (kind, id) => bridge.target(kind, id),
     };
 }

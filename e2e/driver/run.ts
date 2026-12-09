@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { type Account, createAccount } from './accounts.ts';
-import type { Driver } from './actors.ts';
+import type { AxeViolation, Driver, ServerTiming, Vitals } from './actors.ts';
 import type { Outcome, UiState } from './bridge.ts';
 import { Scenario, type Step, needsAccount, substitute } from './scenario.ts';
 
@@ -35,8 +35,19 @@ export interface RunResult {
     run: number;
     success: boolean;
     ms: number;
+    /** The state right after the actor opened, before the first step. */
+    start: Snapshot;
     steps: StepResult[];
     problems: string[];
+    /** Worst lab values over the run. */
+    vitals: Vitals;
+    server: ServerTiming[];
+    /** axe violations on the first visit of each page. */
+    axe: (AxeViolation & { page: string })[];
+}
+
+function worst(a: number | null, b: number | null): number | null {
+    return a === null ? b : b === null ? a : Math.max(a, b);
 }
 
 export function loadScenarios(filter = '', dir = SCENARIOS): Scenario[] {
@@ -100,10 +111,28 @@ export async function runScenario(driver: Driver, scenario: Scenario, run = 1): 
         throw new Error(`${scenario.name} is pending; the runner plays active scenarios only`);
     }
     const account: Account | undefined = needsAccount(scenario) ? createAccount('scenario') : undefined;
-    const { actor } = await driver.open(persona, scenario.device);
+    const { actor, state: opened } = await driver.open(persona, scenario.device);
     const steps: StepResult[] = [];
     let success = true;
+    let vitals: Vitals = { lcpMs: null, inpMs: null, cls: null };
+    const axe: RunResult['axe'] = [];
+    const audited = new Set<string>();
+    const observe = async (state: UiState) => {
+        const now = await driver.vitals(actor);
+        vitals = {
+            lcpMs: worst(vitals.lcpMs, now.lcpMs),
+            inpMs: worst(vitals.inpMs, now.inpMs),
+            cls: worst(vitals.cls, now.cls),
+        };
+        if (!audited.has(state.page.component)) {
+            audited.add(state.page.component);
+            for (const violation of await driver.axe(actor)) axe.push({ ...violation, page: state.page.component });
+        }
+    };
+    // The driver's own sign-in is setup, not the task: its requests do not count.
+    driver.serverTimes(actor);
     try {
+        await observe(opened);
         for (const step of scenario.steps) {
             const t0 = performance.now();
             let state: UiState;
@@ -130,6 +159,7 @@ export async function runScenario(driver: Driver, scenario: Scenario, run = 1): 
             };
             if (failure !== undefined) result.failure = failure;
             steps.push(result);
+            await observe(state);
             if (failure !== undefined) {
                 success = false;
                 break;
@@ -140,8 +170,12 @@ export async function runScenario(driver: Driver, scenario: Scenario, run = 1): 
             run,
             success,
             ms: performance.now() - started,
+            start: snapshot(opened),
             steps,
             problems: driver.problems(actor),
+            vitals,
+            server: driver.serverTimes(actor),
+            axe,
         };
     } finally {
         await driver.close(actor);

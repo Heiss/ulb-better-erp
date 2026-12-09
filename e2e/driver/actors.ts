@@ -1,11 +1,14 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { type Browser, type BrowserContext, chromium, devices, type Page } from '@playwright/test';
 
 import { createAccount } from './accounts.ts';
-import { fill, type Outcome, press, uiState, type UiState } from './bridge.ts';
+import AxeBuilder from '@axe-core/playwright';
+
+import { fillTrusted, type Outcome, pressTrusted, uiState, type UiState } from './bridge.ts';
 import { checkBaseUrl, resolvePath } from './target.ts';
 
 // Actors of the MCP driver (issue #190): one browser context each. Interaction goes only through
@@ -20,7 +23,37 @@ interface Actor {
     context: BrowserContext;
     page: Page;
     problems: string[];
+    /** The app's own document and XHR/fetch responses: method, path and duration in ms. */
+    server: ServerTiming[];
 }
+
+/** Lab values of one actor (okf/ai-control/ux-metrics.md): worst LCP, INP and CLS seen. */
+export interface Vitals {
+    lcpMs: number | null;
+    inpMs: number | null;
+    cls: number | null;
+}
+
+export interface ServerTiming {
+    request: string;
+    ms: number;
+}
+
+export interface AxeViolation {
+    id: string;
+    impact: string;
+    nodes: number;
+}
+
+// web-vitals runs in the page from the start of every document; values are kept on window.
+const VITALS = `${readFileSync(join(dirname(createRequire(import.meta.url).resolve('web-vitals')), 'web-vitals.iife.js'), 'utf8')}
+;(() => {
+    const v = (window.__ulbVitals = { lcp: null, inp: null, cls: null });
+    const all = { reportAllChanges: true };
+    webVitals.onLCP((m) => (v.lcp = Math.max(v.lcp ?? 0, m.value)), all);
+    webVitals.onINP((m) => (v.inp = Math.max(v.inp ?? 0, m.value)), all);
+    webVitals.onCLS((m) => (v.cls = Math.max(v.cls ?? 0, m.value)), all);
+})();`;
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -82,8 +115,21 @@ export class Driver {
             // project's signed-in storage state, and a guest would not be a guest.
             storageState: { cookies: [], origins: [] },
         });
+        await context.addInitScript({ content: VITALS });
         const page = await context.newPage();
         const problems: string[] = [];
+        const server: ServerTiming[] = [];
+        page.on('requestfinished', (request) => {
+            if (!request.url().startsWith(this.base.origin)) return;
+            if (!['document', 'xhr', 'fetch'].includes(request.resourceType())) return;
+            const timing = request.timing();
+            if (timing.responseEnd > 0) {
+                server.push({
+                    request: `${request.method()} ${new URL(request.url()).pathname}`,
+                    ms: timing.responseEnd,
+                });
+            }
+        });
         page.on('console', (message) => {
             if (message.type() === 'error') problems.push(`console: ${message.text()}`);
         });
@@ -94,7 +140,7 @@ export class Driver {
                 problems.push(`HTTP ${response.status()}: ${response.request().method()} ${response.url()}`);
         });
         const id = `actor-${this.next++}`;
-        const actor: Actor = { id, persona, context, page, problems };
+        const actor: Actor = { id, persona, context, page, problems, server };
         this.actors.set(id, actor);
         try {
             await page.goto(resolvePath(this.base, '/login'));
@@ -110,9 +156,9 @@ export class Driver {
                 });
             if (persona === 'staff') {
                 const account = createAccount('driver');
-                await fill(page, 'login.email', account.email);
-                await fill(page, 'login.password', account.password);
-                const signedIn = await press(page, 'login.submit');
+                await fillTrusted(page, 'login.email', account.email);
+                await fillTrusted(page, 'login.password', account.password);
+                const signedIn = await pressTrusted(page, 'login.submit');
                 if (signedIn.state.user === null) throw new Error('sign-in of the new staff account failed');
             }
         } catch (error) {
@@ -136,7 +182,7 @@ export class Driver {
     }
 
     async press(id: string, action: string): Promise<Outcome> {
-        const outcome = await press(this.actor(id).page, action);
+        const outcome = await pressTrusted(this.actor(id).page, action);
         this.log(
             'ui_press',
             id,
@@ -149,7 +195,7 @@ export class Driver {
     async fill(id: string, field: string, value: string): Promise<Outcome> {
         const actor = this.actor(id);
         const type = (await uiState(actor.page)).fields.find((entry) => entry.id === field)?.type;
-        const outcome = await fill(actor.page, field, value);
+        const outcome = await fillTrusted(actor.page, field, value);
         // Password values never enter the journal; a replay of such a step needs a new account.
         this.log(
             'ui_fill',
@@ -174,6 +220,29 @@ export class Driver {
 
     async screenshot(id: string, fullPage: boolean): Promise<Buffer> {
         return this.actor(id).page.screenshot({ fullPage });
+    }
+
+    /** Worst LCP, INP and CLS of the current document; the runner keeps the worst over a run. */
+    async vitals(id: string): Promise<Vitals> {
+        const raw = await this.actor(id).page.evaluate(
+            () =>
+                (window as unknown as { __ulbVitals?: { lcp: number | null; inp: number | null; cls: number | null } })
+                    .__ulbVitals,
+        );
+        return { lcpMs: raw?.lcp ?? null, inpMs: raw?.inp ?? null, cls: raw?.cls ?? null };
+    }
+
+    /** axe-core with the WCAG 2.0 to 2.2 A and AA rules on the current page. */
+    async axe(id: string): Promise<AxeViolation[]> {
+        const results = await new AxeBuilder({ page: this.actor(id).page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+            .analyze();
+        return results.violations.map((v) => ({ id: v.id, impact: v.impact ?? 'unknown', nodes: v.nodes.length }));
+    }
+
+    /** Server response durations since the last call. */
+    serverTimes(id: string): ServerTiming[] {
+        return this.actor(id).server.splice(0);
     }
 
     problems(id: string): string[] {

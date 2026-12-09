@@ -37,6 +37,11 @@ function setup() {
             this.values.push(value);
         },
         frame: () => Promise.resolve(),
+        locate: (element) => ({
+            x: 10,
+            y: 20,
+            covered: Boolean((element as unknown as Fake & { covered?: boolean }).covered),
+        }),
     };
     const bridge = new Bridge(registry, host);
     bridge.navigated({ component: 'Home', url: '/', props: { auth: { user: { name: 'Ada' } }, zone: 'n' } });
@@ -180,6 +185,30 @@ describe('UI bridge', () => {
         expect(await bridge.fill('a.locked', 'x')).toMatchObject({ ok: false, refused: 'not_editable' });
         expect(await bridge.fill('a.missing', 'x')).toMatchObject({ ok: false, refused: 'unknown' });
         expect(host.values).toEqual(['ada@example.org']);
+    });
+
+    it('gives the point for a trusted click, or refuses a disabled, covered or locked target', () => {
+        const { registry, bridge, el } = setup();
+        registry.actions.register({ id: 'a.ok', label: 'x', kind: 'button', disabledReason: null }, el(fake()));
+        registry.actions.register(
+            { id: 'a.off', label: 'x', kind: 'button', disabledReason: 'WIP-Grenze erreicht' },
+            el(fake()),
+        );
+        const covered = { ...fake(), covered: true };
+        registry.actions.register({ id: 'a.covered', label: 'x', kind: 'button', disabledReason: null }, el(covered));
+        registry.fields.register(
+            { id: 'a.locked', label: 'x', type: 'text', required: false, error: null },
+            el(fake({ readOnly: true })),
+        );
+        expect(bridge.target('action', 'a.ok')).toEqual({ ok: true, x: 10, y: 20 });
+        expect(bridge.target('action', 'a.off')).toMatchObject({
+            ok: false,
+            refused: 'disabled',
+            reason: 'WIP-Grenze erreicht',
+        });
+        expect(bridge.target('action', 'a.covered')).toMatchObject({ ok: false, refused: 'covered' });
+        expect(bridge.target('field', 'a.locked')).toMatchObject({ ok: false, refused: 'not_editable' });
+        expect(bridge.target('field', 'a.ok')).toMatchObject({ ok: false, refused: 'unknown' });
     });
 
     it('reports busy while a request is in flight and times out waiting for it', async () => {

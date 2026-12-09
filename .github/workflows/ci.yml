@@ -286,6 +286,27 @@ jobs:
                   npm ci
                   npx playwright install --with-deps --only-shell chromium
                   npx playwright test --trace off
+            - name: UX scenarios and budgets (okf/ai-control/ux-metrics.md)
+              working-directory: e2e
+              run: |
+                  # Budgets only tighten: compare with the base's file (absent before #192 lands).
+                  base="${GITHUB_BASE_REF:-main}"
+                  git fetch --quiet --depth=1 origin "$base" || true
+                  if git show "FETCH_HEAD:e2e/ux-budgets.json" > "$RUNNER_TEMP/base-budgets.json" 2>/dev/null; then
+                    node driver/scenarios.ts --check-budgets "$RUNNER_TEMP/base-budgets.json"
+                  fi
+                  node driver/scenarios.ts --parallel 4 --repeat 2
+                  cat runs/scenarios-*/report.md >> "$GITHUB_STEP_SUMMARY"
+            - if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: ux-report
+                  path: |
+                      e2e/runs/scenarios-*/report.md
+                      e2e/runs/scenarios-*/report.json
+                      e2e/runs/scenarios-*/result.json
+                  retention-days: 14
+                  if-no-files-found: ignore
             - if: failure()
               run: cat server.log
             - if: failure()

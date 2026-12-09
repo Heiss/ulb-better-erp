@@ -33,7 +33,12 @@ interface Api {
     press(id: string): Promise<Outcome>;
     fill(id: string, value: string): Promise<Outcome>;
     waitIdle(): Promise<boolean>;
+    target(kind: 'action' | 'field', id: string): Target;
 }
+
+export type Target =
+    | { ok: true; x: number; y: number }
+    | { ok: false; refused: string; reason?: string; state: UiState };
 
 // Each function runs in the page, so it names the bridge itself (no closure over this module).
 type Win = { __ulbUi: Api };
@@ -52,4 +57,28 @@ export async function press(page: Page, id: string): Promise<Outcome> {
 export async function fill(page: Page, id: string, value: string): Promise<Outcome> {
     await uiState(page);
     return page.evaluate(([id, value]) => (window as unknown as Win).__ulbUi.fill(id, value), [id, value] as const);
+}
+
+/**
+ * A trusted press: the bridge checks the action and gives the point, Playwright's mouse clicks it.
+ * Trusted input is what Event Timing (INP) measures, and a covering element takes the click.
+ */
+export async function pressTrusted(page: Page, id: string): Promise<Outcome> {
+    await uiState(page);
+    const target = await page.evaluate((id) => (window as unknown as Win).__ulbUi.target('action', id), id);
+    if (!target.ok) return target;
+    await page.mouse.click(target.x, target.y);
+    return { ok: true, state: await uiState(page) };
+}
+
+/** A trusted fill: click into the field, replace its text by typing input (not a script assignment). */
+export async function fillTrusted(page: Page, id: string, value: string): Promise<Outcome> {
+    await uiState(page);
+    const target = await page.evaluate((id) => (window as unknown as Win).__ulbUi.target('field', id), id);
+    if (!target.ok) return target;
+    await page.mouse.click(target.x, target.y);
+    await page.keyboard.press('ControlOrMeta+A');
+    if (value === '') await page.keyboard.press('Delete');
+    else await page.keyboard.insertText(value);
+    return { ok: true, state: await uiState(page) };
 }

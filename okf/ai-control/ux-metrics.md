@@ -37,7 +37,7 @@ the owner (like coverage floors, `okf/ops/ci.md`).
 | Task success | scenario reaches its `expect` goal state; rate over runs | 100 % per scenario | [nng] |
 | Step efficiency | optimal steps / actual steps (press + fill + navigate) | >= 1.0 for scripted, >= 0.8 for explored runs | [nng] ("optimal path") |
 | Lostness | `L = sqrt((N/S - 1)^2 + (R/N - 1)^2)`; S = pages visited, N = distinct pages, R = minimum pages needed | < 0.4 | [smith]: < 0.4 not lost, > 0.5 lost |
-| Dead ends | states with no enabled action except navigation and no message | 0 | own rule (AIC-02) |
+| Dead ends | states with no enabled, visible action at all and no message | 0 | own rule (AIC-02) |
 | Disabled without way forward | disabled actions whose reason names no step the user can take now [U] heuristic | reported, no budget yet | own rule |
 | Errors | `role=alert` messages, HTTP 4xx/5xx, console errors per run | 0 unexpected | [nng] error rate |
 | Time on task | wall time of the run, excluding think time | p75 per scenario, ratchet | [nng] |
@@ -46,7 +46,7 @@ the owner (like coverage floors, `okf/ops/ci.md`).
 | INP | Interaction to Next Paint | p75 <= 200 ms | [cwv] |
 | CLS | Cumulative Layout Shift | p75 <= 0.1 | [cwv] |
 | Accessibility | axe-core violations, tags WCAG 2.0-2.2 A/AA, after every step | 0 serious or critical | [axe] |
-| Server latency | p95 of the app's responses during the run | <= 300 ms [D] (TKT-04 "ohne Ladezeiten") | own |
+| Server latency | p95 of the app's document and XHR responses during the task (not the driver's own sign-in); requests in `slowOnPurpose` with a reason are left out of the p95 | <= 300 ms [D] (TKT-04 "ohne Ladezeiten") | own |
 
 Notes:
 
@@ -59,6 +59,26 @@ Notes:
 * Under parallel runs (AIC-05) the same metrics are taken per run; the
   report shows how success and latency change with the number of parallel
   users. The 2,000-user load test stays #184 (goose, no browsers).
+
+# Where it is enforced
+
+* Formulas: `e2e/driver/metrics.ts`, unit tests `e2e/tests/metrics.spec.ts`
+  (lostness examples, KLM, dead end, percentile, breaches, ratchet).
+* Budgets: `e2e/ux-budgets.json`. E2E job step "UX scenarios and
+  budgets": refuses a loosened budget or a new `slowOnPurpose` exception
+  against the base branch, runs the active scenarios (`--parallel 4
+  --repeat 2`), fails on a failed run or a broken budget, writes the
+  report into the job summary and the `ux-report` artifact.
+* **[D]** The driver presses and types with trusted input (Playwright's
+  mouse and keyboard at the point the bridge gives). Script clicks are
+  invisible to Event Timing, so INP would stay empty; a covered control
+  is refused as `covered`. First finding of this rule, fixed in #192: the
+  search button was screen-reader-only and could not be reached by a
+  pointer.
+* **[D]** LCP is measured on hard page loads only (Inertia visits do not
+  start a new LCP); an unmeasured value breaks no budget and shows as "–".
+* **[U]** Time on task has no budget yet; the report keeps the p75 per
+  scenario for comparison between versions.
 
 # Not measurable by tooling
 
