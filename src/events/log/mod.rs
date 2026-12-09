@@ -15,6 +15,8 @@ mod commands;
 mod model;
 pub mod scopes;
 
+use std::collections::BTreeSet;
+
 use laravel::db::{self, Json};
 use laravel::model::create;
 use laravel::time::Timestamp;
@@ -204,6 +206,9 @@ pub enum ActorView {
     },
     /// The platform itself.
     System,
+    /// An account the viewer may not see as a person (RCH-02, #163): the
+    /// event shows that a person acted, not who.
+    Hidden,
 }
 
 impl From<Actor> for ActorView {
@@ -306,14 +311,41 @@ pub async fn history(user_id: u64, id: &str, before: Option<u64>) -> laravel::Re
         Some(kind) => visible_scopes(kind, user_id, &rows).await?,
         None => Vec::new(),
     };
-    let events = rows
+    let mut events: Vec<EventView> = rows
         .into_iter()
         .map(|event| {
             let values = rules::values_visible(scoped.is_some(), event.scope.as_deref(), &visible);
             EventView::of(event, values)
         })
         .collect();
+    hide_actors(user_id, &mut events).await?;
     Ok(Some(History { badge, events, next }))
+}
+
+/// RCH-02 (#163): replaces every account the viewer may not see as a
+/// person by [`ActorView::Hidden`] (`crate::org::persons_seen_by`). Seeing
+/// an artifact is not seeing who works on it: the division may read a
+/// team's artifact without learning who changed it. External names stay
+/// until a bundle links them to accounts (#207); person fields in the values
+/// follow in #208.
+async fn hide_actors(viewer_id: u64, events: &mut [EventView]) -> laravel::Result<()> {
+    let accounts: BTreeSet<u64> = events
+        .iter()
+        .filter_map(|event| match event.actor {
+            ActorView::Account { id } => Some(id),
+            _ => None,
+        })
+        .collect();
+    if accounts.is_empty() {
+        return Ok(());
+    }
+    let seen = crate::org::persons_seen_by(viewer_id, &accounts).await?;
+    for event in events {
+        if matches!(event.actor, ActorView::Account { id } if !seen.contains(&id)) {
+            event.actor = ActorView::Hidden;
+        }
+    }
+    Ok(())
 }
 
 /// The scopes of `rows` that `user_id` may see, as the type answers.
