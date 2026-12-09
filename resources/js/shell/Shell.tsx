@@ -235,7 +235,9 @@ function Navigation() {
 function ChangelogLink({ current, newest }: { current: boolean; newest: string | null }) {
     const dot = !current && unseen(storage(), newest);
     return (
-        <Link
+        <ActionLink
+            uiId="shell.changelog"
+            label={t('shell.changelog')}
             href={CHANGELOG_PATH}
             aria-current={current ? 'page' : undefined}
             className={`flex items-center justify-between rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
@@ -246,7 +248,7 @@ function ChangelogLink({ current, newest }: { current: boolean; newest: string |
                     <span className="sr-only">{t('shell.changelogNew')}</span>
                 </span>
             )}
-        </Link>
+        </ActionLink>
     );
 }
 
