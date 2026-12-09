@@ -55,11 +55,6 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
   `@playwright/test`; lint rule `no-restricted-imports` in `vite.config.ts`
   (CI job "Frontend", `vp check`). A guest spec opts out with
   `test.use({ storageState: { cookies: [], origins: [] } })`.
-* **[D]** Exception: `e2e/tests/*.v3.ts` (V3 build, #122) import `test`
-  from `@playwright/test`. They create their own account and pass the
-  second factor in the test; the shared session of the N projects never
-  passes it. Only the Playwright project `v3` (`ZONE=v3`) runs them, the N
-  projects never match them.
 * A repeat run of changed specs in CI was not added: the specs use fixed
   seeded data (one pair of units per project), so concurrent repeats of a
   spec collide with each other, not with the bug. [U] until specs create

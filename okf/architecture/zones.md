@@ -217,6 +217,11 @@ Decided by Claude under the owner's delegation; overridable.
   without touching the test. The frontend half is
   `resources/js/shell/ZoneBand.test.ts`; the browser run is
   `e2e/tests/zone-band.v3.ts` in the CI job E2E, against the V3 build.
+  Exception to "specs take `test` from `./fixtures`"
+  ([testing](/ops/testing.md)): `*.v3.ts` import it from
+  `@playwright/test`, create their own account and pass the second factor
+  in the test (`e2e/tests/totp.ts`); the shared N session never passes it.
+  Only the Playwright project `v3` (`ZONE=v3`) runs them.
 * **Limit [U]:** the error page gets the shared props only when they
   resolve; if the share itself fails (database down), the error page of a
   V3 build shows no band. The zone is a build constant the frontend cannot
