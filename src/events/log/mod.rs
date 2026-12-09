@@ -5,12 +5,15 @@
 //! an external system such as GitLab; nobody appends through REST or MCP,
 //! so a user cannot forge history. [`history`] shows an artifact's events
 //! to whoever may see the artifact itself, as its resolver decides
-//! (`crate::references`). The rules are in `ulb_core::events`; the
-//! database refuses every UPDATE, DELETE and TRUNCATE of the table.
+//! (`crate::references`); an event's values only to whoever may see the
+//! scope the artifact had when the event happened (#148, [`scopes`]). The
+//! rules are in `ulb_core::events`; the database refuses every UPDATE,
+//! DELETE and TRUNCATE of the table.
 
 mod classes;
 mod commands;
 mod model;
+pub mod scopes;
 
 use std::collections::BTreeSet;
 
@@ -19,7 +22,7 @@ use laravel::model::create;
 use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
-use ulb_core::events::{Actor, CheckedEvent, EventError, NewEvent};
+use ulb_core::events::{self as rules, Actor, CheckedEvent, EventError, NewEvent};
 use ulb_core::reference::RefId;
 
 pub use model::ArtifactEvent;
@@ -41,6 +44,12 @@ pub enum AppendError {
     /// A time stamp cannot be stored.
     #[error("the time stamp is out of range")]
     Time,
+    /// The type has scopes ([`scopes::ScopedType`]): every event names one.
+    #[error("artifacts of type `{0}` have scopes: the event must name one")]
+    ScopeMissing(String),
+    /// The type has no scopes: its events name none.
+    #[error("artifacts of type `{0}` have no scopes: the event must name none")]
+    NoScopes(String),
 }
 
 fn timestamp(milliseconds: i64) -> Result<Timestamp, AppendError> {
@@ -56,13 +65,59 @@ fn timestamp(milliseconds: i64) -> Result<Timestamp, AppendError> {
 /// `Ok(Err(..))` when the event breaks a rule or names an unregistered
 /// type; a database error.
 pub async fn append(event: NewEvent) -> laravel::Result<Result<ArtifactEvent, AppendError>> {
-    if references::type_of(event.artifact.prefix()).is_none() {
-        return Ok(Err(AppendError::UnknownType(event.artifact.prefix().to_owned())));
+    let prefix = event.artifact.prefix().to_owned();
+    if references::type_of(&prefix).is_none() {
+        return Ok(Err(AppendError::UnknownType(prefix)));
+    }
+    match (scopes::of(&prefix).is_some(), event.scope.is_some()) {
+        (true, false) => return Ok(Err(AppendError::ScopeMissing(prefix))),
+        (false, true) => return Ok(Err(AppendError::NoScopes(prefix))),
+        _ => {}
     }
     let checked = match event.check(laravel::now().timestamp().as_millisecond()) {
         Ok(checked) => checked,
         Err(error) => return Ok(Err(error.into())),
     };
+    let class = rules::LOCK_CLASS;
+    let key = rules::lock_key(&checked.artifact);
+    // One writer per artifact until the caller's transaction ends, so two
+    // concurrent appends cannot both pass the continuity check (#148).
+    db::transaction(async |tx| {
+        db::query!(tx, "SELECT pg_advisory_xact_lock({class}, {key})")
+            .statement()
+            .await?;
+        store(checked).await
+    })
+    .await
+}
+
+/// Stores a checked event under the artifact's lock: an external change
+/// stored already is returned, a scope that does not continue the
+/// artifact's is refused.
+async fn store(checked: CheckedEvent) -> laravel::Result<Result<ArtifactEvent, AppendError>> {
+    if let Some(external_id) = &checked.external_id
+        && let Some(stored) = stored(&checked.source, external_id).await?
+    {
+        return Ok(Ok(stored));
+    }
+    let last = ArtifactEvent::query()
+        .filter(
+            ArtifactEvent::artifact_prefix.eq(checked.artifact.prefix())
+                & ArtifactEvent::artifact_number.eq(checked.artifact.number()),
+        )
+        .order_by(ArtifactEvent::id.desc())
+        .first()
+        .await?;
+    let current = last.as_ref().and_then(|last| {
+        rules::scope_after(
+            &last.action,
+            last.scope.as_deref(),
+            last.after.as_ref().map(|Json(value)| value),
+        )
+    });
+    if let Err(error) = rules::check_continuity(current, &checked) {
+        return Ok(Err(error.into()));
+    }
     let (occurred_at, recorded_at) = match (timestamp(checked.occurred_at_ms), timestamp(checked.recorded_at_ms)) {
         (Ok(occurred_at), Ok(recorded_at)) => (occurred_at, recorded_at),
         _ => return Ok(Err(AppendError::Time)),
@@ -76,35 +131,63 @@ pub async fn append(event: NewEvent) -> laravel::Result<Result<ArtifactEvent, Ap
         before,
         after,
         fields,
+        scope,
         ..
     } = checked;
     let (actor_id, actor_name) = actor.columns();
-    let created = create!(ArtifactEvent {
-        artifact_prefix: artifact.prefix().to_owned(),
-        artifact_number: artifact.number(),
-        actor_id,
-        actor_name,
-        action,
-        source: source.clone(),
-        external_id: external_id.clone(),
-        occurred_at,
-        recorded_at,
-        before: before.map(Json),
-        after: after.map(Json),
-        fields: Json(fields),
+    // A savepoint of its own, so a unique violation leaves the transaction
+    // usable for reading the stored event.
+    let created = db::transaction(async |_| {
+        create!(ArtifactEvent {
+            artifact_prefix: artifact.prefix().to_owned(),
+            artifact_number: artifact.number(),
+            actor_id,
+            actor_name,
+            action,
+            source: source.clone(),
+            external_id: external_id.clone(),
+            occurred_at,
+            recorded_at,
+            before: before.map(Json),
+            after: after.map(Json),
+            fields: Json(fields),
+            scope,
+        })
+        .await
     })
     .await;
     match (created, external_id) {
         (Ok(stored), _) => Ok(Ok(stored)),
         (Err(error), Some(external_id)) if db::is_unique_violation(&error) => {
-            let stored = ArtifactEvent::query()
-                .filter(ArtifactEvent::source.eq(source) & ArtifactEvent::external_id.eq(external_id))
-                .first()
-                .await?;
-            stored.map(Ok).ok_or(error)
+            stored(&source, &external_id).await?.map(Ok).ok_or(error)
         }
         (Err(error), _) => Err(error),
     }
+}
+
+/// The stored event of `source` with `external_id`.
+async fn stored(source: &str, external_id: &str) -> laravel::Result<Option<ArtifactEvent>> {
+    ArtifactEvent::query()
+        .filter(ArtifactEvent::source.eq(source) & ArtifactEvent::external_id.eq(external_id))
+        .first()
+        .await
+}
+
+/// Appends the move of `artifact` by `actor` from scope `from` into scope
+/// `to` ([`rules::SCOPE_CHANGED`]). Bundles call it whenever an artifact of
+/// a scoped type changes its space, unit or class; without it, the next
+/// event in the new scope is refused ([`rules::check_continuity`]).
+///
+/// # Errors
+///
+/// As [`append`].
+pub async fn moved(
+    artifact: RefId,
+    actor: Actor,
+    from: &str,
+    to: &str,
+) -> laravel::Result<Result<ArtifactEvent, AppendError>> {
+    append(NewEvent::scope_changed(artifact, actor, from, to)).await
 }
 
 /// Who caused an event, as the history shows it.
@@ -153,16 +236,21 @@ pub struct EventView {
     pub occurred_at: String,
     /// When the platform recorded it (RFC 3339, UTC).
     pub recorded_at: String,
-    /// The state before.
+    /// The state before; `None` also when hidden.
     pub before: Option<Value>,
-    /// The state after.
+    /// The state after; `None` also when hidden.
     pub after: Option<Value>,
-    /// Top-level fields that changed.
+    /// Top-level fields that changed; shown even when the values are
+    /// hidden.
     pub fields: Vec<String>,
+    /// The viewer may not see the scope the artifact had at the time of
+    /// the event, so `before` and `after` are left out (#148).
+    pub values_hidden: bool,
 }
 
-impl From<ArtifactEvent> for EventView {
-    fn from(event: ArtifactEvent) -> Self {
+impl EventView {
+    /// The event as a viewer sees it: values only if `values` is true.
+    fn of(event: ArtifactEvent, values: bool) -> Self {
         Self {
             id: event.id,
             actor: Actor::from_columns(event.actor_id, event.actor_name).into(),
@@ -170,9 +258,10 @@ impl From<ArtifactEvent> for EventView {
             source: event.source,
             occurred_at: event.occurred_at.to_string(),
             recorded_at: event.recorded_at.to_string(),
-            before: event.before.map(|Json(value)| value),
-            after: event.after.map(|Json(value)| value),
+            before: event.before.filter(|_| values).map(|Json(value)| value),
+            after: event.after.filter(|_| values).map(|Json(value)| value),
             fields: event.fields.0,
+            values_hidden: !values,
         }
     }
 }
@@ -217,7 +306,18 @@ pub async fn history(user_id: u64, id: &str, before: Option<u64>) -> laravel::Re
     } else {
         None
     };
-    let mut events: Vec<EventView> = rows.into_iter().map(EventView::from).collect();
+    let scoped = scopes::of(artifact.prefix());
+    let visible = match scoped {
+        Some(kind) => visible_scopes(kind, user_id, &rows).await?,
+        None => Vec::new(),
+    };
+    let mut events: Vec<EventView> = rows
+        .into_iter()
+        .map(|event| {
+            let values = rules::values_visible(scoped.is_some(), event.scope.as_deref(), &visible);
+            EventView::of(event, values)
+        })
+        .collect();
     hide_actors(user_id, &mut events).await?;
     Ok(Some(History { badge, events, next }))
 }
@@ -246,4 +346,19 @@ async fn hide_actors(viewer_id: u64, events: &mut [EventView]) -> laravel::Resul
         }
     }
     Ok(())
+}
+
+/// The scopes of `rows` that `user_id` may see, as the type answers.
+async fn visible_scopes(
+    kind: &scopes::ScopedType,
+    user_id: u64,
+    rows: &[ArtifactEvent],
+) -> laravel::Result<Vec<String>> {
+    let mut asked: Vec<String> = rows.iter().filter_map(|event| event.scope.clone()).collect();
+    asked.sort();
+    asked.dedup();
+    if asked.is_empty() {
+        return Ok(Vec::new());
+    }
+    (kind.visible)(scopes::ScopeLookup { user_id, scopes: asked }).await
 }

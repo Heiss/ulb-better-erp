@@ -856,6 +856,7 @@ fn change(unit: &OrgUnit, actor: Actor, before: Option<Value>) -> NewEvent {
         source: PLATFORM.to_owned(),
         occurred_at_ms: None,
         external_id: None,
+        scope: None,
         before,
         after: Some(json!({ "name": unit.name })),
     }
