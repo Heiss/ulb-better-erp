@@ -643,7 +643,7 @@ fn same_snapshot_same_queue_and_markdown() {
     let data = snapshot(issues, pulls);
     let text = super::render::markdown(&build_queue(&data));
     assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
-    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 6\nBuilders: 0 of 4 (4 free)\n\n## Packages\n\n\
+    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 6\nBuilders: 0 of 4 (4 free)\nRecurring tasks due: 0\n\n## Packages\n\n\
 1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
 2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
 ## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
@@ -689,4 +689,110 @@ fn markdown_lists_every_section() {
     ] {
         assert!(text.contains(part), "{part}\n---\n{text}");
     }
+}
+
+fn recurring(task: &str, first_due: &str) -> super::model::Recurring {
+    super::model::Recurring {
+        task: task.to_owned(),
+        every: 14,
+        first_due: first_due.to_owned(),
+        what: format!("Do {task}."),
+        last_done: None,
+    }
+}
+
+/// Six own pull requests (no room for new feature work) and three recurring tasks.
+fn full_with_recurring() -> Snapshot {
+    let pulls: Vec<Pull> = (6..=11)
+        .map(|number| pull(number, &format!("claude/z{number}")))
+        .collect();
+    let mut data = snapshot(vec![issue(1, &["ready", "bundle:chat"])], pulls);
+    data.recurring = vec![
+        recurring("later", "2026-12-11"),
+        recurring("audit", "2026-12-09"),
+        recurring("deps", "2026-12-10"),
+    ];
+    data
+}
+
+#[test]
+fn due_recurring_tasks_come_one_per_run_without_a_build_slot() {
+    let queue = build_queue(&full_with_recurring());
+    let order: Vec<&str> = queue.buildable.iter().map(|entry| entry.key.as_str()).collect();
+    assert_eq!(order, vec!["audit", "deps", "1"]);
+    assert_eq!(queue.phase, Phase::Build);
+    assert_eq!(queue.packages.len(), 1);
+    let work = &queue.packages[0];
+    assert_eq!(work.name, "recurring-audit");
+    assert_eq!(work.branch.as_deref(), Some("claude/recurring-audit"));
+    assert_eq!(work.stage, Some(2));
+    assert_eq!(work.note, "no issue: recurring task (okf/ops/recurring.md)");
+    assert!(queue.contexts["recurring-audit"].contains("- What: Do audit."));
+}
+
+#[test]
+fn recurring_tasks_in_markdown_and_json() {
+    let queue = build_queue(&full_with_recurring());
+    let text = super::render::markdown(&queue);
+    assert!(text.contains("\nRecurring tasks due: 2\n"));
+    assert!(text.contains(
+        "## Recurring tasks (okf/ops/recurring.md)\n\n- audit (due 2026-12-09): due, 1 days overdue\n\
+- deps (due 2026-12-10): due today\n- later (due 2026-12-11): next in 1 days\n"
+    ));
+    let json = serde_json::to_value(super::render::terse(&queue)).unwrap();
+    assert_eq!(json["recurring"][0]["task"], "audit");
+}
+
+#[test]
+fn a_recurring_task_with_an_open_pull_request_is_in_progress() {
+    let mut data = full_with_recurring();
+    data.pulls.push(pull(12, "claude/recurring-audit"));
+    let queue = build_queue(&data);
+    assert_eq!(queue.packages[0].name, "recurring-deps");
+    assert!(super::render::markdown(&queue).contains("- audit (due 2026-12-09): in progress, PR #12\n"));
+}
+
+#[test]
+fn a_recurring_task_ranks_with_high_priority_after_stage_one() {
+    let mut data = snapshot(
+        vec![
+            issue(1, &["blocks-ci"]),
+            issue(2, &["prio:hoch", "wave:2"]),
+            issue(3, &["prio:hoch", "wave:1"]),
+        ],
+        vec![],
+    );
+    data.recurring = vec![recurring("audit", "2026-12-09")];
+    let order: Vec<String> = build_queue(&data)
+        .buildable
+        .iter()
+        .map(|entry| entry.key.clone())
+        .collect();
+    assert_eq!(order, vec!["1", "3", "audit", "2"]);
+}
+
+#[test]
+fn a_due_recurring_task_comes_before_the_repairs_of_own_pull_requests() {
+    let mut pulls: Vec<Pull> = (6..=10)
+        .map(|number| pull(number, &format!("claude/z{number}")))
+        .collect();
+    for item in &mut pulls {
+        item.ci_gate = CiGate::Failure;
+    }
+    let mut data = snapshot(vec![issue(1, &["blocks-ci"])], pulls);
+    data.recurring = vec![recurring("audit", "2026-12-09"), recurring("deps", "2026-12-09")];
+    let names: Vec<String> = build_queue(&data)
+        .packages
+        .iter()
+        .map(|work| work.name.clone())
+        .collect();
+    assert_eq!(names, vec!["issue-1", "recurring-audit", "pr-6", "pr-7"]);
+}
+
+#[test]
+fn the_pull_request_of_a_recurring_task_takes_no_build_slot() {
+    let mut pulls = vec![pull(1, "claude/recurring-audit"), pull(2, "claude/x")];
+    pulls[0].ci_gate = CiGate::Pending;
+    let queue = build_queue(&snapshot(vec![], pulls));
+    assert_eq!(queue.pulls.owned, 1);
 }
