@@ -38,6 +38,8 @@ not the product, so 154 product requirements.
 | UX | Usability, design | 6 | 6 | 0 | 0 | core (shell), all bundles |
 | VOR | Concept phase | 4 | 3 | 0 | 0 (1 done) | not product |
 | ERP | ERP scope of 2026-12-08 (owner message, not in the file) | 7 | 7 | 0 | 0 | doctype-engine, personnel, skills, training, facilities, telephony |
+| CHG | Changelog with reasons, owner message of 2026-12-09 ([changelog](/architecture/changelog.md)) | 7 | 6 | 0 | 1 | core (shell), release tooling |
+| MIG | Stable migrations with IDs, owner message of 2026-12-09 ([migrations](/ops/migrations.md)) | 8 | 6 | 0 | 2 | release tooling, core |
 
 # Which tool each module replaces **[V]**
 

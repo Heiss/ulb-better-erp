@@ -1,5 +1,6 @@
 ---
 art: neu
+warum: Die Plattform soll sich leicht über Schnittstellen und KI steuern lassen, und jede Einrichtung soll nur die Bereiche sehen, die sie nutzt.
 ---
 
 Die Plattform lässt sich per KI-Assistent steuern: jede Funktion ist über

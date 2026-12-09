@@ -31,13 +31,14 @@ pub fn is_own(pull: &Pull) -> bool {
 }
 
 /// An own pull request that takes a build slot: not labelled `infrastructure`
-/// and still needing work. One that only waits for its CI or the merge queue
-/// takes none (owner, 2026-12-09: "Warten können die PR ja selbst via merge
-/// queues").
+/// not from the branch of a recurring task (okf/ops/recurring.md), and still
+/// needing work. One that only waits for its CI or the merge queue takes none
+/// (owner, 2026-12-09: "Warten können die PR ja selbst via merge queues").
 #[must_use]
 pub fn takes_slot(pull: &Pull) -> bool {
     is_own(pull)
         && !pull.labels.iter().any(|label| label == INFRASTRUCTURE)
+        && super::recurring::task_of_branch(&pull.branch).is_none()
         && super::packages::pull_action(super::packages::pull_status(pull)).is_some()
 }
 
