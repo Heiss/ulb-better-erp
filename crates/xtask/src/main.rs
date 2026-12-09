@@ -19,6 +19,7 @@ mod image;
 mod log;
 mod mutation;
 mod mutation_files;
+mod npm_deps;
 mod queue;
 mod ratchet;
 mod release;

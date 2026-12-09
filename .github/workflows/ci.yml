@@ -96,6 +96,8 @@ jobs:
               run: |
                   git ls-files > tracked.txt
                   cargo xtask conflict-markers tracked.txt
+            - name: Every npm dependency and override is used
+              run: cargo xtask npm-deps tracked.txt
             - name: Labels of the pull request, read live
               id: labels
               if: github.event_name != 'push'
