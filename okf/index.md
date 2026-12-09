@@ -47,6 +47,7 @@ okf_version: "0.2"
 * [Laravel for Rust](/ops/laravel.md) - framework version, conventions, commands, where it conflicts with the bundle layout
 * [CI, gates and ratchets](/ops/ci.md) - the jobs, the CI Gate, mutation floors, what runs when, repository settings the owner sets
 * [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
+* [Release](/ops/release.md) - release pull request from the fragments, CalVer, tag, image, GitHub release with SBOM and Trivy, release app and its rulesets
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
 * [Container image and Compose](/ops/docker.md) - scratch image, own CLI as entry point, NAME_FILE secrets, single-host Compose with demo profile, image and Compose checks, Trivy and SBOM in CI
@@ -62,3 +63,4 @@ okf_version: "0.2"
 * [2026-12-08 Compose setup](/log/2026-12-08-compose.md) - single-host compose.yaml, demo profile, memory budget, Compose smoke
 * [2026-12-08 Trivy and SBOM](/log/2026-12-08-trivy-sbom.md) - cargo-auditable binary, Trivy on image and repository, CycloneDX SBOM
 * [2026-12-08 requirements analysis](/log/2026-12-08-requirements-analysis.md) - first version of this bundle
+* [2026-12-08 release workflow](/log/2026-12-08-release-workflow.md) - release app workflow, release xtasks, tag and hotfix rulesets
