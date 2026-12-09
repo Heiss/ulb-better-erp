@@ -119,6 +119,23 @@ sources:
   running and healthy or exited with code 0, `/up` answers 200, memory per
   container is printed.
 
+# Security scans and SBOM (DEP-02)
+
+* **[D]** The binary is built with `cargo auditable`, which embeds the
+  dependency list; without it Trivy and the SBOM see no Rust crate in a
+  `scratch` image (checked 2026-12-08: 0 targets before, 341 crates after).
+* **[D]** Trivy (CLI image pinned by digest, no third-party action) in the
+  job "Image":
+  * image: vulnerabilities and secrets, HIGH and CRITICAL with a fix fail;
+  * repository: `Cargo.lock`, `package-lock.json`, the `Dockerfile`
+    (misconfiguration) and secrets, same threshold.
+* **[D]** SBOM: CycloneDX from the image, uploaded as artifact `sbom`
+  (30 days); the job fails when it lists fewer than 100 Rust crates. The
+  release workflow (#112) attaches it to each release.
+* Also in CI, unchanged: `cargo deny check advisories bans sources`,
+  `npm audit --audit-level=high`, gitleaks, CodeQL (`security-extended`).
+* **[U]** Image signing with cosign follows with the release workflow.
+
 # Open
 
 * **[U]** Image build time in CI: the Rust build runs inside Docker without

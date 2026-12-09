@@ -66,14 +66,17 @@ top.
 
 # Editing [D]
 
-* `OrgTree::can_manage`: a member of unit V **with the manager flag**
-  (`org_unit_members.manages`) changes units, members and releases of V
-  and of everything below V. So a manager of the root edits centrally, a
-  manager of an institute edits inside it (decentral), and seeing is not
-  editing. Plain members only see. The flag is the interim right until
-  roles (#9) replace it; a manager hands it on only explicitly.
-* A central manager may also release an institute's data, because the
-  level above manages everything below (central editing).
+* Rights come from roles (#9, [Roles and permissions](/architecture/roles.md)):
+  a key held for unit V covers V and everything below it. So a lead of the
+  root edits centrally, a lead of an institute edits inside it
+  (decentral), and seeing is not editing. Membership gives sight, never
+  rights. The interim manager flag of #7 (`org_unit_members.manages`) is
+  gone; a migration turned every flag into the role "Leitung (Org-Flag)".
+  Keys (`src/org/permissions.rs`): `org.units.manage`, `org.units.isolate`
+  (create or move an isolated unit), `org.members.manage`,
+  `org.shares.manage`, `org.people.view`, `org.kinds.manage` (root only).
+* A central lead may also release an institute's data, because the level
+  above manages everything below (central editing).
 * A move needs the right on the unit and on the new parent and must keep
   a tree (`OrgTree::check_move`: never the root, never into its own
   subtree). Writes run under one transaction-level advisory lock, so two
@@ -94,12 +97,12 @@ signed-in users only:
 | Method and path | Who |
 |---|---|
 | `GET /kinds`, `GET /units`, `GET /units/{id}` | every signed-in user |
-| `POST /kinds` | managers of the root |
-| `POST /units`, `PATCH /units/{id}`, `DELETE /units/{id}` | managers (`can_manage`) |
-| `GET /units/{id}/members` | `can_see` (else `404`) |
-| `POST /units/{id}/members`, `DELETE /units/{id}/members/{user}` | managers (`can_manage`) |
+| `POST /kinds` | `org.kinds.manage` at the root |
+| `POST /units`, `PATCH /units/{id}`, `DELETE /units/{id}` | `org.units.manage` (+ `org.units.isolate` for an isolated level) |
+| `GET /units/{id}/members` | own members, units it was released to, `org.people.view` (else `404`, RCH-02) |
+| `POST /units/{id}/members`, `DELETE /units/{id}/members/{user}` | `org.members.manage`; removal keeps an administrator (`409`) |
 | `GET /shares` | releases whose data the user can see |
-| `POST /shares`, `DELETE /shares/{id}` | `can_manage` on the releasing unit |
+| `POST /shares`, `DELETE /shares/{id}` | `org.shares.manage` on the releasing unit |
 
 * **[D]** The routes run in the `web` group (session and CSRF token),
   because the `api` group is stateless and API tokens come only with #89.
@@ -117,9 +120,10 @@ signed-in users only:
   loaded in the same request; feature tests cover guests, users without a
   unit, foreign institutes, and moves out of the managed subtree.
 * Information leak between institutes: invisible members answer `404`.
-* Privilege by membership: a manager of a unit can add any user to it,
-  which gives that user the unit's view, and can create an isolated
-  sub-unit, which hides its data from peers. Roles (#9) must restrict both
-  before a release.
+* Privilege by membership: adding a member needs `org.members.manage`,
+  creating an isolated sub-unit `org.units.isolate` (#9); membership never
+  gives rights.
+* Persons: the level above sees no persons of the units below without
+  `org.people.view` (RCH-02, #9); a test per view in `tests/roles.rs`.
 * Races: every write runs under one PostgreSQL advisory lock
   (transaction level), checks included.
