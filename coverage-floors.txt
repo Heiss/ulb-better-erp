@@ -18,7 +18,6 @@ crates/xtask/src/queue/shell.rs 0
 # in the CI jobs that call them (okf/architecture/patterns/registration-by-directory.md).
 crates/xtask/src/commands/check_changes.rs 0
 crates/xtask/src/commands/check_log.rs 0
-crates/xtask/src/commands/check_migrations.rs 0
 crates/xtask/src/commands/coverage_gate.rs 0
 crates/xtask/src/commands/mutation_gate.rs 0
 crates/xtask/src/commands/ratchet.rs 0
