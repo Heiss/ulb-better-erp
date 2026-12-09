@@ -19,3 +19,21 @@ fn no_workflow_reads_labels_from_the_event_payload() {
     }
     assert_eq!(offenders, Vec::<String>::new());
 }
+
+/// When main is red, its fix (a pull request labelled `blocks-ci`) must not
+/// wait behind other merge-queue entries that each fail after the full CI:
+/// the first job fails them within seconds (okf/ops/ci.md).
+#[test]
+fn the_merge_queue_lets_a_blocks_ci_fix_go_first() {
+    let ci = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"))
+        .expect("ci.yml");
+    let changes = ci.split("\n    docs:").next().expect("changes job before docs");
+    assert!(changes.contains("name: A pull request labelled blocks-ci goes first"));
+    assert!(changes.contains("if: github.event_name == 'merge_group'"));
+    assert!(changes.contains("label:blocks-ci"));
+    let gate = ci.split("\n    gate:").nth(1).expect("gate job");
+    assert!(
+        gate.contains("needs: [changes,"),
+        "the gate must see the changes job fail"
+    );
+}

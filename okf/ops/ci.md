@@ -33,6 +33,21 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   night on `main` at 02:23 UTC, called by the release pull request, or
   started by hand).
 
+# A red main goes first [D]
+
+* When `main` is red for a reason outside the pull requests (a yanked
+  crate, an advisory, a broken action), every merge-queue entry fails the
+  same way. The pull request that fixes `main` carries the label
+  `blocks-ci`, and only that one; remove the label if it stops being the fix.
+* The first job of the CI ("Detect changes") fails every other merge-queue
+  entry within seconds while an open, non-draft pull request labelled
+  `blocks-ci` exists. The queue drops those entries and the fix reaches the
+  front. Re-queue the dropped ones after the fix has landed (the queue tool
+  lists them as ready to merge). Test:
+  `the_merge_queue_lets_a_blocks_ci_fix_go_first`.
+* Found 2026-12-08: serde 1.0.229 was yanked at 23:02 UTC; the fix waited
+  behind every entry, each failing after its full 15-minute CI.
+
 # Fast iteration: mutation only on the release pull request
 
 * **[E]** Pull requests, the merge queue and pushes to `main` run no
