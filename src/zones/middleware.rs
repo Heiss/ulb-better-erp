@@ -52,6 +52,10 @@ pub async fn second_factor(request: Request, next: Next) -> laravel::Result<Resp
         ),
         None => (Visitor::Guest, false),
     };
+    if visitor == Visitor::WithoutRight && passed {
+        // The pass ends with the right; a role given back asks again.
+        request.session()?.forget(SESSION_KEY);
+    }
     let visit = Visit {
         ip_allowed: true,
         visitor,

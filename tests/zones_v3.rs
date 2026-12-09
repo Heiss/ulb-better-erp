@@ -330,9 +330,17 @@ async fn a_revoked_role_ends_access_at_the_next_request(app: Application) {
         .await
         .assert_ok();
     admission::revoke_all(&user).await;
-    app.get("/")
+    let revoked = app
+        .get("/")
         .acting_as(&user)
         .with_session(session_with_pass(&user))
+        .await;
+    revoked.assert_redirect_to("/zone/second-factor");
+    // The pass ended with the right: given back, the role asks for a code.
+    admission::admit(&user).await;
+    app.get("/")
+        .acting_as(&user)
+        .with_cookies_from(&revoked)
         .await
         .assert_redirect_to("/zone/second-factor");
 }

@@ -616,6 +616,16 @@ mod admission {
                 "role of an institute, not of the root",
                 actor(&[INSTITUTE], vec![grant(INSTITUTE, INSTITUTE, &[ENTER_V3])]),
             ),
+            (
+                "key only in an institute's role, a root role without it",
+                actor(
+                    &[INSTITUTE],
+                    vec![
+                        grant(ROOT, INSTITUTE, &["org.people.view"]),
+                        grant(INSTITUTE, INSTITUTE, &[ENTER_V3]),
+                    ],
+                ),
+            ),
         ];
         for (case, person) in cases {
             assert!(!may_enter_v3(&person, &tree), "{case}");

@@ -619,10 +619,21 @@ pub fn may_enter_v3(actor: &Actor, tree: &OrgTree) -> bool {
     let Some(root) = tree.root() else {
         return false;
     };
-    actor
+    // Only root-owned roles count, also inside `holds`, which looks at every
+    // grant it is given.
+    let rooted = Actor {
+        units: actor.units.clone(),
+        grants: actor
+            .grants
+            .iter()
+            .filter(|grant| grant.owner == root)
+            .cloned()
+            .collect(),
+    };
+    rooted
         .grants
         .iter()
-        .any(|grant| grant.owner == root && actor.holds(tree, ENTER_V3, grant.scope))
+        .any(|grant| rooted.holds(tree, ENTER_V3, grant.scope))
 }
 
 #[cfg(test)]
