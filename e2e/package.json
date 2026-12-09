@@ -3,7 +3,8 @@
     "type": "module",
     "scripts": {
         "test": "playwright test",
-        "driver": "node driver/main.ts"
+        "driver": "node driver/main.ts",
+        "scenarios": "node driver/scenarios.ts"
     },
     "devDependencies": {
         "@axe-core/playwright": "4.14.1",

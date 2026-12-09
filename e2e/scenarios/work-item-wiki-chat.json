@@ -1,0 +1,80 @@
+{
+    "name": "work-item-wiki-chat",
+    "goal": "A team member moves between a work item, its wiki page, a file and the chat thread without searching.",
+    "goals": [
+        "Open the work item",
+        "Jump to the linked wiki page",
+        "Open a file from the wiki in its origin",
+        "Write in the chat with the work item as context",
+        "Back to the work item"
+    ],
+    "requirements": ["WI-03", "CHT-03", "CHT-04", "CHT-06", "CHT-07", "CHT-08", "UX-05"],
+    "status": "pending",
+    "pendingOn": [22, 35, 36, 30, 31, 32],
+    "persona": "staff",
+    "optimalSteps": 8,
+    "pagesNeeded": 4,
+    "steps": [
+        {
+            "navigate": "/work-items/WI-12"
+        },
+        {
+            "expect": {
+                "page": "work-items/Show",
+                "action": {
+                    "id": "references.badge:WIKI-3"
+                }
+            }
+        },
+        {
+            "press": "references.badge:WIKI-3"
+        },
+        {
+            "press": "references.open-full:WIKI-3"
+        },
+        {
+            "expect": {
+                "page": "wiki/Show",
+                "action": {
+                    "id": "files.open:F-8"
+                }
+            }
+        },
+        {
+            "press": "files.open:F-8"
+        },
+        {
+            "expect": {
+                "page": "files/Show"
+            }
+        },
+        {
+            "press": "chat.toggle"
+        },
+        {
+            "fill": {
+                "field": "chat.message",
+                "value": "Bitte prüfen /status"
+            }
+        },
+        {
+            "press": "chat.send"
+        },
+        {
+            "expect": {
+                "message": {
+                    "kind": "status",
+                    "text": "Gesendet im Thread zu WI-12."
+                }
+            }
+        },
+        {
+            "press": "chat.context:WI-12"
+        },
+        {
+            "expect": {
+                "page": "work-items/Show"
+            }
+        }
+    ]
+}

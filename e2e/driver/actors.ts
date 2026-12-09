@@ -25,7 +25,9 @@ interface Actor {
 const here = dirname(fileURLToPath(import.meta.url));
 
 export class Driver {
-    private browser: Browser | undefined;
+    // The promise, not the browser: parallel opens must share one launch, or a second browser leaks
+    // and keeps the process alive.
+    private browser: Promise<Browser> | undefined;
     private readonly actors = new Map<string, Actor>();
     private next = 1;
     readonly base: URL;
@@ -39,9 +41,13 @@ export class Driver {
         this.journal = join(resolve(here, '../runs'), runId, 'journal.jsonl');
     }
 
-    private async launch(): Promise<Browser> {
+    /** Browsers launched so far; one per driver (tests/scenarios.spec.ts). */
+    launches = 0;
+
+    private launch(): Promise<Browser> {
         const executablePath = process.env.PW_CHROMIUM_PATH;
-        this.browser ??= await chromium.launch({
+        if (this.browser === undefined) this.launches++;
+        this.browser ??= chromium.launch({
             headless: process.env.ULB_DRIVER_HEADED !== '1',
             ...(executablePath ? { executablePath } : {}),
         });
@@ -72,6 +78,9 @@ export class Driver {
         const context = await browser.newContext({
             ...(device === 'phone' ? devices['Pixel 7'] : devices['Desktop Chrome']),
             baseURL: this.base.href,
+            // Explicitly empty: inside a Playwright test run, contexts would otherwise inherit the
+            // project's signed-in storage state, and a guest would not be a guest.
+            storageState: { cookies: [], origins: [] },
         });
         const page = await context.newPage();
         const problems: string[] = [];
@@ -174,7 +183,8 @@ export class Driver {
 
     async shutdown(): Promise<void> {
         for (const id of this.actors.keys()) await this.close(id);
-        await this.browser?.close();
+        const browser = this.browser;
         this.browser = undefined;
+        await (await browser)?.close();
     }
 }
