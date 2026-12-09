@@ -195,8 +195,9 @@ refused for it, 2026-12-08). The rules themselves are in
 
 * **[U]** Check "Sources of decisions" (every PR names an issue with a
   `Geklärt` comment) is not built yet.
-* **[U]** The load test, coverage gate (cargo-llvm-cov 90 % lines /
-  85 % branches) are not built yet; they follow in their own PRs. The
+* **[U]** The coverage gate with branches (cargo-llvm-cov 85 % branches)
+  is not built yet. The load test smoke runs in the E2E job
+  ([load test](/ops/load-test.md)). The
   accessibility check (axe-core) runs in the E2E job since the shell
   (`e2e/tests/shell.spec.ts`).
 * **[V]** Security zones ([zones](/architecture/zones.md)): once the first
