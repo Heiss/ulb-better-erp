@@ -52,10 +52,18 @@ async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page
 /// page is gone for the user who flagged it.
 pub const FLAGGED: &str = "Danke. Der Eintrag ist ausgeblendet, bis die Prüfung entschieden hat.";
 
-/// Flags and leaves the page, which the user no longer sees, for the start page.
+/// Message when the review role presses the button on a flagged artifact.
+pub const FLAGGED_ALREADY: &str = "Der Eintrag ist schon markiert und wartet auf die Prüfung.";
+
+/// Flags and leaves the page, which the user no longer sees, for the start
+/// page. The review role still sees a flagged artifact: a second press
+/// returns to it with a message instead of an error page.
 async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<NewFlag>) -> laravel::Result<Redirect> {
-    flag(user.id, &input.reference).await?.map_err(Refusal::into_error)?;
-    Ok(Redirect::to("/").with("status", FLAGGED))
+    match flag(user.id, &input.reference).await? {
+        Ok(_) => Ok(Redirect::to("/").with("status", FLAGGED)),
+        Err(Refusal::AlreadyFlagged) => Ok(Redirect::back().with("status", FLAGGED_ALREADY)),
+        Err(refusal) => Err(refusal.into_error()),
+    }
 }
 
 async fn destroy(

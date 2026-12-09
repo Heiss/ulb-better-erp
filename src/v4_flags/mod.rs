@@ -6,8 +6,10 @@
 //! including the user who flagged it. The review role lists the flagged
 //! artifacts and deletes them or lowers their class. The rules are the
 //! state machine `ulb_core::FlagState`; this module stores the state per
-//! artifact ID, writes every step into the artifact's event log with
-//! Laravel's clock and the actor, and answers which numbers a viewer may
+//! artifact ID, keeps every step with its actor and Laravel's clock in an
+//! append-only audit that only the review role reads, writes the step into
+//! the artifact's event log without naming who flagged (the reviewer's
+//! decisions name the reviewer), and answers which numbers a viewer may
 //! not see ([`hidden`]). `crate::references::resolve` calls it, so badges,
 //! the references page, links and histories hide flagged artifacts for
 //! every type; list queries of a type call [`hidden`] themselves (org
@@ -28,7 +30,7 @@ use ulb_core::events::{Actor as EventActor, NewEvent, PLATFORM};
 use ulb_core::reference::RefId;
 use ulb_core::{AuditEvent, FlagError, FlagState, InformationClass, Viewer};
 
-pub use models::V4Flag;
+pub use models::{V4Flag, V4FlagAudit};
 
 use crate::models::User;
 use crate::org::load_tree;
@@ -153,20 +155,30 @@ pub async fn flagged(user_id: u64) -> laravel::Result<Result<Vec<FlagView>, Refu
         .order_by(V4Flag::id)
         .get()
         .await?;
-    let ids: Vec<u64> = rows.iter().map(|row| row.flagged_by).collect();
-    let users = User::query().filter(User::id.is_in(&ids)).get().await?;
+    let flaggers: Vec<u64> = rows.iter().map(|row| row.flagged_by).collect();
+    let users = User::query().filter(User::id.is_in(&flaggers)).get().await?;
+    let ids: Vec<RefId> = rows
+        .iter()
+        .filter_map(|row| RefId::new(&row.artifact_prefix, row.artifact_number).ok())
+        .collect();
+    // One resolve per page of IDs, not one per flag.
+    let mut badges = Vec::new();
+    for chunk in ids.chunks(ulb_core::reference::MAX_RESOLVE) {
+        badges.extend(references::resolve(user_id, chunk).await?);
+    }
     let mut views = Vec::with_capacity(rows.len());
     for row in rows {
         let Ok(id) = RefId::new(&row.artifact_prefix, row.artifact_number) else {
             continue;
         };
-        let badge = references::resolve_one(user_id, &id).await?;
+        let reference = id.to_string();
+        let badge = badges.iter().find(|badge| badge.id == reference).cloned();
         let flagged_by = users
             .iter()
             .find(|user| user.id == row.flagged_by)
             .map_or_else(|| format!("Konto {}", row.flagged_by), |user| user.name.clone());
         views.push(FlagView {
-            reference: id.to_string(),
+            reference,
             badge,
             flagged_by,
             flagged_at: row.created_at.to_string(),
@@ -253,18 +265,21 @@ async fn review(user_id: u64, reference: &str, lower_to: Option<&str>) -> larave
     let Ok(id) = reference.trim().parse::<RefId>() else {
         return Ok(Err(Refusal::NotFound));
     };
-    let class = match lower_to {
-        None => None,
-        Some(text) => match text.parse::<InformationClass>() {
-            Ok(class) if lower_choices(&id).contains(&class) => Some(class),
-            _ => return Ok(Err(Refusal::Class(text.to_owned()))),
-        },
-    };
     locked(async || {
         let Some(mut row) = row_of(&id).await? else {
             return Ok(Err(Refusal::NotFound));
         };
         let state = state_of(&row);
+        if !matches!(state, FlagState::Flagged { .. }) {
+            return Ok(Err(Refusal::NotFound));
+        }
+        let class = match lower_to {
+            None => None,
+            Some(text) => match text.parse::<InformationClass>() {
+                Ok(class) if lower_choices(&id).contains(&class) => Some(class),
+                _ => return Ok(Err(Refusal::Class(text.to_owned()))),
+            },
+        };
         let step = match class {
             None => state.delete(viewer),
             Some(class) => state.lower(viewer, class, crate::zones::ZONE),
@@ -299,20 +314,40 @@ async fn row_of(id: &RefId) -> laravel::Result<Option<V4Flag>> {
         .await
 }
 
-/// Writes the step into the artifact's event log, with Laravel's clock
-/// (`events::log::append`) and the acting account.
+/// Keeps the step in the audit with its actor and Laravel's clock, and in
+/// the artifact's event log. The history is read by everyone who sees the
+/// artifact, so a flag is logged as the platform's step: who flagged stays
+/// with the review role.
 async fn record(id: &RefId, event: AuditEvent) -> laravel::Result<()> {
-    let (before, after) = match event {
-        AuditEvent::Flagged { .. } => (json!({ "v4_flag": "clear" }), json!({ "v4_flag": "flagged" })),
-        AuditEvent::Deleted { .. } => (json!({ "v4_flag": "flagged" }), json!({ "v4_flag": "deleted" })),
-        AuditEvent::Lowered { to, .. } => (
+    create!(V4FlagAudit {
+        artifact_prefix: id.prefix().to_owned(),
+        artifact_number: id.number(),
+        action: event.action().to_owned(),
+        actor_id: event.actor(),
+        class: event.lowered_to().map(|class| class.label().to_owned()),
+        recorded_at: laravel::now()
+    })
+    .await?;
+    let (actor, before, after) = match event {
+        AuditEvent::Flagged { .. } => (
+            EventActor::System,
+            json!({ "v4_flag": "clear" }),
+            json!({ "v4_flag": "flagged" }),
+        ),
+        AuditEvent::Deleted { by } => (
+            EventActor::Account(by),
+            json!({ "v4_flag": "flagged" }),
+            json!({ "v4_flag": "deleted" }),
+        ),
+        AuditEvent::Lowered { by, to } => (
+            EventActor::Account(by),
             json!({ "v4_flag": "flagged" }),
             json!({ "v4_flag": "clear", "class": to.label() }),
         ),
     };
     crate::events::log::append(NewEvent {
         artifact: id.clone(),
-        actor: EventActor::Account(event.actor()),
+        actor,
         action: event.action().to_owned(),
         source: PLATFORM.to_owned(),
         occurred_at_ms: None,

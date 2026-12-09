@@ -75,13 +75,18 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
 * **Built (#116) [D]** (decided by Claude under the owner's delegation,
   overridable): the flag is stored per artifact ID in `v4_flags` (one row
   while flagged or deleted; lowering removes it), application module
-  `src/v4_flags/`. Every step is appended to the artifact's event log
-  (`v4.flagged`, `v4.lowered`, `v4.deleted`) with Laravel's clock and the
-  acting account. Enforcement is central: `references::resolve` drops
+  `src/v4_flags/`. Every step is kept with its actor and Laravel's clock
+  in the append-only `v4_flag_audits` (only the review role reads it) and
+  appended to the artifact's event log (`v4.flagged`, `v4.lowered`,
+  `v4.deleted`); the history names the reviewer's decisions but logs a
+  flag as the platform's step, so viewers of the artifact do not learn
+  who flagged. Enforcement is central: `references::resolve` drops
   hidden numbers before a type's resolver runs, so badges, the references
   page, links and histories of every type hide a flagged artifact; list
-  and detail queries of a type call `v4_flags::hidden` (org units:
-  `org.units.index` and every `/api/org/units/{id}` command).
+  and detail queries of a type call `v4_flags::hidden`. Org units: a
+  flag hides the unit and its whole subtree (`org::hidden_by_flag`) in
+  badges, `org.units.index`, every `/api/org/units/{id}` command, as a
+  new parent (404) and as the team name of a space (`null`).
   * Review role = permission key `core.v4.review`, root-only; a reviewer
     holds it on the root unit (`roles:bootstrap` gives it to the
     administration).

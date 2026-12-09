@@ -12,12 +12,46 @@ mod models;
 pub mod permissions;
 mod seed;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use laravel::db;
 use ulb_core::org::{Kind, OrgError, OrgTree, Share, Unit, UnitId};
 
 pub use console::unit_by_ref;
 pub use models::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 pub use seed::organisation;
+
+/// Units hidden from `user_id` by a flag "möglicherweise V4" (#116): every
+/// flagged unit the user may not see and every unit below it, because a
+/// unit's place in the chart is part of what the flag hides.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn hidden_by_flag(user_id: u64) -> laravel::Result<BTreeSet<u64>> {
+    let units = OrgUnit::all().await?;
+    let ids: Vec<u64> = units.iter().map(|unit| unit.id).collect();
+    let flagged = crate::v4_flags::hidden(user_id, "ORG", &ids).await?;
+    if flagged.is_empty() {
+        return Ok(flagged);
+    }
+    let parents: BTreeMap<u64, Option<u64>> = units.iter().map(|unit| (unit.id, unit.parent_id)).collect();
+    Ok(ids
+        .into_iter()
+        .filter(|id| {
+            // At most one step per unit, so a damaged row cannot loop.
+            let mut current = Some(*id);
+            for _ in 0..=parents.len() {
+                let Some(unit) = current else { return false };
+                if flagged.contains(&unit) {
+                    return true;
+                }
+                current = parents.get(&unit).copied().flatten();
+            }
+            false
+        })
+        .collect())
+}
 
 /// Loads every kind, unit and share into a validated tree. The tables hold
 /// a few hundred rows even for a large organisation.

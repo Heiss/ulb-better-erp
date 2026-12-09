@@ -13,7 +13,7 @@ use ulb_core::space as rules;
 
 use super::{
     Space, SpaceSection, class_of, create_space, detail, locked, rejected, require_manager, require_visible, summary,
-    visible_spaces, zone,
+    teams_shown_to, visible_spaces, zone,
 };
 use crate::org::OrgUnit;
 use crate::registry::{Call, Command, CommandFuture, Method};
@@ -209,10 +209,7 @@ fn parse_class(text: &str) -> laravel::Result<InformationClass> {
 fn index(call: Call) -> CommandFuture {
     Box::pin(async move {
         let spaces = visible_spaces(call.user.id).await?;
-        let teams = OrgUnit::query()
-            .filter(OrgUnit::id.is_in(spaces.iter().map(|space| space.team_id).collect::<Vec<_>>()))
-            .get()
-            .await?;
+        let teams = teams_shown_to(call.user.id, spaces.iter().map(|space| space.team_id).collect()).await?;
         Ok(json!(
             spaces.iter().map(|space| summary(space, &teams)).collect::<Vec<_>>()
         ))
@@ -223,7 +220,7 @@ fn show(call: Call) -> CommandFuture {
     Box::pin(async move {
         let SpaceRef { space_id } = call.input()?;
         let space = require_visible(call.user.id, space_id).await?;
-        detail(&space).await
+        detail(call.user.id, &space).await
     })
 }
 
@@ -235,7 +232,7 @@ fn store(call: Call) -> CommandFuture {
         OrgUnit::find(input.team_id).await?.or_abort(404)?;
         require_manager(call.user.id, input.team_id).await?;
         let space = create_space(input.team_id, &input.name, class).await?;
-        detail(&space).await
+        detail(call.user.id, &space).await
     })
 }
 
@@ -261,7 +258,7 @@ fn update_space(call: Call) -> CommandFuture {
             Ok(space)
         })
         .await?;
-        detail(&space).await
+        detail(call.user.id, &space).await
     })
 }
 

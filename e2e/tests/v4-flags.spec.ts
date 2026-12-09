@@ -13,7 +13,8 @@ import { expect, test } from './fixtures';
 // Acceptance criterion of issue #116 (SEC-06): a user flags an artifact
 // "möglicherweise V4", it disappears for another user, the reviewer sees it
 // and lowers it, then it is visible again. Organisation units are the
-// artifact type; each project flags its own unit that no other spec uses.
+// artifact type; the reviewer (administration) creates a fresh unit per run,
+// so no other spec ever sees it hidden.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -22,6 +23,8 @@ const auth = resolve(here, '../.auth');
 interface Unit {
     id: number;
     name: string;
+    parent_id: number | null;
+    kind_id: number;
 }
 
 /** A further local account through `user:create`, as account.ts does for the e2e account. */
@@ -54,12 +57,18 @@ async function signIn(browser: Browser, baseURL: string | undefined, account: { 
     return page;
 }
 
-async function unit(page: Page, name: string): Promise<Unit> {
-    const response = await page.request.get('/api/org/units', { headers: { accept: 'application/json' } });
-    expect(response.ok()).toBe(true);
-    const found = ((await response.json()) as Unit[]).find((candidate) => candidate.name === name);
-    expect(found, `unit ${name} is seeded and visible`).toBeDefined();
-    return found!;
+/** A new unit below the root, created by `page`'s account through the same command MCP uses. */
+async function newUnit(page: Page, name: string): Promise<Unit> {
+    const chart = await page.request.get('/api/org/units', { headers: { accept: 'application/json' } });
+    const units = (await chart.json()) as Unit[];
+    const root = units.find((candidate) => candidate.parent_id === null)!;
+    const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
+    const response = await page.request.post('/api/org/units', {
+        data: { parent_id: root.id, kind_id: units.find((u) => u.name === 'Stabsreferat')!.kind_id, name },
+        headers: { 'X-XSRF-TOKEN': decodeURIComponent(token), Accept: 'application/json' },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()) as Unit;
 }
 
 async function expectAccessible(page: Page) {
@@ -73,12 +82,12 @@ test.beforeAll(() => {
 
 test('a flagged artifact disappears for others until the reviewer lowers it', async ({ page, browser }, testInfo) => {
     const baseURL = testInfo.project.use.baseURL;
-    const target = await unit(page, testInfo.project.name === 'phone' ? 'Dezernat 1' : 'Stabsreferat');
-    const ref = `ORG-${target.id}`;
     const other = await signIn(browser, baseURL, newAccount('Andere'));
     const reviewerAccount = newAccount('Pruefung');
     cli(['roles:bootstrap', reviewerAccount.email]);
     const reviewer = await signIn(browser, baseURL, reviewerAccount);
+    const target = await newUnit(reviewer, `Prüfeinheit ${testInfo.project.name} ${randomBytes(3).toString('hex')}`);
+    const ref = `ORG-${target.id}`;
 
     await other.goto(`/references/${ref}`);
     await expect(other.getByRole('heading', { level: 1 })).toHaveText(`${ref} ${target.name}`);

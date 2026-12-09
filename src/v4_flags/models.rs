@@ -17,3 +17,15 @@ pub struct V4Flag {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
+
+/// One step of the flag with its actor and Laravel's time; only inserted.
+#[model(table = "v4_flag_audits")]
+pub struct V4FlagAudit {
+    pub id: u64,
+    pub artifact_prefix: String,
+    pub artifact_number: u64,
+    pub action: String,
+    pub actor_id: u64,
+    pub class: Option<String>,
+    pub recorded_at: Timestamp,
+}

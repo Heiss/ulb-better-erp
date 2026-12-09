@@ -8,7 +8,7 @@ use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
 use app::references::{ArtifactType, Badge, Lookup, ResolveFuture};
 use app::roles::{Role, RoleAssignment, RolePermission};
-use app::v4_flags::{REVIEW, V4Flag};
+use app::v4_flags::{REVIEW, V4Flag, V4FlagAudit};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -47,6 +47,7 @@ fn fixture(lookup: Lookup) -> ResolveFuture {
 struct Org {
     root: OrgUnit,
     child: OrgUnit,
+    grandchild: OrgUnit,
     reviewer: User,
 }
 
@@ -70,6 +71,13 @@ async fn org() -> Org {
         parent_id: Some(root.id),
         kind_id: kind.id,
         name: "Abteilung"
+    })
+    .await
+    .unwrap();
+    let grandchild = create!(OrgUnit {
+        parent_id: Some(child.id),
+        kind_id: kind.id,
+        name: "Team"
     })
     .await
     .unwrap();
@@ -99,7 +107,12 @@ async fn org() -> Org {
     })
     .await
     .unwrap();
-    Org { root, child, reviewer }
+    Org {
+        root,
+        child,
+        grandchild,
+        reviewer,
+    }
 }
 
 async fn user() -> User {
@@ -246,23 +259,41 @@ async fn every_step_is_in_the_event_log_with_the_framework_time_and_the_actor(ap
     post(&app, &flagger, "/api/v4-flags", json!({ "reference": "VF-4" })).await;
     post(&app, &org.reviewer, "/api/v4-flags/VF-4/delete", json!({})).await;
 
+    let audit = V4FlagAudit::query().order_by(V4FlagAudit::id).get().await.unwrap();
+    let steps: Vec<(&str, u64, Option<&str>)> = audit
+        .iter()
+        .map(|a| (a.action.as_str(), a.actor_id, a.class.as_deref()))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("v4.flagged", flagger.id, None),
+            ("v4.lowered", org.reviewer.id, Some("V1")),
+            ("v4.flagged", flagger.id, None),
+            ("v4.deleted", org.reviewer.id, None),
+        ]
+    );
+    let now = laravel::now().timestamp().as_millisecond();
+    for step in &audit {
+        let at = step.recorded_at.as_millisecond();
+        assert!(at >= before && at <= now, "Laravel's clock");
+    }
+
+    // The artifact's history shows the steps, but not who flagged.
     let events = events_of(4).await;
     let steps: Vec<(&str, Option<u64>)> = events.iter().map(|e| (e.action.as_str(), e.actor_id)).collect();
     assert_eq!(
         steps,
         [
-            ("v4.flagged", Some(flagger.id)),
+            ("v4.flagged", None),
             ("v4.lowered", Some(org.reviewer.id)),
-            ("v4.flagged", Some(flagger.id)),
+            ("v4.flagged", None),
             ("v4.deleted", Some(org.reviewer.id)),
         ]
     );
     for event in &events {
         let at = event.recorded_at.as_millisecond();
-        assert!(
-            at >= before && at <= laravel::now().timestamp().as_millisecond(),
-            "Laravel's clock"
-        );
+        assert!(at >= before && at <= now, "Laravel's clock");
     }
     assert_eq!(
         events[1].after.as_ref().map(|after| after.0.clone()),
@@ -329,6 +360,15 @@ async fn the_reviewer_lists_flags_and_lowers_one_which_is_visible_again(app: App
             .0,
         404
     );
+    // Lowering what is not flagged is 404 too, whatever the class.
+    for (reference, class) in [("VF-7", "V1"), ("VF-7", "V3"), ("XX-1", "V1"), ("nonsense", "V1")] {
+        let path = format!("/api/v4-flags/{reference}/lower");
+        assert_eq!(
+            post(&app, &org.reviewer, &path, json!({ "class": class })).await.0,
+            404,
+            "{reference}"
+        );
+    }
     // Flagging a deleted artifact is refused like a hidden one.
     assert_eq!(
         post(&app, &flagger, "/api/v4-flags", json!({ "reference": "VF-6" }))
@@ -415,12 +455,52 @@ async fn a_flagged_unit_leaves_the_chart_and_the_root_cannot_be_flagged(app: App
             .collect()
     };
     let (_, chart) = get(&app, &flagger, "/api/org/units").await;
-    assert_eq!(ids(&chart), [org.root.id]);
+    assert_eq!(ids(&chart), [org.root.id], "the flagged unit and the unit below it");
     let path = format!("/api/org/units/{}", org.child.id);
     assert_eq!(get(&app, &flagger, &path).await.0, 404);
     let (_, chart) = get(&app, &org.reviewer, "/api/org/units").await;
-    assert_eq!(ids(&chart), [org.root.id, org.child.id]);
+    assert_eq!(ids(&chart), [org.root.id, org.child.id, org.grandchild.id]);
     assert_eq!(get(&app, &org.reviewer, &path).await.0, 200);
+}
+
+#[laravel::test]
+async fn a_unit_below_a_flagged_one_is_hidden_with_it_and_cannot_be_a_parent(app: Application) {
+    let org = org().await;
+    let flagger = user().await;
+    let grandchild = format!("ORG-{}", org.grandchild.id);
+    assert_eq!(
+        badges(&app, &flagger, &grandchild).await,
+        std::slice::from_ref(&grandchild)
+    );
+    post(
+        &app,
+        &flagger,
+        "/api/v4-flags",
+        json!({ "reference": format!("ORG-{}", org.child.id) }),
+    )
+    .await;
+
+    assert!(
+        badges(&app, &flagger, &grandchild).await.is_empty(),
+        "the subtree is hidden"
+    );
+    let path = format!("/api/org/units/{}", org.grandchild.id);
+    assert_eq!(get(&app, &flagger, &path).await.0, 404);
+    assert_eq!(
+        badges(&app, &org.reviewer, &grandchild).await,
+        std::slice::from_ref(&grandchild)
+    );
+
+    // A hidden unit is refused as a new parent, before any rights check.
+    let body = json!({ "parent_id": org.child.id, "kind_id": org.child.kind_id, "name": "Neu" });
+    assert_eq!(post(&app, &flagger, "/api/org/units", body).await.0, 404);
+    let response = app
+        .patch(format!("/api/org/units/{}", org.root.id))
+        .acting_as(&flagger)
+        .header("accept", "application/json")
+        .json(json!({ "parent_id": org.child.id }))
+        .await;
+    assert_eq!(response.status().as_u16(), 404);
 }
 
 #[laravel::test]
@@ -458,9 +538,65 @@ async fn the_forms_flag_and_review_like_the_commands(app: Application) {
         .acting_as(&flagger)
         .form([("reference", "VF-10")])
         .await;
+    // The reviewer still sees it: a second press returns with a message, no error page.
+    app.post("/v4-flags")
+        .acting_as(&org.reviewer)
+        .from("/references/VF-10")
+        .form([("reference", "VF-10")])
+        .await
+        .assert_redirect_to("/references/VF-10");
     app.post("/v4-flags/VF-10/delete")
         .acting_as(&org.reviewer)
         .await
         .assert_redirect_to("/v4-flags");
     assert_eq!(V4Flag::all().await.unwrap()[0].state, "deleted");
+}
+
+#[laravel::test]
+async fn a_space_does_not_name_its_flagged_team(app: Application) {
+    let org = org().await;
+    let kind = create!(OrgUnitKind {
+        key: "team",
+        label: "Team",
+        isolated: false,
+        owns_services: true
+    })
+    .await
+    .unwrap();
+    let team = create!(OrgUnit {
+        parent_id: Some(org.root.id),
+        kind_id: kind.id,
+        name: "Geheimes Team"
+    })
+    .await
+    .unwrap();
+    let member = user().await;
+    create!(OrgUnitMember {
+        org_unit_id: team.id,
+        user_id: member.id
+    })
+    .await
+    .unwrap();
+    let space = app::spaces::create_space(team.id, "Raum", InformationClass::V2)
+        .await
+        .unwrap();
+    let path = format!("/api/spaces/{}", space.id);
+    assert_eq!(get(&app, &member, &path).await.1["team"]["name"], "Geheimes Team");
+
+    post(
+        &app,
+        &member,
+        "/api/v4-flags",
+        json!({ "reference": format!("ORG-{}", team.id) }),
+    )
+    .await;
+    assert_eq!(get(&app, &member, &path).await.1["team"]["name"], Value::Null);
+    assert_eq!(
+        get(&app, &member, "/api/spaces").await.1[0]["team"]["name"],
+        Value::Null
+    );
+    assert_eq!(
+        get(&app, &org.reviewer, "/api/spaces").await.1[0]["team"]["name"],
+        "Geheimes Team"
+    );
 }
