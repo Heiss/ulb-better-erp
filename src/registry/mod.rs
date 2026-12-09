@@ -26,7 +26,7 @@ use laravel::prelude::*;
 use laravel::validation::Validate;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use ulb_core::registry::{self as rules, CommandSpec};
+use ulb_core::registry::{self as rules, CommandSpec, SpaceSource};
 
 pub use switches::{BundleSwitch, all_switches, set_switch, switches_of};
 
@@ -93,6 +93,60 @@ pub struct Command {
 }
 
 inventory::collect!(Command);
+
+/// What a [`SpaceOf::Object`] hook returns: the space of the addressed
+/// object, or `None` when the object belongs to no space.
+pub type SpaceFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<u64>>> + Send + 'a>>;
+
+/// How a bundle command finds the space whose switch decides (#205).
+#[derive(Debug, Clone, Copy)]
+pub enum SpaceOf {
+    /// The path parameter `{space_id}`; the command still checks that its
+    /// object lies in that space (else `404`).
+    Path,
+    /// Loads the object the input addresses and returns its space. Runs
+    /// before the switch check and the command, so it answers `404` both
+    /// for an unknown object and for one the caller may not see; otherwise
+    /// the switch refusal would tell them it exists.
+    Object(for<'a> fn(&'a Call) -> SpaceFuture<'a>),
+    /// Touches no object of a space; only the instance switch counts. The
+    /// start check refuses it for a command that takes an object id.
+    Instance,
+}
+
+impl SpaceOf {
+    /// What the core's rules check about it.
+    #[must_use]
+    pub const fn source(self) -> SpaceSource {
+        match self {
+            Self::Path => SpaceSource::Path,
+            Self::Object(_) => SpaceSource::Object,
+            Self::Instance => SpaceSource::Instance,
+        }
+    }
+}
+
+/// How the bundle command `command` finds its space. Every command of a
+/// bundle has exactly one, the core's commands none (start check). Lives
+/// next to the command, registered with `inventory::submit!` like it.
+#[derive(Debug)]
+pub struct CommandSpace {
+    /// The command's name.
+    pub command: &'static str,
+    /// Where its space comes from.
+    pub space: SpaceOf,
+}
+
+inventory::collect!(CommandSpace);
+
+/// The space declaration of the command called `name`.
+#[must_use]
+pub fn space_of(name: &str) -> Option<SpaceOf> {
+    inventory::iter::<CommandSpace>
+        .into_iter()
+        .find(|declared| declared.command == name)
+        .map(|declared| declared.space)
+}
 
 /// A bundle's page routes, registered under the bundle's own prefix and
 /// switch: when the bundle is off for the instance (or the route's
@@ -251,6 +305,11 @@ pub fn check() -> Result<(), String> {
     let keys: Vec<&str> = bundles.iter().map(|bundle| bundle.key).collect();
     let specs: Vec<CommandSpec> = commands().into_iter().map(spec).collect();
     problems.extend(rules::check(&specs, &keys).iter().map(ToString::to_string));
+    let sources: Vec<(&str, SpaceSource)> = inventory::iter::<CommandSpace>
+        .into_iter()
+        .map(|declared| (declared.command, declared.space.source()))
+        .collect();
+    problems.extend(rules::check_spaces(&specs, &sources).iter().map(ToString::to_string));
     let views: Vec<(&str, &str)> = views().iter().map(|views| (views.bundle, views.prefix)).collect();
     problems.extend(rules::check_views(&views, &keys).iter().map(ToString::to_string));
     problems.extend(crate::references::problems(&keys));
@@ -282,23 +341,33 @@ pub fn routes(route: &mut Router) {
 }
 
 /// Runs a command for `user`: refuses (`403`) when its bundle is switched
-/// off for the instance or for the input's space, then calls it. REST and
-/// MCP both come here.
+/// off for the instance or for the command's space (path, or the object's
+/// space through its hook, #205), then calls it. REST and MCP both come
+/// here.
 ///
 /// # Errors
 ///
-/// The refusal, or the command's own error.
+/// The refusal, the hook's `404`, or the command's own error.
 pub async fn execute(command: &'static Command, user: User, input: Map<String, Value>) -> laravel::Result<Value> {
-    let on = command.bundle == rules::CORE
-        || rules::is_on(
-            command.bundle,
-            rules::space_of(&input),
-            &switches_of(command.bundle).await?,
-        );
-    if !on {
-        return Err(switched_off(command.bundle));
+    let call = Call { user, input };
+    if command.bundle != rules::CORE {
+        let space = match space_of(command.name) {
+            Some(SpaceOf::Path) => rules::space_of(&call.input),
+            Some(SpaceOf::Object(find)) => find(&call).await?,
+            Some(SpaceOf::Instance) => None,
+            // The start check refuses this; never run unchecked.
+            None => {
+                return Err(laravel::abort_with(
+                    500,
+                    format!("command `{}` declares no space", command.name),
+                ));
+            }
+        };
+        if !rules::is_on(command.bundle, space, &switches_of(command.bundle).await?) {
+            return Err(switched_off(command.bundle));
+        }
     }
-    (command.run)(Call { user, input }).await
+    (command.run)(call).await
 }
 
 /// The refusal for a switched-off bundle; tests compare against its text.

@@ -4,7 +4,7 @@ title: Registry, REST and MCP parity
 description: How bundles register commands, views and switches; how REST and MCP call the same command with the caller's rights; the MCP endpoint (issue 13).
 tags: [architecture, registry, mcp, rest, switches, core]
 status: draft
-generated: { by: claude-code/opus-5.5, at: 2026-12-08T19:45:00Z }
+generated: { by: claude-code/opus-5.5, at: 2026-12-09T12:10:00Z }
 sources:
   - id: mcp-changelog
     resource: https://modelcontextprotocol.io/specification/2026-07-28/changelog.md
@@ -61,11 +61,17 @@ Decided by Claude under the owner's delegation; overridable.
   can only switch off. The core (`core`) has no switch. Commands of a
   switched-off bundle answer `403` "bundle `x` is switched off" on both
   doors, also for a call of the unlisted MCP tool (same refusal as REST
-  instead of "unknown tool"). The space is the path parameter
-  `{space_id}`: a command whose input has `space_id` must take it from the
-  path (start check), so a caller cannot leave it out to pass a space
-  switch; the command checks that its resource lies in that space (else
-  `404`). Spaces: [spaces](/architecture/spaces.md); bundles call `spaces::require_visible`. `tools/list` reflects only instance
+  instead of "unknown tool"). Every bundle command declares how its space
+  is found, next to the command: `inventory::submit!(CommandSpace {
+  command, space })` with `SpaceOf::Path` (the path parameter
+  `{space_id}`), `SpaceOf::Object(hook)` (the hook loads the addressed
+  object and returns its space or `None`; it answers `404` for an unknown
+  or invisible object, before the switch check, so the refusal reveals
+  nothing) or `SpaceOf::Instance` (only the instance switch). Core
+  commands declare none [D] (#205). A command whose input has `space_id`
+  must take it from the path (start check), so a caller cannot leave it
+  out to pass a space switch; the command checks that its resource lies in
+  that space (else `404`). Spaces: [spaces](/architecture/spaces.md); bundles call `spaces::require_visible`. `tools/list` reflects only instance
   switches (the endpoint is stateless and knows no current space).
 * **Views:** a bundle registers its pages as `Views { bundle, prefix,
   routes }`; every route lives under its prefix and answers `404` while the
@@ -78,7 +84,12 @@ Decided by Claude under the owner's delegation; overridable.
   /api/registry`) lists bundles, switches and commands for every
   signed-in account.
 * **Start check:** wrong keys, dependencies, names, paths, schemas or view
-  prefixes stop the application at boot (`registry::check`).
+  prefixes stop the application at boot (`registry::check`). Space
+  declarations (`ulb_core::registry::check_spaces`, #205): every bundle
+  command has exactly one, the core none; `Path` exactly when the path has
+  `{space_id}`; `Instance` refused when the command takes an object id (a
+  path parameter, or an input field `id` or `*_id`) [D]; `Object` needs
+  such an id.
 
 # MCP endpoint [D]
 
@@ -112,6 +123,8 @@ Decided by Claude under the owner's delegation; overridable.
 | R10 | The schema marks a field optional that the command needs; MCP clients leave it out and get `422` | `every_needed_field_is_declared_required` calls every command with exactly the required fields; a refusal for a missing or undeclared field fails |
 | R11 | An input relies on request-level `authorize`, which `Call::valid` cannot run without an HTTP request | Rights checks only in `run`; `no_input_relies_on_request_authorization` scans `src/` |
 | R12 | A tool result breaks MCP clients: `structuredContent` must be an object | Only object values go into `structuredContent`, lists and empty results stay in the text block; the shared test helper asserts it for every call |
+| R13 | A command addresses an object by its own id (`/api/tickets/{ticket}`) and passes the switch of the object's space (security audit 2026-12-09, #205) | Every bundle command declares `Path`, `Object(hook)` or `Instance`; start check refuses a missing declaration and `Instance` with an object id; `execute` asks the hook; test `a_space_switch_blocks_commands_on_objects_of_that_space` (REST + MCP) |
+| R14 | The same gap for views: a view route with an object parameter but no `{space_id}` is checked only against the instance switch | Open, #216 |
 | R4 | Tool list leaks commands of switched-off bundles | Not listed; calling them returns the switch refusal |
 | R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
 | R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |
