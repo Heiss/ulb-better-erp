@@ -12,6 +12,8 @@ crates/xtask/src/main.rs 0
 # 11 lines are closures inside the generated refresh/update_values and the
 # Model::META timestamp entries, which no successful call reaches.
 src/org/models.rs 0
+# Starts the binary's own `migrate` under the lock; run twice at once in the E2E job (MIG-06).
+src/migrations/console.rs 0
 # Thin shell around gh, git and the clock; the queue logic is tested with fakes.
 crates/xtask/src/queue/shell.rs 0
 # Command wrappers and shell glue: they read files, start gh and git, and run

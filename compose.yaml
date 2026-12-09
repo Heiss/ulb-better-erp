@@ -71,7 +71,7 @@ services:
 
     migrate:
         <<: *app
-        command: [migrate, --force]
+        command: [migrate:safe]
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:
