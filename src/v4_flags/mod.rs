@@ -22,7 +22,7 @@ mod page;
 
 use std::collections::BTreeSet;
 
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use serde::Serialize;
 use serde_json::json;
@@ -31,6 +31,8 @@ use ulb_core::reference::RefId;
 use ulb_core::{AuditEvent, FlagError, FlagState, InformationClass, Viewer};
 
 pub use models::{V4Flag, V4FlagAudit};
+
+use crate::events::log::ArtifactEvent;
 
 use crate::models::User;
 use crate::org::load_tree;
@@ -345,8 +347,20 @@ async fn record(id: &RefId, event: AuditEvent) -> laravel::Result<()> {
             json!({ "v4_flag": "clear", "class": to.label() }),
         ),
     };
+    // A type with scopes (#148) logs every event in the artifact's current
+    // scope; without an earlier event there is none, and the audit alone
+    // keeps the step.
+    let scope = if crate::events::log::scopes::of(id.prefix()).is_some() {
+        match current_scope(id).await? {
+            Some(scope) => Some(scope),
+            None => return Ok(()),
+        }
+    } else {
+        None
+    };
     crate::events::log::append(NewEvent {
         artifact: id.clone(),
+        scope,
         actor,
         action: event.action().to_owned(),
         source: PLATFORM.to_owned(),
@@ -358,6 +372,23 @@ async fn record(id: &RefId, event: AuditEvent) -> laravel::Result<()> {
     .await?
     .map_err(|error| laravel::abort_with(500, error.to_string()))?;
     Ok(())
+}
+
+/// The scope the artifact is in after its last event, if any.
+async fn current_scope(id: &RefId) -> laravel::Result<Option<String>> {
+    let last = ArtifactEvent::query()
+        .filter(ArtifactEvent::artifact_prefix.eq(id.prefix()) & ArtifactEvent::artifact_number.eq(id.number()))
+        .order_by(ArtifactEvent::id.desc())
+        .first()
+        .await?;
+    Ok(last.and_then(|last| {
+        ulb_core::events::scope_after(
+            &last.action,
+            last.scope.as_deref(),
+            last.after.as_ref().map(|Json(value)| value),
+        )
+        .map(ToOwned::to_owned)
+    }))
 }
 
 /// Runs a change under one transaction-level lock, so two flags of the

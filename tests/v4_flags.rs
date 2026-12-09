@@ -4,6 +4,7 @@
 //! machine is tested in `crates/core/src/v4_flag.rs`.
 
 use app::events::log::ArtifactEvent;
+use app::events::log::scopes::{ScopeFuture, ScopeLookup, ScopedType};
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
 use app::references::{ArtifactType, Badge, Lookup, ResolveFuture};
@@ -21,6 +22,18 @@ inventory::submit! {
     ArtifactType { prefix: "VF", bundle: CORE, label: "Prüfartefakt", class: InformationClass::V2, resolve: fixture }
 }
 
+inventory::submit! {
+    ArtifactType { prefix: "VS", bundle: CORE, label: "Prüfartefakt mit Raum", class: InformationClass::V2, resolve: fixture }
+}
+
+inventory::submit! {
+    ScopedType { prefix: "VS", visible: every_scope }
+}
+
+fn every_scope(lookup: ScopeLookup) -> ScopeFuture {
+    Box::pin(async move { Ok(lookup.scopes) })
+}
+
 fn fixture(lookup: Lookup) -> ResolveFuture {
     Box::pin(async move {
         Ok(lookup
@@ -34,7 +47,7 @@ fn fixture(lookup: Lookup) -> ResolveFuture {
                     Badge {
                         title: format!("Eintrag {number}"),
                         summary: String::new(),
-                        url: format!("/references/VF-{number}"),
+                        url: format!("/references/X-{number}"),
                         class: InformationClass::V2,
                     },
                 )
@@ -598,5 +611,69 @@ async fn a_space_does_not_name_its_flagged_team(app: Application) {
     assert_eq!(
         get(&app, &org.reviewer, "/api/spaces").await.1[0]["team"]["name"],
         "Geheimes Team"
+    );
+}
+
+#[laravel::test]
+async fn a_type_with_scopes_logs_the_flag_in_the_current_scope(app: Application) {
+    let org = org().await;
+    let flagger = user().await;
+    let created = app::events::log::append(ulb_core::events::NewEvent {
+        artifact: "VS-1".parse().unwrap(),
+        scope: Some("space:3".to_owned()),
+        actor: ulb_core::events::Actor::Account(flagger.id),
+        action: "created".to_owned(),
+        source: ulb_core::events::PLATFORM.to_owned(),
+        occurred_at_ms: None,
+        external_id: None,
+        before: None,
+        after: Some(json!({ "title": "Eintrag" })),
+    })
+    .await
+    .unwrap();
+    assert!(created.is_ok(), "{created:?}");
+    assert_eq!(
+        post(&app, &flagger, "/api/v4-flags", json!({ "reference": "VS-1" }))
+            .await
+            .0,
+        201
+    );
+    let scoped = ArtifactEvent::query()
+        .filter(ArtifactEvent::artifact_prefix.eq("VS") & ArtifactEvent::action.eq("v4.flagged"))
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(scoped.scope.as_deref(), Some("space:3"));
+
+    // Without an earlier event there is no scope: only the audit keeps the step.
+    assert_eq!(
+        post(&app, &flagger, "/api/v4-flags", json!({ "reference": "VS-2" }))
+            .await
+            .0,
+        201
+    );
+    let logged = ArtifactEvent::query()
+        .filter(ArtifactEvent::artifact_prefix.eq("VS") & ArtifactEvent::artifact_number.eq(2))
+        .count()
+        .await
+        .unwrap();
+    assert_eq!(logged, 0);
+    let audited = V4FlagAudit::query()
+        .filter(V4FlagAudit::artifact_prefix.eq("VS"))
+        .count()
+        .await
+        .unwrap();
+    assert_eq!(audited, 2);
+    assert_eq!(
+        post(
+            &app,
+            &org.reviewer,
+            "/api/v4-flags/VS-1/lower",
+            json!({ "class": "V2" })
+        )
+        .await
+        .0,
+        200
     );
 }
