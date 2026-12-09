@@ -26,3 +26,30 @@ async fn a_migration_from_a_newer_version_stops_the_start(_app: Application) {
     assert!(error.to_string().contains(name), "{error}");
     assert!(error.to_string().contains("MIG-06"), "{error}");
 }
+
+// `migrate:safe` starts this binary's own `migrate --force`. Under test the
+// binary is this test harness, which refuses the option `--force` and exits
+// non-zero: the command then reports the failed child. The real migration
+// under the lock runs twice at once in the E2E job's start step.
+
+#[laravel::test]
+async fn migrate_safe_runs_the_child_under_the_lock_and_reports_its_failure(app: Application) {
+    app.command("migrate:safe")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("migrate failed");
+}
+
+#[laravel::test]
+async fn migrate_safe_refuses_a_database_of_a_newer_version_before_migrating(app: Application) {
+    let name = "2099_01_01_000000_from_a_newer_version";
+    db::query!("INSERT INTO migrations (migration, batch) VALUES ({name}, 99)")
+        .statement()
+        .await
+        .unwrap();
+    app.command("migrate:safe")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains(name)
+        .assert_error_output_missing("migrate failed");
+}
