@@ -1,0 +1,71 @@
+{
+    "name": "room-for-cadence",
+    "goal": "A team member books a room for a cadence meeting and checks it in the calendar.",
+    "goals": [
+        "Find a free room in the building",
+        "Book it for the replenishment meeting",
+        "See the booking in the calendar view"
+    ],
+    "requirements": ["ERP-05", "KAD-01", "KAD-05"],
+    "status": "pending",
+    "pendingOn": [68, 104, 105],
+    "persona": "staff",
+    "optimalSteps": 7,
+    "pagesNeeded": 3,
+    "steps": [
+        {
+            "navigate": "/facilities"
+        },
+        {
+            "press": "facilities.building:B-1"
+        },
+        {
+            "fill": {
+                "field": "facilities.date",
+                "value": "2027-01-12"
+            }
+        },
+        {
+            "press": "facilities.room:R-104"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "facilities.book",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "facilities.book"
+        },
+        {
+            "fill": {
+                "field": "facilities.booking-purpose",
+                "value": "Replenishment"
+            }
+        },
+        {
+            "press": "facilities.confirm-booking"
+        },
+        {
+            "expect": {
+                "message": {
+                    "kind": "status",
+                    "text": "Raum gebucht."
+                }
+            }
+        },
+        {
+            "press": "shell.nav:calendar"
+        },
+        {
+            "expect": {
+                "page": "calendar/Show",
+                "action": {
+                    "id": "calendar.event:replenishment"
+                }
+            }
+        }
+    ]
+}
