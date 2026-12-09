@@ -24,7 +24,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
 | E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
 | Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards (without `src/zones/`) plus one job that mutates `src/zones/` in the V3 build against its unit tests and `tests/zones_v3.rs`, then `cargo xtask mutation-gate` on the merged reports |
-| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image ([image](/ops/docker.md)) |
+| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image, Trivy on image and repository, CycloneDX SBOM as artifact, `cargo xtask compose-limits`, Compose smoke (minimal, demo twice) ([image and Compose](/ops/docker.md)) |
 | Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
@@ -169,7 +169,7 @@ refused for it, 2026-12-08). The rules themselves are in
 * **[U]** Check "Sources of decisions" (every PR names an issue with a
   `Geklärt` comment) is not built yet.
 * **[U]** Release workflow (release PR from fragments, CalVer, tag, image to
-  ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
+  ghcr.io), the load test, coverage gate (cargo-llvm-cov 90 % lines /
   85 % branches) are not built yet; they follow in their own PRs. The
   accessibility check (axe-core) runs in the E2E job since the shell
   (`e2e/tests/shell.spec.ts`).
