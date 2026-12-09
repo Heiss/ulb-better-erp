@@ -276,6 +276,9 @@ jobs:
                     echo "::error::The release bundle contains the test-env UI bridge; it must only be built with VITE_TEST_ENV=1."; exit 1
                   fi
             - run: npm audit --audit-level=high
+            # Licences of the npm production dependencies against the allow list of deny.toml (#183).
+            - run: rustup show active-toolchain || rustup toolchain install
+            - run: cargo xtask npm-licenses
 
     e2e:
         name: E2E (Playwright)
@@ -567,7 +570,7 @@ jobs:
             - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
               with:
                   tool: cargo-deny
-            - run: cargo deny check advisories bans sources
+            - run: cargo deny check advisories bans sources licenses
 
     conflicts:
         name: Merge conflicts
