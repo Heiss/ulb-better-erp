@@ -1,7 +1,8 @@
 //! The second factor of zone V3: a time-based one-time password (RFC 6238,
 //! `ulb_core::zone::verify`), asked once per session. An operator enrols a
-//! person with `zone:second-factor`; without an enrolment nobody passes, so
-//! the enrolment is also the admission to zone V3 until roles (#9) exist.
+//! person with `zone:second-factor`; without an enrolment nobody passes.
+//! The admission itself is the key `zones.v3.enter` (#158): without it the
+//! page offers only signing out and takes no code, enrolled or not.
 
 use laravel::crypt::Encrypted;
 use laravel::model::{create, model, update};
@@ -12,7 +13,7 @@ use laravel::validation::{ValidRequest, invalid};
 use ulb_core::Zone;
 use ulb_core::zone::{FactorError, Secret, verify};
 
-use super::ZONE;
+use super::{ZONE, may_enter};
 use crate::models::User;
 use crate::registry::Views;
 
@@ -81,19 +82,24 @@ pub async fn enrol(user_id: u64) -> laravel::Result<Secret> {
     Ok(secret)
 }
 
-/// The page that asks for the code; `enrolled` is false when an operator
-/// has not enrolled this person, who then can only sign out.
+/// The page that asks for the code. `admitted` is false for a person
+/// without the key `zones.v3.enter`, `enrolled` when an operator has not
+/// enrolled them; in both cases they can only sign out. Whether an
+/// enrolment exists is not shown to someone without the key.
 async fn show(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Response> {
-    if session.get::<u64>(SESSION_KEY) == Some(user.id) {
+    let admitted = may_enter(user.id).await?;
+    if admitted && session.get::<u64>(SESSION_KEY) == Some(user.id) {
         return Ok(Redirect::to("/").into_response());
     }
-    let enrolled = ZoneSecondFactor::first_where(ZoneSecondFactor::user_id.eq(user.id))
-        .await?
-        .is_some();
-    Ok(
-        laravel::inertia::render("zones/SecondFactor", laravel::inertia::props! { enrolled => enrolled })
-            .into_response(),
+    let enrolled = admitted
+        && ZoneSecondFactor::first_where(ZoneSecondFactor::user_id.eq(user.id))
+            .await?
+            .is_some();
+    Ok(laravel::inertia::render(
+        "zones/SecondFactor",
+        laravel::inertia::props! { admitted => admitted, enrolled => enrolled },
     )
+    .into_response())
 }
 
 #[laravel::input]
@@ -113,11 +119,14 @@ fn throttles(user_id: u64) -> [(String, Limit); 2] {
 }
 
 /// Checks the code; on success the session holds the pass, under a new ID.
+/// A person without the key `zones.v3.enter` gets `403` before any code is
+/// looked at, so they cannot use up or probe the enrolled secret.
 async fn store(
     Authenticated(user): Authenticated<User>,
     session: Session,
     form: ValidRequest<Code>,
 ) -> laravel::Result<Redirect> {
+    laravel::abort_unless(may_enter(user.id).await?, 403)?;
     let throttles = throttles(user.id);
     for (key, limit) in &throttles {
         rate_limit::check(key, *limit).await??;

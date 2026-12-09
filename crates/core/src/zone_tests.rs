@@ -436,7 +436,7 @@ const KINDS: [PathKind; 5] = [
 fn visit(ip_allowed: bool, signed_in: bool, factor_passed: bool, path: PathKind) -> Visit {
     Visit {
         ip_allowed,
-        signed_in,
+        visitor: if signed_in { Visitor::Admitted } else { Visitor::Guest },
         factor_passed,
         path,
     }
@@ -445,8 +445,11 @@ fn visit(ip_allowed: bool, signed_in: bool, factor_passed: bool, path: PathKind)
 #[test]
 fn zone_n_lets_everything_pass() {
     for path in KINDS {
-        for bits in 0..8 {
-            let visit = visit(bits & 1 == 1, bits & 2 == 2, bits & 4 == 4, path);
+        for bits in 0..16 {
+            let mut visit = visit(bits & 1 == 1, bits & 2 == 2, bits & 4 == 4, path);
+            if bits & 8 == 8 {
+                visit.visitor = Visitor::WithoutRight;
+            }
             assert_eq!(access(Zone::N, visit), Access::Pass);
         }
     }
@@ -482,4 +485,145 @@ fn zone_v3_asks_the_second_factor_once_signed_in() {
     assert_eq!(v3(true, false, PathKind::Factor), Access::Pass);
     assert_eq!(v3(true, false, PathKind::SignIn), Access::Pass);
     assert_eq!(v3(true, false, PathKind::Health), Access::Pass);
+}
+
+#[test]
+fn zone_v3_refuses_outside_addresses_whether_admitted_or_not() {
+    for path in KINDS {
+        let not_admitted = Visit {
+            visitor: Visitor::WithoutRight,
+            ..visit(false, true, true, path)
+        };
+        let expected = if path == PathKind::Health {
+            Access::Pass
+        } else {
+            Access::Refuse
+        };
+        assert_eq!(access(Zone::V3, not_admitted), expected, "{path:?}");
+    }
+}
+
+#[test]
+fn zone_v3_lets_a_person_without_the_right_only_sign_out() {
+    for factor in [false, true] {
+        let v3 = |path| {
+            access(
+                Zone::V3,
+                Visit {
+                    visitor: Visitor::WithoutRight,
+                    ..visit(true, true, factor, path)
+                },
+            )
+        };
+        assert_eq!(v3(PathKind::Page), Access::AskFactor, "factor {factor}");
+        assert_eq!(v3(PathKind::Api), Access::Refuse, "factor {factor}");
+        assert_eq!(v3(PathKind::Factor), Access::Pass, "factor {factor}");
+        assert_eq!(v3(PathKind::SignIn), Access::Pass, "factor {factor}");
+        assert_eq!(v3(PathKind::Health), Access::Pass, "factor {factor}");
+    }
+    for path in KINDS {
+        assert_eq!(
+            access(Zone::V3, visit(true, false, true, path)),
+            Access::Pass,
+            "guest {path:?}"
+        );
+    }
+}
+
+// --- Admission (#158)
+
+mod admission {
+    use std::collections::BTreeSet;
+
+    use super::super::{ENTER_V3, may_enter_v3};
+    use crate::org::roles::{Actor, Grant};
+    use crate::org::{Kind, OrgTree, Unit, UnitId};
+
+    const ROOT: UnitId = 1;
+    const TEAM: UnitId = 2;
+    const INSTITUTE: UnitId = 3;
+    const INSTITUTE_TEAM: UnitId = 4;
+
+    fn tree() -> OrgTree {
+        let kind = |key: &str, isolated| Kind {
+            key: key.into(),
+            label: key.into(),
+            isolated,
+            owns_services: false,
+        };
+        let unit = |id, parent, kind: &str| Unit {
+            id,
+            parent,
+            kind: kind.into(),
+        };
+        OrgTree::new(
+            vec![kind("root", false), kind("team", false), kind("institute", true)],
+            vec![
+                unit(ROOT, None, "root"),
+                unit(TEAM, Some(ROOT), "team"),
+                unit(INSTITUTE, Some(ROOT), "institute"),
+                unit(INSTITUTE_TEAM, Some(INSTITUTE), "team"),
+            ],
+            Vec::new(),
+        )
+        .unwrap()
+    }
+
+    fn grant(owner: UnitId, scope: UnitId, keys: &[&str]) -> Grant {
+        Grant {
+            scope,
+            owner,
+            permissions: keys.iter().map(|key| (*key).to_owned()).collect::<BTreeSet<_>>(),
+        }
+    }
+
+    fn actor(units: &[UnitId], grants: Vec<Grant>) -> Actor {
+        Actor {
+            units: units.to_vec(),
+            grants,
+        }
+    }
+
+    #[test]
+    fn the_key_is_named_as_the_issue_says() {
+        assert_eq!(ENTER_V3, "zones.v3.enter");
+        assert!(crate::org::roles::permission_key_is_valid(ENTER_V3));
+    }
+
+    #[test]
+    fn a_root_role_with_the_key_admits_for_any_scope_the_person_reaches() {
+        let tree = tree();
+        for (units, scope) in [(ROOT, ROOT), (TEAM, TEAM), (INSTITUTE_TEAM, INSTITUTE)] {
+            let holder = actor(&[units], vec![grant(ROOT, scope, &[ENTER_V3])]);
+            assert!(may_enter_v3(&holder, &tree), "scope {scope}");
+        }
+    }
+
+    #[test]
+    fn nobody_else_is_admitted() {
+        let tree = tree();
+        let cases = [
+            ("no roles", actor(&[ROOT], Vec::new())),
+            (
+                "other keys",
+                actor(&[ROOT], vec![grant(ROOT, ROOT, &["org.people.view"])]),
+            ),
+            (
+                "no longer a member of the scope",
+                actor(&[TEAM], vec![grant(ROOT, INSTITUTE, &[ENTER_V3])]),
+            ),
+            (
+                "role of an institute, not of the root",
+                actor(&[INSTITUTE], vec![grant(INSTITUTE, INSTITUTE, &[ENTER_V3])]),
+            ),
+        ];
+        for (case, person) in cases {
+            assert!(!may_enter_v3(&person, &tree), "{case}");
+        }
+        let empty = OrgTree::new(Vec::new(), Vec::new(), Vec::new()).unwrap();
+        assert!(!may_enter_v3(
+            &actor(&[ROOT], vec![grant(ROOT, ROOT, &[ENTER_V3])]),
+            &empty
+        ));
+    }
 }

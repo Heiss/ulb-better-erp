@@ -18,8 +18,13 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .collect(),
             None => Vec::new(),
         };
-        // Zone band and the link to the other zone (#16).
-        let zone = crate::zones::props(&crate::zones::settings()?, user.as_ref().map(User::account_kind));
+        // Zone band and the link to the other zone (#16, #158).
+        let settings = crate::zones::settings()?;
+        let may_enter = match &user {
+            Some(user) if crate::zones::link_needs_right(&settings) => crate::zones::may_enter(user.id).await?,
+            _ => false,
+        };
+        let zone = crate::zones::props(&settings, user.is_some(), may_enter);
         // Only what the shell shows; never the model as a whole.
         let user = user.map(|user| {
             json!({

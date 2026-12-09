@@ -20,6 +20,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 
 use crate::class::Zone;
+use crate::org::OrgTree;
+use crate::org::roles::Actor;
 
 // ---------------------------------------------------------------------------
 // IP ranges
@@ -552,13 +554,24 @@ pub enum Access {
     AskFactor,
 }
 
+/// Who sends a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visitor {
+    /// Nobody is signed in.
+    Guest,
+    /// A signed-in person without [`ENTER_V3`] ([`may_enter_v3`]).
+    WithoutRight,
+    /// A signed-in person holding [`ENTER_V3`].
+    Admitted,
+}
+
 /// The facts about one request that [`access`] decides on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Visit {
     /// The client address lies in the zone's networks.
     pub ip_allowed: bool,
-    /// Someone is signed in.
-    pub signed_in: bool,
+    /// Who asks.
+    pub visitor: Visitor,
     /// The signed-in person passed the second factor in this session.
     pub factor_passed: bool,
     /// The kind of path.
@@ -568,20 +581,48 @@ pub struct Visit {
 /// Zone N lets every request pass (its own sign-in applies). Zone V3
 /// answers the health check to everyone, refuses every other request from
 /// outside its networks, and sends a signed-in person without the second
-/// factor to the factor page (machines get `403`).
+/// factor to the factor page (machines get `403`). A signed-in person who
+/// may not enter (no [`ENTER_V3`]) gets only sign-in, sign-out and the
+/// factor page, which then offers nothing but signing out; a factor passed
+/// earlier in the session no longer counts once the right is gone.
 #[must_use]
 pub const fn access(zone: Zone, visit: Visit) -> Access {
     match zone {
         Zone::N => Access::Pass,
         Zone::V3 if matches!(visit.path, PathKind::Health) => Access::Pass,
         Zone::V3 if !visit.ip_allowed => Access::Refuse,
-        Zone::V3 if !visit.signed_in || visit.factor_passed => Access::Pass,
-        Zone::V3 => match visit.path {
-            PathKind::Health | PathKind::SignIn | PathKind::Factor => Access::Pass,
-            PathKind::Api => Access::Refuse,
-            PathKind::Page => Access::AskFactor,
+        Zone::V3 => match (visit.visitor, visit.factor_passed) {
+            (Visitor::Guest, _) | (Visitor::Admitted, true) => Access::Pass,
+            (Visitor::WithoutRight | Visitor::Admitted, _) => match visit.path {
+                PathKind::Health | PathKind::SignIn | PathKind::Factor => Access::Pass,
+                PathKind::Api => Access::Refuse,
+                PathKind::Page => Access::AskFactor,
+            },
         },
     }
+}
+/// Permission key: enter zone V3 (SEC-03, SEC-04, #158). Root-only, so
+/// only roles of the whole organisation carry it and the role "Leitung" of
+/// a unit never does. In zone N it shows the menu entry to zone V3; zone V3
+/// checks it in its own role assignments on every request.
+pub const ENTER_V3: &str = "zones.v3.enter";
+
+/// Whether `actor` may enter zone V3: some assignment of theirs, of a role
+/// owned by the root, grants [`ENTER_V3`] for its own scope by the rules of
+/// [`Actor::holds`](crate::org::roles::Actor::holds). The scope does not
+/// matter: admission is a property of the person; which data they see in
+/// zone V3 stays a question of the other keys and their scopes. The owner
+/// check repeats the root-only rule, so a stored role that slipped past it
+/// still admits nobody.
+#[must_use]
+pub fn may_enter_v3(actor: &Actor, tree: &OrgTree) -> bool {
+    let Some(root) = tree.root() else {
+        return false;
+    };
+    actor
+        .grants
+        .iter()
+        .any(|grant| grant.owner == root && actor.holds(tree, ENTER_V3, grant.scope))
 }
 
 #[cfg(test)]
