@@ -15,6 +15,22 @@ export const de = {
         toZoneV3: 'Geschützter Bereich (V3)',
         toZoneN: 'Zurück zum normalen Bereich',
         spaces: 'Räume',
+        changelog: 'Änderungen',
+        changelogNew: 'Neue Einträge',
+    },
+    changelog: {
+        title: 'Änderungen',
+        current: 'Sie nutzen Version {version}. Hier steht, was sich geändert hat und warum.',
+        development:
+            'Diese Installation ist ein Entwicklungsstand ohne veröffentlichte Version. Hier steht, was sich geändert hat und warum.',
+        empty: 'Noch keine Änderungen.',
+        coming: 'Noch nicht veröffentlicht',
+        version: 'Version {version}',
+        versionWithDate: 'Version {version} – {date}',
+        kindNew: 'Neu',
+        kindChanged: 'Geändert',
+        kindFixed: 'Behoben',
+        why: 'Warum:',
     },
     chat: {
         title: 'Chat',
