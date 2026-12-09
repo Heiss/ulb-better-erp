@@ -1,9 +1,8 @@
-//! Operator commands for the organisation: the console is the only door
-//! that makes the first manager, because the API needs one to change
-//! anything (#7), until roles (#9) bring an operator role.
+//! Operator commands for the organisation. The console trusts its
+//! operator; rights through the API come from roles (#9).
 
 use laravel::console::{Console, command};
-use laravel::model::{create, update};
+use laravel::model::create;
 
 use super::{OrgUnit, OrgUnitMember};
 use crate::identity::account::normalize_email;
@@ -27,14 +26,15 @@ pub async fn unit_by_ref(reference: &str) -> laravel::Result<Result<OrgUnit, Str
     })
 }
 
-/// Add an account to an organisation unit, optionally as its manager.
+/// Add an account to an organisation unit; with `--manages` it also gets
+/// the role "Leitung" (every key that is not root-only) for the unit.
 #[command("org:join")]
 pub async fn org_join(
     /// The account's email address.
     email: String,
     /// The unit: id or its exact, unique name.
     unit: String,
-    /// Make the account a manager of the unit and everything below it.
+    /// Give the account the role "Leitung" for the unit and everything below.
     #[arg(long)]
     manages: bool,
     console: &mut Console,
@@ -56,23 +56,20 @@ pub async fn org_join(
             .filter(OrgUnitMember::org_unit_id.eq(unit.id) & OrgUnitMember::user_id.eq(user.id))
             .first()
             .await?;
-        match existing {
-            Some(mut member) => {
-                update!(member { manages: manages }).await?;
-            }
-            None => {
-                create!(OrgUnitMember {
-                    org_unit_id: unit.id,
-                    user_id: user.id,
-                    manages: manages
-                })
-                .await?;
-            }
+        if existing.is_none() {
+            create!(OrgUnitMember {
+                org_unit_id: unit.id,
+                user_id: user.id
+            })
+            .await?;
+        }
+        if manages {
+            crate::roles::give_root_role(crate::roles::LEAD, |entry| !entry.root_only, user.id, unit.id).await?;
         }
         Ok(())
     })
     .await?;
-    let role = if manages { "manager" } else { "member" };
+    let role = if manages { "lead" } else { "member" };
     console.success(format!("`{email}` is {role} of `{}` ({}).", unit.name, unit.id));
     Ok(0)
 }

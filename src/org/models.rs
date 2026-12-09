@@ -28,15 +28,12 @@ pub struct OrgUnit {
 }
 
 /// A user working in a unit. A user may belong to several units.
-/// `manages` is the interim right to edit the unit and everything below it,
-/// until roles (#9) replace it.
+/// Membership gives sight of the unit's data; rights come from roles (#9).
 #[model(table = "org_unit_members")]
 pub struct OrgUnitMember {
     pub id: u64,
     pub org_unit_id: u64,
     pub user_id: u64,
-    #[default]
-    pub manages: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

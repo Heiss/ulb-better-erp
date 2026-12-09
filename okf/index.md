@@ -23,6 +23,7 @@ okf_version: "0.2"
 * [Integration and workflows](/architecture/integration-workflows.md) - REST API with OpenAPI, MCP, signed webhooks, own flow designer, document workflow engine
 * [Identity](/architecture/identity.md) - sign-in through OIDC, local accounts for test and demo, account kinds, sessions, red-team
 * [Organisation units and institutes](/architecture/organisation.md) - one tree, levels as data, visibility between institutes, central and decentral editing, REST endpoints
+* [Roles and permissions](/architecture/roles.md) - roles defined at run time, assigned per unit, escalation rules, RCH-02, commands
 * [References and badges](/architecture/references.md) - typed IDs like WI-405, badge resolvers per type, short info, links on both sides, no leak of hidden data
 * [Outbox](/architecture/outbox.md) - side effects (mail, GitLab, webhooks) recorded in the change's transaction, delivered by a job with retries, backoff, dedupe keys and an operator view
 * [Event log per artifact](/architecture/event-log.md) - append-only history: who, what, when, before/after; GitLab time stamps; refused by the database on change
