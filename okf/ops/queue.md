@@ -82,6 +82,15 @@ takes a build slot; it is still listed and still gets repair packages
 (from the owner's four build threads, 2026-12-08; the reference keeps
 Renovate and design studies out of its count the same way).
 
+**[D]** (from the owner's 2026-12-09 07:36 UTC remark that pull requests wait
+on their own through the merge queue): only an own pull request that needs
+work counts toward the 6; one that only waits for CI or the merge queue does
+not. Repair packages of own pull requests take no package place: all of them
+are listed, and new work still gets up to 4 packages. Same for the bundle
+gate: a `follow-up` issue, like `idea` and `in discussion`, never holds back
+a dependent bundle. Before this, four red own pull requests and core
+follow-ups left the queue with no new work although builders were free.
+
 # Bundle rules (new against the reference)
 
 * **[D]** An issue of bundle X is not buildable while an open issue of a

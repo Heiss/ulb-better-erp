@@ -180,8 +180,10 @@ fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<
     Some(new_package(entry, &partners))
 }
 
-/// At most `PACKAGE_LIMIT` packages: stage 1 first, then the own pull requests
-/// that need work, then the other entries in their order. Slices of one bundle
+/// Stage 1 first, then every own pull request that needs work, then new work
+/// in its order, at most `PACKAGE_LIMIT` packages of new work. A pull request
+/// that needs work has its own thread already, so it never holds back new
+/// work (owner, 2026-12-09). Slices of one bundle
 /// may go into several packages; the merge-conflict check of the CI catches
 /// overlap (owner, 2026-12-08).
 #[must_use]
@@ -192,17 +194,19 @@ pub fn packages_of(entries: &[Entry], pulls: &[Pull]) -> Vec<Package> {
         room,
         used: BTreeSet::new(),
     };
-    let mut packages = Vec::new();
-    let mut take = |stage_one: bool, packages: &mut Vec<Package>| {
+    let mut new_work = Vec::new();
+    let mut take = |stage_one: bool, new_work: &mut Vec<Package>| {
         for index in 0..entries.len() {
-            if packages.len() < PACKAGE_LIMIT && (entries[index].stage == 1) == stage_one {
-                packages.extend(package_at(index, entries, &mut cutting));
+            if new_work.len() < PACKAGE_LIMIT && (entries[index].stage == 1) == stage_one {
+                new_work.extend(package_at(index, entries, &mut cutting));
             }
         }
     };
-    take(true, &mut packages);
-    let free = PACKAGE_LIMIT.saturating_sub(packages.len());
-    packages.extend(own_packages(pulls).into_iter().take(free));
-    take(false, &mut packages);
+    take(true, &mut new_work);
+    let stage_one = new_work.len();
+    take(false, &mut new_work);
+    let mut packages: Vec<Package> = new_work.drain(..stage_one).collect();
+    packages.extend(own_packages(pulls));
+    packages.extend(new_work);
     packages
 }
