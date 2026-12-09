@@ -23,4 +23,5 @@ pub struct ArtifactEvent {
     pub before: Option<Json<Value>>,
     pub after: Option<Json<Value>>,
     pub fields: Json<Vec<String>>,
+    pub scope: Option<String>,
 }
