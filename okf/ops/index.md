@@ -8,6 +8,7 @@
 * [Deployment with Docker Compose](/ops/deployment.md) - The owner's requirements for images and Compose (scratch base, own CLI, secrets files, SBOM, Trivy, one-command start, demo instance) and how they meet the stack and the zones.
 * [Container image and Compose](/ops/docker.md) - How the scratch image is built and checked, the own CLI as entry point, NAME_FILE secrets, and the single-host Compose setup.
 * [Laravel for Rust](/ops/laravel.md) - Framework version, commands, conventions from the skeleton, the agent skills it ships, and the risks of a beta framework.
+* [Load test](/ops/load-test.md) - ulb-load - how to run the load test against the demo or a production-like setup, scenario files per bundle, thresholds, the CI smoke, measured results.
 * [Merge conflicts between open pull requests](/ops/merge-conflicts.md) - How the CI measures merge conflicts between open pull requests, when it fails a pull request, and the ratchet file merge-conflicts.txt.
 * [Migrations](/ops/migrations.md) - Migration IDs, append-only rule, order after the last release, hotfix rule, CI upgrade test and the start guard; ported from nova-imperium.
 * [OKF index](/ops/okf-index.md) - The index.md of every OKF directory is generated from the front matter of its pages by cargo xtask okf-index; the root index links only top pages and directories.
