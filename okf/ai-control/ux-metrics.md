@@ -1,0 +1,73 @@
+---
+type: Research
+title: UX metrics for automated scenario runs
+description: Which UX metrics the scenario tooling measures, their formulas, budgets and sources; what tooling cannot measure.
+tags: [ai-control, ux, metrics, performance, accessibility]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-09T07:40:00Z }
+sources:
+  - id: cwv
+    resource: https://web.dev/articles/defining-core-web-vitals-thresholds
+    title: web.dev - How the Core Web Vitals thresholds were defined (LCP 2.5 s / 4 s, INP 200 ms / 500 ms, CLS 0.1 / 0.25, 75th percentile)
+  - id: nng
+    resource: https://www.nngroup.com/articles/usability-metrics/
+    title: Nielsen Norman Group - Usability metrics (success, time, errors, satisfaction)
+  - id: smith
+    resource: "Smith, P. A. (1996): Towards a practical measure of hypertext usability. Interacting with Computers 8(4), 365-381"
+    title: Lostness L = sqrt((N/S - 1)^2 + (R/N - 1)^2)
+  - id: klm
+    resource: "Card, Moran, Newell (1980): The keystroke-level model for user performance time with interactive systems. CACM 23(7)"
+    title: KLM operator times
+  - id: klm-forms
+    resource: https://dl.ifip.org/IFIP-LNCS/hal-01501769v1
+    title: Katsanos et al. (2013) - KLM Form Analyzer, automated KLM for web forms
+  - id: axe
+    resource: https://playwright.dev/docs/accessibility-testing
+    title: Playwright - accessibility testing with @axe-core/playwright
+---
+
+Markers: **[D]** Claude under the owner's delegation, **[U]** unverified.
+Budgets are **[D]** starting values; they ratchet tighter, loosening needs
+the owner (like coverage floors, `okf/ops/ci.md`).
+
+# Measured per scenario run (#192)
+
+| Metric | Definition | Budget [D] | Source |
+|---|---|---|---|
+| Task success | scenario reaches its `expect` goal state; rate over runs | 100 % per scenario | [nng] |
+| Step efficiency | optimal steps / actual steps (press + fill + navigate) | >= 1.0 for scripted, >= 0.8 for explored runs | [nng] ("optimal path") |
+| Lostness | `L = sqrt((N/S - 1)^2 + (R/N - 1)^2)`; S = pages visited, N = distinct pages, R = minimum pages needed | < 0.4 | [smith]: < 0.4 not lost, > 0.5 lost |
+| Dead ends | states with no enabled action except navigation and no message | 0 | own rule (AIC-02) |
+| Disabled without way forward | disabled actions whose reason names no step the user can take now [U] heuristic | reported, no budget yet | own rule |
+| Errors | `role=alert` messages, HTTP 4xx/5xx, console errors per run | 0 unexpected | [nng] error rate |
+| Time on task | wall time of the run, excluding think time | p75 per scenario, ratchet | [nng] |
+| Predicted human time | KLM: K 0.28 s per key, P 1.1 s per point, B 0.1 s per click, H 0.4 s per hand switch, M 1.35 s per mental step | reported; compared across versions | [klm], [klm-forms] |
+| LCP | Largest Contentful Paint, `web-vitals` in the test-env build | p75 <= 2.5 s | [cwv] |
+| INP | Interaction to Next Paint | p75 <= 200 ms | [cwv] |
+| CLS | Cumulative Layout Shift | p75 <= 0.1 | [cwv] |
+| Accessibility | axe-core violations, tags WCAG 2.0-2.2 A/AA, after every step | 0 serious or critical | [axe] |
+| Server latency | p95 of the app's responses during the run | <= 300 ms [D] (TKT-04 "ohne Ladezeiten") | own |
+
+Notes:
+
+* **[U]** Secondary sources claim Google will tighten the INP "good"
+  threshold to 150 ms in 2026; no official web.dev or Chrome source was
+  found on 2026-12-09. The budget stays 200 ms until one exists.
+* CWV come from a headless browser on CI hardware: lab values, not field
+  values. They compare versions with each other, not with the CrUX data
+  of public sites.
+* Under parallel runs (AIC-05) the same metrics are taken per run; the
+  report shows how success and latency change with the number of parallel
+  users. The 2,000-user load test stays #184 (goose, no browsers).
+
+# Not measurable by tooling
+
+Satisfaction (SUS, SEQ), learnability and trust need people. The report
+says so instead of guessing; KLM is a model, not a measurement of people.
+
+# How conclusions become work (AIC-07)
+
+A broken budget or failed scenario becomes a finding with a stable
+fingerprint (scenario + metric + step); `#193` files it as a sanitised
+issue labelled `ai-finding` (AC-Q5). Claude reads the report, decides the
+fix and writes the issue's user story; the queue orders it.

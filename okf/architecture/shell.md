@@ -47,9 +47,13 @@ sources:
   Who sets the prop comes with the V3 deployment.
 * **[D]** The V3 band shows on every page of the V3 zone, the sign-in page
   included: a user must see which zone they sign in to (coordinator,
-  2026-12-08). Not built yet: pages without the shell (sign-in) do not show
-  it, and no browser test runs a V3 page. Both come with the V3 build, which
-  provides the prop (follow-up issue).
+  2026-12-08). Built in #122: a page shows the band through the shell
+  layout or renders `<ZoneBand />` itself (sign-in, second factor, error
+  page). Checked three ways: `resources/js/shell/ZoneBand.test.ts` (every
+  file in `resources/js/pages/` does one of the two), `tests/zones.rs` /
+  `tests/zones_v3.rs` (every page route shares `zone`, see
+  [zones](/architecture/zones.md)) and `e2e/tests/zone-band.v3.ts`
+  (browser, V3 build).
 * **[D]** Signed-in user and "Abmelden" (POST `/logout`) appear at the foot
   of the navigation when the shared prop `auth.user` is set (contract with
   issue 8).

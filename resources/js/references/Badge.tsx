@@ -1,8 +1,8 @@
-import { Link } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 
 import { t } from '../i18n';
 import type { BadgeInfo } from './badges';
+import { ActionButton, ActionLink } from '../ui/controls';
 import RefText from './RefText';
 
 /** An ID as a badge; a click opens its short info, "Groß öffnen" goes to its page (UX-05). */
@@ -16,16 +16,17 @@ export default function Badge({ badge }: { badge: BadgeInfo }) {
     };
     return (
         <>
-            <button
-                type="button"
+            <ActionButton
+                uiId={`references.badge:${badge.id}`}
+                label={t('references.openShort', { ref: badge.id })}
                 aria-haspopup="dialog"
-                aria-label={t('references.openShort', { ref: badge.id })}
+                expanded={open}
                 title={badge.title}
-                onClick={show}
+                onPress={show}
                 className="mx-0.5 inline-flex items-center rounded-md border border-sky-300 bg-sky-50 px-1.5 font-mono text-sm text-sky-900 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900"
             >
                 {badge.id}
-            </button>
+            </ActionButton>
             <dialog
                 ref={dialog}
                 onClose={() => setOpen(false)}
@@ -44,20 +45,19 @@ export default function Badge({ badge }: { badge: BadgeInfo }) {
                     </p>
                 )}
                 <div className="mt-4 flex justify-end gap-2">
-                    <button
-                        type="button"
-                        onClick={() => dialog.current?.close()}
+                    <ActionButton
+                        uiId={`references.close:${badge.id}`}
+                        label={t('references.close')}
+                        onPress={() => dialog.current?.close()}
                         className="rounded-md px-3 py-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                        {t('references.close')}
-                    </button>
-                    <Link
+                    />
+                    <ActionLink
+                        uiId={`references.open-full:${badge.id}`}
+                        label={t('references.openFull')}
                         href={badge.url}
-                        onClick={() => dialog.current?.close()}
+                        onPress={() => dialog.current?.close()}
                         className="rounded-md bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800"
-                    >
-                        {t('references.openFull')}
-                    </Link>
+                    />
                 </div>
             </dialog>
         </>

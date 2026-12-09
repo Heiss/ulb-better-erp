@@ -6,6 +6,7 @@ export const de = {
         closeMenu: 'Menü schließen',
         search: 'Suche',
         searchPlaceholder: 'Suchen …',
+        searchSubmit: 'Suchen',
         home: 'Start',
         assigned: 'Mir zugewiesen',
         darkMode: 'Dunkles Design',
@@ -71,6 +72,9 @@ export const de = {
         wiki: 'Wiki',
         files: 'Dateien',
         chat: 'Chat',
+    },
+    ui: {
+        busy: 'Wird gesendet …',
     },
     search: {
         title: 'Suche',

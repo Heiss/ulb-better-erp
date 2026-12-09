@@ -2,9 +2,13 @@
 //! `cargo xtask compose-limits <config.json> [budgets.json]` on
 //! `docker compose --profile demo config --format json`, and
 //! `cargo xtask compose-state <ps.json>` on
-//! `docker compose --profile demo ps -a --format json`.
+//! `docker compose --profile demo ps -a --format json`; the zone check
+//! `cargo xtask compose-zones` is [`zones`].
 
 use serde_json::Value;
+
+#[path = "compose_zones.rs"]
+pub mod zones;
 
 /// The memory limit budget in bytes, from `budgets.json`
 /// (`compose_memory_limit_bytes`).
