@@ -24,7 +24,7 @@ PostgreSQL; decided by Claude under the owner's delegation **[D]**.
 |---|---|---|---|
 | MIG-01 | A migration's ID is its file stem `YYYY_MM_DD_HHMMSS_<name>` (UTC time, `<name>` a-z, 0-9, `_`, at most 64 characters); the framework runs them in ID order and records the ID in the table `migrations`. One migration per file. | `20261114T1830-guild-ranks` (D1) | `cargo xtask check-migrations` |
 | MIG-02 | Append-only: a migration on the base of a pull request or in the last release keeps its ID and its file byte for byte; it is never moved, renamed or removed. | job "Migrations append-only" | same |
-| MIG-03 | A new migration's ID sorts after the newest migration of the last release (newest CalVer tag of all refs, version-sorted). Unreleased migrations may merge in any order. | "Streng ab Release", 2026-11-16 | same |
+| MIG-03 | A migration that is new against both the base and the last release sorts after the newest migration of that release (newest CalVer tag of all refs, version-sorted). Unreleased migrations may merge in any order. | "Streng ab Release", 2026-11-16 | same |
 | MIG-04 | A `hotfix/**` branch brings no new migration, so production always runs migrations in ID order. | O19 | same |
 | MIG-05 | CI: a fresh database migrates; a second `migrate` runs nothing; the database of the last release with demo data upgrades to the pull request's code. | upgrade test from the last release | CI job "Migrations" |
 | MIG-06 | At start and in `migrate`: a database that recorded an ID the binary does not know refuses (no downgrade); only one process migrates at a time (PostgreSQL advisory lock). | refuses unknown IDs; `BEGIN IMMEDIATE` | feature tests |
