@@ -71,6 +71,12 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     every per-file floor of `mutation-floors.txt`; the merged report kept
     30 days as artifact `mutation-report`, the source for raising floors;
     "Run workflow" runs the same complete run on any branch.
+  * A shard passes on the cargo-mutants exit codes 0, 2 (missed) and 3
+    (timeouts); the gate judges those mutants. Every `cargo mutants` call
+    ends in `|| cargo xtask mutants-exit $?`, checked by the test
+    `every_cargo_mutants_call_ends_in_mutants_exit` in
+    `crates/xtask/tests/workflows.rs` (#234: a timeout failed the night
+    before the gate).
   * Changed for Rust: cargo-mutants instead of Stryker; its own
     `--shard k/n` split instead of the reference's weighted, stable shard
     plan (scripts/mutation-shards.ts), its caches and weights, and the
