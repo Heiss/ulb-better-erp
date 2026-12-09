@@ -362,3 +362,10 @@ async fn visible_scopes(
     }
     (kind.visible)(scopes::ScopeLookup { user_id, scopes: asked }).await
 }
+
+// GDPR redaction (#149). Kept at the end of the file, so the slices that
+// extend this module do not edit the same lines.
+mod console;
+mod redact;
+
+pub use redact::{MAINTENANCE_ROLE, RedactionRefused, redact};
