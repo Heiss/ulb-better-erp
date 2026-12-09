@@ -149,6 +149,13 @@ sources:
   the Compose file, the environment of `docker inspect` or the logs. A
   named volume instead of a host directory: Docker keeps it readable for
   root only, and `up` needs no file prepared beforehand.
+* **[D]** With `APP_ENV=production` the start (every `ulb` command)
+  stops when the session cookie would not be `Secure` and the host of
+  `APP_URL` is not `localhost`, `127.0.0.1` or `::1` (#204): set `APP_URL`
+  to the `https://` address, or `SESSION_SECURE_COOKIE=true` behind a
+  TLS proxy. `docker compose up` with its loopback default still starts.
+  Rule: `ulb_core::secure_cookie`. Only `production`, as #204 asks;
+  `staging` and other names are not checked yet.
 * **[D]** Hardening of our containers: read-only root file system,
   `tmpfs` for `storage/framework` and `storage/logs`, all capabilities
   dropped, `no-new-privileges`.

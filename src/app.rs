@@ -45,6 +45,15 @@ pub fn configure() -> ApplicationBuilder {
             if let Err(problems) = checked.and_then(|settings| zones::n_api::check_token_file(&settings)) {
                 panic!("{problems}");
             }
+            // A production session cookie must be Secure off loopback (#204).
+            // Same rule as `laravel::cookie` 0.2: `SESSION_SECURE_COOKIE`, else an https `APP_URL`.
+            let secure = config
+                .session
+                .secure
+                .unwrap_or_else(|| config.app.url.starts_with("https://"));
+            if let Err(problem) = ulb_core::secure_cookie::check(config.app.env.as_str(), secure, &config.app.url) {
+                panic!("{problem}");
+            }
             middleware.prepend(zones::zone_networks);
             // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).
             if let Err(error) = middleware.try_trust_proxies(zones::trusted_proxies(config)) {
