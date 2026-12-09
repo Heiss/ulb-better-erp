@@ -23,6 +23,10 @@ pub const BUILDER_LIMIT: usize = 4;
 pub const LAST_WAVE: u8 = 9;
 /// Days after which `ready` with "Geklärt" or `in progress` without work counts as stale.
 pub const STALE_DAYS: i64 = 3;
+/// At most one package of a recurring task per run, so at least three
+/// builders stay on features (decided by Claude under owner delegation,
+/// 2026-12-09, okf/ops/recurring.md).
+pub const RECURRING_PACKAGE_LIMIT: usize = 1;
 /// The folder of the context packs.
 pub const PACK_FOLDER: &str = ".loop/context";
 
@@ -117,6 +121,20 @@ pub struct Nightly {
     pub url: String,
 }
 
+/// A task of `okf/ops/recurring.md` and the day it was done last.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recurring {
+    pub task: String,
+    /// Days from one run to the next, at least 1.
+    pub every: i64,
+    /// `YYYY-MM-DD`: the due day while the task was never done.
+    pub first_due: String,
+    pub what: String,
+    /// `YYYY-MM-DD` of the latest log entry `recurring: <task>`.
+    pub last_done: Option<String>,
+}
+
 /// The non-comment lines of a gate file such as `mutation-floors.txt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateFile {
@@ -145,6 +163,7 @@ pub struct Snapshot {
     /// The bundle graph by key; `core` included.
     pub bundles: BTreeMap<String, BundleInfo>,
     pub gates: Vec<GateFile>,
+    pub recurring: Vec<Recurring>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -152,6 +171,7 @@ pub struct Snapshot {
 pub enum EntryKind {
     Issue,
     Nightly,
+    Recurring,
 }
 
 /// A piece of work that may be built now.
@@ -174,6 +194,18 @@ pub struct Entry {
     pub started: bool,
     /// A parent whose children are all closed: its own last package.
     pub closing: bool,
+}
+
+/// The state of a recurring task in the answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecurringLine {
+    pub task: String,
+    /// `YYYY-MM-DD`.
+    pub due: String,
+    /// Days from the due day to the snapshot: 0 or more is due.
+    pub overdue: i64,
+    /// The open pull request of the task, if any.
+    pub pull: Option<u64>,
 }
 
 /// An issue that may not be built now, and why.
@@ -292,4 +324,5 @@ pub struct Queue {
     pub stale: Stale,
     pub inversions: Vec<Inversion>,
     pub nightly: Vec<Nightly>,
+    pub recurring: Vec<RecurringLine>,
 }

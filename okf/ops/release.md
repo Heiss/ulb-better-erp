@@ -52,8 +52,7 @@ sources:
   the environment `release` (deployment branches `main`, `hotfix/**`); set
   by the owner 2026-12-08.
 * Rulesets as import files in `.github/rulesets/` (the owner imports them;
-  Claude cannot read the app ID, so the files hold
-  `REPLACE_WITH_RELEASE_APP_ID` where the owner enters it):
+  they hold the numeric ID of the release app, which is not a secret):
   * `tags.json`: creating, updating, moving or deleting any tag only by the
     release app;
   * `hotfix-create.json`: creating a `hotfix/**` branch only by the release
@@ -63,7 +62,10 @@ sources:
   * `main.json`: unchanged, no bypass for anyone.
 * `cargo xtask rulesets` (CI job "Fragments and OKF log") fails on a broken
   file, a bypass on `main` or an actor ID that is neither a number nor the
-  placeholder; the placeholder gives a CI warning.
+  placeholder `REPLACE_WITH_RELEASE_APP_ID`. CI passes the repository
+  variable `RELEASE_APP_ID` in; with it set, the placeholder and any other
+  app than the release app fail, so the files cannot drift from the app.
+  Without the variable (fork, local run) the placeholder only warns.
 
 # Checks in CI
 
