@@ -37,3 +37,28 @@ fn the_merge_queue_lets_a_blocks_ci_fix_go_first() {
         "the gate must see the changes job fail"
     );
 }
+
+/// cargo-mutants exits with 2 for missed and 3 for timed-out mutants; both
+/// are judged by the gate. A shard that accepted only 2 failed the nightly
+/// run before the gate (#234). Every `cargo mutants` call hands its exit code
+/// to `cargo xtask mutants-exit`, which knows every code;
+/// `--list-files` mutates nothing.
+#[test]
+fn every_cargo_mutants_call_ends_in_mutants_exit() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let mut offenders = Vec::new();
+    for entry in fs::read_dir(&folder).expect("workflow folder") {
+        let path = entry.expect("entry").path();
+        let text = fs::read_to_string(&path).expect("workflow");
+        // `--list-files` only lists and exits with 0.
+        let calls = text.matches("cargo mutants ").count() - text.matches("cargo mutants --list-files").count();
+        let handled = text.matches("|| cargo xtask mutants-exit $?").count();
+        if calls != handled || text.contains("[ $? -eq") {
+            offenders.push(format!(
+                "{}: {calls} cargo mutants calls, {handled} end in mutants-exit",
+                path.display()
+            ));
+        }
+    }
+    assert_eq!(offenders, Vec::<String>::new());
+}
