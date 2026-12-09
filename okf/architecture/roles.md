@@ -84,13 +84,40 @@ Decided by Claude under the owner's delegation; overridable.
   assign alone does not show persons of the teams below).
 * Every read command is classified in `tests/roles.rs`: `PERSON_VIEWS`
   (each runs `the_division_sees_no_persons_of_the_teams_below` over REST
-  and MCP) or `WITHOUT_PERSONS` with a reason. A new read command fails
+  and MCP, and names the account IDs its answer shows) or
+  `WITHOUT_PERSONS` with a reason. A new read command fails
   `every_read_command_is_classified_for_persons` until it is listed, so
   capacity and report views cannot skip the RCH-02 test.
-* [U] `events.history` names the actor of each change, so the history of a
-  team's artifact names its persons. It is listed in `ATTRIBUTION_VIEWS`
-  (not proven by the test) until #163 decides: hide actors outside the
-  viewer's reach, or an owner exemption for attribution.
+* The rule is one function: `Actor::sees_persons_of(tree, unit)` in
+  `ulb_core::org::roles` (pure, mutation-tested), and for a single person
+  `Actor::sees_person(tree, person_units)`: visible through any of the
+  person's units. The application asks `app::org::persons_seen_by(viewer,
+  ids)` for views that name persons beside other data.
+
+## Actors in the history (#163) [D]
+
+Decided by Claude under owner delegation, 2026-12-09.
+
+* `events.history` names an account as actor only to viewers who may see
+  that person (`persons_seen_by`): the viewer themself, members of one of
+  the person's units, units it is released to, holders of
+  `org.people.view` there. Everyone else gets `{"kind": "hidden"}`: the
+  event, its time and its values stay, the person does not. Seeing an
+  artifact (e.g. the chart, or later a released board) is not seeing who
+  works on it. Rejected: an owner exemption for attribution (would leak
+  the team's persons to the division as soon as bundles write events);
+  "a member of <unit>" (which unit for a person in several, and it still
+  tells the division a team's activity per person class).
+* No pseudonym per hidden person: a stable stand-in would let the viewer
+  count and follow one person across artifacts.
+* A person without any unit is visible only to holders of
+  `org.people.view` at the root.
+* `system` stays named; external names (GitLab) stay until the GitLab sync
+  links them to accounts (#207). Person fields in `before`/`after` are
+  #208.
+* Tests: `the_history_names_actors_only_to_who_sees_them`,
+  `a_release_names_the_actors_to_the_receiving_unit` and the
+  `events.history` entry of `PERSON_VIEWS`.
 
 # Commands
 

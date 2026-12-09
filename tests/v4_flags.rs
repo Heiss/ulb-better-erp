@@ -327,7 +327,10 @@ async fn the_reviewer_lists_flags_and_lowers_one_which_is_visible_again(app: App
     assert_eq!(flags.len(), 2);
     assert_eq!(flags[0]["reference"], "VF-5");
     assert_eq!(flags[0]["badge"]["title"], "Eintrag 5");
-    assert_eq!(flags[0]["flagged_by"], flagger.name.as_str());
+    assert!(
+        flags[0].get("flagged_by").is_none(),
+        "the flagger stays anonymous to the review"
+    );
     assert_eq!(flags[0]["lower_to"], json!(["V1", "V2"]));
 
     // A class above the type or one the zone refuses is not offered.

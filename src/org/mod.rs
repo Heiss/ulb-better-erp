@@ -112,6 +112,42 @@ pub async fn units_of(user_id: u64) -> laravel::Result<Vec<UnitId>> {
         .await
 }
 
+/// RCH-02: the accounts among `persons` that `viewer_id` may see as
+/// persons: the viewer themself, and everyone the viewer sees through one
+/// of that person's units (`Actor::sees_person`). For views that name
+/// persons beside other data, such as the actors of an artifact's history.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn persons_seen_by(viewer_id: u64, persons: &BTreeSet<u64>) -> laravel::Result<BTreeSet<u64>> {
+    let mut seen: BTreeSet<u64> = persons.iter().copied().filter(|id| *id == viewer_id).collect();
+    let others: Vec<u64> = persons.iter().copied().filter(|id| *id != viewer_id).collect();
+    if others.is_empty() {
+        return Ok(seen);
+    }
+    let tree = load_tree().await?;
+    let viewer = crate::roles::actor(viewer_id).await?;
+    let mut units: BTreeMap<u64, Vec<UnitId>> = others.iter().map(|id| (*id, Vec::new())).collect();
+    for membership in OrgUnitMember::query()
+        .filter(OrgUnitMember::user_id.is_in(others))
+        .get()
+        .await?
+    {
+        units
+            .entry(membership.user_id)
+            .or_default()
+            .push(membership.org_unit_id);
+    }
+    seen.extend(
+        units
+            .into_iter()
+            .filter(|(_, person_units)| viewer.sees_person(&tree, person_units))
+            .map(|(id, _)| id),
+    );
+    Ok(seen)
+}
+
 /// Advisory lock key shared by every write to the organisation tables.
 const ORG_WRITE_LOCK: i64 = 7;
 

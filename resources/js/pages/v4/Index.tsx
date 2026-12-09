@@ -10,7 +10,6 @@ import { ActionLink } from '../../ui/controls';
 interface Flag {
     reference: string;
     badge: BadgeInfo | null;
-    flagged_by: string;
     flagged_at: string;
     lower_to: string[];
 }
@@ -46,10 +45,7 @@ export default function Index({ flags }: { flags: Flag[] }) {
                                 )}
                             </div>
                             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                                {t('v4.flaggedBy', {
-                                    name: flag.flagged_by,
-                                    at: new Date(flag.flagged_at).toLocaleString('de-DE'),
-                                })}
+                                {t('v4.flaggedAt', { at: new Date(flag.flagged_at).toLocaleString('de-DE') })}
                             </p>
                             <div className="flex flex-wrap gap-2">
                                 {flag.lower_to.map((cls) => (

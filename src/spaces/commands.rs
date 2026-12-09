@@ -13,7 +13,7 @@ use ulb_core::space as rules;
 
 use super::{
     Space, SpaceSection, class_of, create_space, detail, locked, rejected, require_manager, require_visible, summary,
-    teams_shown_to, visible_spaces, zone,
+    teams_shown_to, visible_spaces,
 };
 use crate::org::OrgUnit;
 use crate::registry::{Call, Command, CommandFuture, Method};
@@ -249,7 +249,7 @@ fn update_space(call: Call) -> CommandFuture {
                 None => space.name.clone(),
             };
             let class = class.unwrap_or_else(|| class_of(&space));
-            rules::check_class(Some(class_of(&space)), class, zone()).map_err(|error| rejected(&error))?;
+            rules::check_class(Some(class_of(&space)), class, crate::zones::ZONE).map_err(|error| rejected(&error))?;
             update!(space {
                 name: name,
                 class: class.label()

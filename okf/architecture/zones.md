@@ -76,7 +76,7 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   overridable): the flag is stored per artifact ID in `v4_flags` (one row
   while flagged or deleted; lowering removes it), application module
   `src/v4_flags/`. Every step is kept with its actor and Laravel's clock
-  in the append-only `v4_flag_audits` (only the review role reads it) and
+  in the append-only `v4_flag_audits` (no command reads it; the review list does not name the flagger either, so flagging stays anonymous) and
   appended to the artifact's event log (`v4.flagged`, `v4.lowered`,
   `v4.deleted`); the history names the reviewer's decisions but logs a
   flag as the platform's step, so viewers of the artifact do not learn

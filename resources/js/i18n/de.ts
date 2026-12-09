@@ -89,7 +89,7 @@ export const de = {
         cancel: 'Abbrechen',
         title: 'Prüfung „möglicherweise V4“',
         empty: 'Kein Eintrag ist markiert.',
-        flaggedBy: 'Markiert von {name} am {at}',
+        flaggedAt: 'Markiert am {at}',
         hiddenForReviewer: 'Inhalt für Sie nicht sichtbar',
         delete: '{ref} löschen',
         lower: '{ref} auf {class} senken',

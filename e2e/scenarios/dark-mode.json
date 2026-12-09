@@ -1,0 +1,40 @@
+{
+    "name": "dark-mode",
+    "goal": "A member switches to the dark design and back.",
+    "requirements": ["UX-02"],
+    "persona": "staff",
+    "optimalSteps": 2,
+    "pagesNeeded": 1,
+    "steps": [
+        {
+            "expect": {
+                "action": {
+                    "id": "shell.dark-mode",
+                    "on": false
+                }
+            }
+        },
+        {
+            "press": "shell.dark-mode"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "shell.dark-mode",
+                    "on": true
+                }
+            }
+        },
+        {
+            "press": "shell.dark-mode"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "shell.dark-mode",
+                    "on": false
+                }
+            }
+        }
+    ]
+}

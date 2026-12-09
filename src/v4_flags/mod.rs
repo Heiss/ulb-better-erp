@@ -34,7 +34,6 @@ pub use models::{V4Flag, V4FlagAudit};
 
 use crate::events::log::ArtifactEvent;
 
-use crate::models::User;
 use crate::org::load_tree;
 use crate::references::{self, BadgeView};
 use crate::roles::PermissionEntry;
@@ -135,15 +134,15 @@ pub struct FlagView {
     /// Its badge, if the reviewer may see the artifact under its own
     /// rules; `None` when it lies outside the reviewer's sight.
     pub badge: Option<BadgeView>,
-    /// Who flagged it.
-    pub flagged_by: String,
     /// When, as RFC 3339.
     pub flagged_at: String,
     /// The classes the reviewer may lower it to.
     pub lower_to: Vec<&'static str>,
 }
 
-/// Every flagged artifact, oldest flag first, for the review role.
+/// Every flagged artifact, oldest flag first, for the review role. Who
+/// flagged is not shown: the flagger stays anonymous to the review, and
+/// the audit keeps the account for an investigation [D].
 ///
 /// # Errors
 ///
@@ -157,8 +156,6 @@ pub async fn flagged(user_id: u64) -> laravel::Result<Result<Vec<FlagView>, Refu
         .order_by(V4Flag::id)
         .get()
         .await?;
-    let flaggers: Vec<u64> = rows.iter().map(|row| row.flagged_by).collect();
-    let users = User::query().filter(User::id.is_in(&flaggers)).get().await?;
     let ids: Vec<RefId> = rows
         .iter()
         .filter_map(|row| RefId::new(&row.artifact_prefix, row.artifact_number).ok())
@@ -175,14 +172,9 @@ pub async fn flagged(user_id: u64) -> laravel::Result<Result<Vec<FlagView>, Refu
         };
         let reference = id.to_string();
         let badge = badges.iter().find(|badge| badge.id == reference).cloned();
-        let flagged_by = users
-            .iter()
-            .find(|user| user.id == row.flagged_by)
-            .map_or_else(|| format!("Konto {}", row.flagged_by), |user| user.name.clone());
         views.push(FlagView {
             reference,
             badge,
-            flagged_by,
             flagged_at: row.created_at.to_string(),
             lower_to: lower_choices(&id).into_iter().map(InformationClass::label).collect(),
         });

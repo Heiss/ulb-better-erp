@@ -13,7 +13,7 @@ pub const UNITS_ISOLATE: &str = "org.units.isolate";
 /// Add and remove members of units in the scope.
 pub const MEMBERS_MANAGE: &str = "org.members.manage";
 /// See the persons of units in the scope beyond the own units (RCH-02).
-pub const PEOPLE_VIEW: &str = "org.people.view";
+pub const PEOPLE_VIEW: &str = ulb_core::org::roles::PEOPLE_VIEW;
 /// Release data of units in the scope to other units, and withdraw it.
 pub const SHARES_MANAGE: &str = "org.shares.manage";
 

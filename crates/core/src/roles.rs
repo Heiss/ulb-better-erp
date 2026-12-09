@@ -34,6 +34,8 @@ use super::{OrgTree, UnitId};
 pub const ROLES_MANAGE: &str = "core.roles.manage";
 /// Assign and revoke roles for units in the scope.
 pub const ROLES_ASSIGN: &str = "core.roles.assign";
+/// See the persons of units in the scope beyond the own units (RCH-02).
+pub const PEOPLE_VIEW: &str = "org.people.view";
 
 /// A permission as code declares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,6 +230,31 @@ impl Actor {
         } else {
             Err(RoleError::Escalation(missing))
         }
+    }
+
+    /// RCH-02: whether the user sees who works in `unit`. Persons of a
+    /// unit are visible to its own members, to members of a unit it is
+    /// released to (a share from the unit or a unit above it), and to
+    /// holders of [`PEOPLE_VIEW`] for it; the level above sees none.
+    #[must_use]
+    pub fn sees_persons_of(&self, tree: &OrgTree, unit: UnitId) -> bool {
+        self.units.contains(&unit)
+            || tree.shares.iter().any(|share| {
+                tree.is_within(unit, share.from) && self.units.iter().any(|own| tree.is_within(*own, share.to))
+            })
+            || self.holds(tree, PEOPLE_VIEW, unit)
+    }
+
+    /// RCH-02 for one person who belongs to `person_units`: visible when
+    /// the user sees the persons of one of them. A person without a unit
+    /// is visible only to holders of [`PEOPLE_VIEW`] at the root. Whether
+    /// the user is that person is the caller's check.
+    #[must_use]
+    pub fn sees_person(&self, tree: &OrgTree, person_units: &[UnitId]) -> bool {
+        if person_units.is_empty() {
+            return tree.root().is_some_and(|root| self.holds(tree, PEOPLE_VIEW, root));
+        }
+        person_units.iter().any(|unit| self.sees_persons_of(tree, *unit))
     }
 
     /// Whether the user administers the whole organisation (rule 4).
