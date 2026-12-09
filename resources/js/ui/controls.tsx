@@ -1,0 +1,203 @@
+import { Link } from '@inertiajs/react';
+import {
+    useLayoutEffect,
+    useRef,
+    type AnchorHTMLAttributes,
+    type ButtonHTMLAttributes,
+    type ComponentProps,
+    type InputHTMLAttributes,
+    type ReactNode,
+    type RefObject,
+} from 'react';
+
+import { type ActionKind, type ActionSpec, type FieldSpec, type Registration, uiRegistry } from './registry';
+
+/**
+ * The only way to put an interactive control on a page (okf/ai-control/ui-bridge.md). Each control
+ * registers its ID, label and state in the page registry; a raw `<button>`, `<a>`, `<input>` or
+ * Inertia `<Link>` outside this folder fails the check in `raw-controls.test.ts`.
+ */
+
+interface Registered<S> {
+    register(spec: S, element: () => Element | null): Registration<S>;
+}
+
+function useRegistration<S extends { id: string }>(table: Registered<S>, spec: S, ref: RefObject<Element | null>) {
+    const registration = useRef<Registration<S> | null>(null);
+    const latest = useRef(spec);
+    useLayoutEffect(() => {
+        latest.current = spec;
+        registration.current?.update(spec);
+    });
+    useLayoutEffect(() => {
+        const current = table.register(latest.current, () => ref.current);
+        registration.current = current;
+        ref.current?.setAttribute('data-ui-id', current.id);
+        return () => {
+            current.dispose();
+            registration.current = null;
+        };
+    }, [table, spec.id, ref]);
+}
+
+interface ActionProps {
+    /** Registry ID `<area>.<name>[:<key>]`. */
+    uiId: string;
+    /** Accessible name; shown as text when there are no children. */
+    label: string;
+    /** Present = disabled, with the reason a person is told (AIC-02). */
+    disabledReason?: string | null;
+    children?: ReactNode;
+}
+
+type ButtonProps = ActionProps &
+    Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'onClick' | 'type' | 'children' | 'aria-label'> & {
+        type?: 'button' | 'submit';
+        onPress?: () => void;
+        /** A switch (`role="switch"`): on or off, written to `aria-checked`. */
+        checked?: boolean;
+        /** A button that opens a menu, dialog or panel: written to `aria-expanded`. */
+        expanded?: boolean;
+    };
+
+/** A button. Disabled exactly when `disabledReason` is given; the reason is also its tooltip. */
+export function ActionButton({
+    uiId,
+    label,
+    disabledReason = null,
+    children,
+    type = 'button',
+    onPress,
+    checked,
+    expanded,
+    title,
+    ...rest
+}: ButtonProps) {
+    const ref = useRef<HTMLButtonElement>(null);
+    const kind: ActionKind = type === 'submit' ? 'submit' : checked !== undefined ? 'switch' : 'button';
+    const spec: ActionSpec = { id: uiId, label, kind, disabledReason };
+    const on = checked ?? expanded;
+    if (on !== undefined) spec.on = on;
+    useRegistration(uiRegistry.actions, spec, ref);
+    return (
+        <button
+            {...rest}
+            ref={ref}
+            type={type}
+            disabled={disabledReason !== null}
+            title={disabledReason ?? title}
+            aria-label={children === undefined ? undefined : label}
+            role={checked === undefined ? undefined : 'switch'}
+            aria-checked={checked}
+            aria-expanded={expanded}
+            onClick={onPress}
+        >
+            {children ?? label}
+        </button>
+    );
+}
+
+type LinkProps = ActionProps &
+    Omit<ComponentProps<typeof Link>, 'as' | 'children' | 'onClick' | 'aria-label' | 'href' | 'method'> & {
+        href: string;
+        /** A request other than GET renders a button, as Inertia requires. */
+        method?: 'get' | 'post' | 'put' | 'patch' | 'delete';
+        onPress?: () => void;
+    };
+
+/** An Inertia link (same app, no full page load). */
+export function ActionLink({
+    uiId,
+    label,
+    disabledReason = null,
+    children,
+    href,
+    method = 'get',
+    onPress,
+    ...rest
+}: LinkProps) {
+    const ref = useRef<HTMLElement>(null);
+    const spec: ActionSpec = { id: uiId, label, kind: method === 'get' ? 'link' : 'button', disabledReason, href };
+    useRegistration(uiRegistry.actions, spec, ref);
+    if (disabledReason !== null) {
+        // A disabled link is not a link: plain text with the reason, never a dead `href`.
+        return (
+            <span ref={ref} aria-disabled="true" title={disabledReason} className={rest.className}>
+                {children ?? label}
+            </span>
+        );
+    }
+    return (
+        <Link
+            {...rest}
+            ref={ref}
+            href={href}
+            method={method}
+            as={method === 'get' ? 'a' : 'button'}
+            aria-label={children === undefined ? undefined : label}
+            onClick={onPress}
+        >
+            {children ?? label}
+        </Link>
+    );
+}
+
+type AnchorProps = ActionProps &
+    Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children' | 'onClick' | 'aria-label' | 'href'> & { href: string };
+
+/** A full page load: another deployment or an identity provider. */
+export function ActionAnchor({ uiId, label, disabledReason = null, children, href, ...rest }: AnchorProps) {
+    const ref = useRef<HTMLElement>(null);
+    useRegistration(uiRegistry.actions, { id: uiId, label, kind: 'link', disabledReason, href }, ref);
+    if (disabledReason !== null) {
+        return (
+            <span ref={ref} aria-disabled="true" title={disabledReason} className={rest.className}>
+                {children ?? label}
+            </span>
+        );
+    }
+    return (
+        <a
+            {...rest}
+            ref={ref as RefObject<HTMLAnchorElement>}
+            href={href}
+            aria-label={children === undefined ? undefined : label}
+        >
+            {children ?? label}
+        </a>
+    );
+}
+
+type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'aria-label' | 'aria-invalid'> & {
+    uiId: string;
+    /** Accessible name; set as `aria-label` unless `labelled` says a `<label>` around the field names it. */
+    label: string;
+    labelled?: boolean;
+    /** The validation message shown for this field, if any. */
+    error?: string | null;
+};
+
+/** A text-like input. Its value is read from the element; its state from the registry. */
+export function Field({
+    uiId,
+    label,
+    labelled = false,
+    error = null,
+    type = 'text',
+    required = false,
+    ...rest
+}: FieldProps) {
+    const ref = useRef<HTMLInputElement>(null);
+    const spec: FieldSpec = { id: uiId, label, type, required, error };
+    useRegistration(uiRegistry.fields, spec, ref);
+    return (
+        <input
+            {...rest}
+            ref={ref}
+            type={type}
+            required={required}
+            aria-label={labelled ? undefined : label}
+            aria-invalid={error !== null ? true : undefined}
+        />
+    );
+}

@@ -401,7 +401,11 @@ fn a_time_stamp_at_the_end_of_a_branch_is_no_issue() {
 #[test]
 fn infrastructure_pull_requests_leave_the_build_slots_free() {
     let mut pulls: Vec<Pull> = (1..=6)
-        .map(|number| pull(number, &format!("claude/p{number}")))
+        .map(|number| {
+            let mut draft = pull(number, &format!("claude/p{number}"));
+            draft.draft = true;
+            draft
+        })
         .collect();
     let issues = vec![issue(10, &["ready", "bundle:chat"])];
     let full = build_queue(&snapshot(issues.clone(), pulls.clone()));
@@ -414,8 +418,13 @@ fn infrastructure_pull_requests_leave_the_build_slots_free() {
     let freed = build_queue(&snapshot(issues, pulls));
     assert_eq!((freed.pulls.owned, freed.pulls.room), (3, true));
     assert_eq!(freed.pulls.lines.len(), 6);
-    let names: Vec<&str> = freed.packages.iter().map(|work| work.name.as_str()).collect();
-    assert_eq!(names, vec!["issue-10"]);
+    let new: Vec<&str> = freed
+        .packages
+        .iter()
+        .filter(|work| work.kind == PackageKind::New)
+        .map(|work| work.name.as_str())
+        .collect();
+    assert_eq!(new, vec!["issue-10"]);
 }
 
 #[test]
@@ -440,12 +449,17 @@ fn own_pull_requests_need_room_and_come_before_new_work() {
     assert_eq!(queue.packages[1].reason, "open pull request: draft");
     assert_eq!(
         (queue.pulls.owned, queue.pulls.room, queue.pulls.next),
-        (3, true, Some(1))
+        (1, true, Some(1)),
+        "only the draft needs work; waiting for CI or the queue takes no slot"
     );
-    pulls.extend((5..=7).map(|number| pull(number, &format!("claude/p{number}"))));
+    pulls.extend((5..=9).map(|number| {
+        let mut draft = pull(number, &format!("claude/p{number}"));
+        draft.draft = true;
+        draft
+    }));
     let full = build_queue(&snapshot(issues.clone(), pulls.clone()));
     let names: Vec<&str> = full.packages.iter().map(|work| work.name.as_str()).collect();
-    assert_eq!(names, vec!["issue-12", "pr-2"]);
+    assert_eq!(names, vec!["issue-12", "pr-2", "pr-5", "pr-6", "pr-7", "pr-8", "pr-9"]);
     assert!(!full.pulls.room);
     let mut second_red = issues;
     second_red.push(issue(13, &["blocks-ci"]));
@@ -643,7 +657,7 @@ fn same_snapshot_same_queue_and_markdown() {
     let data = snapshot(issues, pulls);
     let text = super::render::markdown(&build_queue(&data));
     assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
-    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 6\nBuilders: 0 of 4 (4 free)\nRecurring tasks due: 0\n\n## Packages\n\n\
+    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 1 of 6\nBuilders: 0 of 4 (4 free)\nRecurring tasks due: 0\n\n## Packages\n\n\
 1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
 2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
 ## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
@@ -671,13 +685,15 @@ fn markdown_lists_every_section() {
     let mut pulls: Vec<Pull> = (6..=11)
         .map(|number| pull(number, &format!("claude/z{number}")))
         .collect();
-    pulls[0].ci_gate = CiGate::Pending;
+    for draft in &mut pulls {
+        draft.draft = true;
+    }
     let text = super::render::markdown(&build_queue(&snapshot(
         vec![unclear, asked, stale, forgotten, late],
         pulls,
     )));
     for part in [
-        "Phase: **idle**",
+        "Phase: **build**",
         "Own pull requests: 6 of 6 (no room)",
         "## Order of the buildable work\n\n- #3 Issue 3 (stage 3, wave 1, bundle board: ready, Geklärt)",
         "## Clarify next (ready without Geklärt)\n\n#1\n",
@@ -691,6 +707,46 @@ fn markdown_lists_every_section() {
     }
 }
 
+#[test]
+fn pull_requests_that_need_work_never_hold_back_new_work() {
+    let pulls: Vec<Pull> = (1..=4)
+        .map(|number| {
+            let mut red = pull(number, &format!("claude/p{number}"));
+            red.ci_gate = CiGate::Failure;
+            red
+        })
+        .collect();
+    let issues: Vec<Issue> = [10, 11, 12, 13]
+        .iter()
+        .zip(["domain:ui", "domain:ai", "domain:mail", "domain:wiki"])
+        .map(|(number, domain)| issue(*number, &["ready", domain]))
+        .collect();
+    let queue = build_queue(&snapshot(issues, pulls));
+    let names: Vec<&str> = queue.packages.iter().map(|work| work.name.as_str()).collect();
+    // Repairs take no package place; the cap of 6 own pull requests
+    // still counts the 4 red ones, which leaves room for 2 new packages.
+    assert_eq!(names, vec!["pr-1", "pr-2", "pr-3", "pr-4", "issue-10", "issue-11"]);
+}
+
+#[test]
+fn a_follow_up_does_not_hold_back_a_dependent_bundle() {
+    let mut core_follow_up = issue(1, &["follow-up", "bundle:core", "wave:1"]);
+    core_follow_up.geklaert = None;
+    let dependent = issue(2, &["ready", "bundle:gitlab-sync", "wave:1"]);
+    let open_core = issue(3, &["ready", "bundle:core", "wave:1"]);
+    let held = build_queue(&snapshot(
+        vec![core_follow_up.clone(), dependent.clone(), open_core],
+        vec![],
+    ));
+    assert!(
+        held.blocked.iter().any(|entry| entry.number == 2),
+        "an open core slice still holds it"
+    );
+    let free = build_queue(&snapshot(vec![core_follow_up, dependent], vec![]));
+    assert!(free.buildable.iter().any(|entry| entry.number == Some(2)));
+    assert!(free.blocked.iter().all(|entry| entry.number != 2));
+}
+
 fn recurring(task: &str, first_due: &str) -> super::model::Recurring {
     super::model::Recurring {
         task: task.to_owned(),
@@ -701,10 +757,15 @@ fn recurring(task: &str, first_due: &str) -> super::model::Recurring {
     }
 }
 
-/// Six own pull requests (no room for new feature work) and three recurring tasks.
+/// Six red own pull requests (no room for new feature work) and three
+/// recurring tasks.
 fn full_with_recurring() -> Snapshot {
     let pulls: Vec<Pull> = (6..=11)
-        .map(|number| pull(number, &format!("claude/z{number}")))
+        .map(|number| {
+            let mut red = pull(number, &format!("claude/z{number}"));
+            red.ci_gate = CiGate::Failure;
+            red
+        })
         .collect();
     let mut data = snapshot(vec![issue(1, &["ready", "bundle:chat"])], pulls);
     data.recurring = vec![
@@ -721,8 +782,13 @@ fn due_recurring_tasks_come_one_per_run_without_a_build_slot() {
     let order: Vec<&str> = queue.buildable.iter().map(|entry| entry.key.as_str()).collect();
     assert_eq!(order, vec!["audit", "deps", "1"]);
     assert_eq!(queue.phase, Phase::Build);
-    assert_eq!(queue.packages.len(), 1);
-    let work = &queue.packages[0];
+    let new_work: Vec<_> = queue
+        .packages
+        .iter()
+        .filter(|work| !work.name.starts_with("pr-"))
+        .collect();
+    assert_eq!(new_work.len(), 1, "repairs aside, only the audit");
+    let work = new_work[0];
     assert_eq!(work.name, "recurring-audit");
     assert_eq!(work.branch.as_deref(), Some("claude/recurring-audit"));
     assert_eq!(work.stage, Some(2));
@@ -786,13 +852,17 @@ fn a_due_recurring_task_comes_before_the_repairs_of_own_pull_requests() {
         .iter()
         .map(|work| work.name.clone())
         .collect();
-    assert_eq!(names, vec!["issue-1", "recurring-audit", "pr-6", "pr-7"]);
+    assert_eq!(
+        names,
+        vec!["issue-1", "recurring-audit", "pr-6", "pr-7", "pr-8", "pr-9", "pr-10"]
+    );
 }
 
 #[test]
 fn the_pull_request_of_a_recurring_task_takes_no_build_slot() {
     let mut pulls = vec![pull(1, "claude/recurring-audit"), pull(2, "claude/x")];
-    pulls[0].ci_gate = CiGate::Pending;
+    pulls[0].ci_gate = CiGate::Failure;
+    pulls[1].ci_gate = CiGate::Failure;
     let queue = build_queue(&snapshot(vec![], pulls));
     assert_eq!(queue.pulls.owned, 1);
 }

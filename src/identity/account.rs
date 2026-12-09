@@ -12,11 +12,14 @@ pub enum AccountKind {
     Stakeholder,
     /// Someone who sends requests by mail without signing in (TKT-11).
     Requester,
+    /// A machine, such as zone V3 reading zone N (#159): never signs in,
+    /// reaches the API with a token and runs `GET` commands only.
+    Technical,
 }
 
 impl AccountKind {
     /// All kinds, in a fixed order.
-    pub const ALL: [Self; 3] = [Self::Staff, Self::Stakeholder, Self::Requester];
+    pub const ALL: [Self; 4] = [Self::Staff, Self::Stakeholder, Self::Requester, Self::Technical];
 
     /// The kind of an account created at its first sign-in through the
     /// identity provider: the one with the fewest rights that can sign in.
@@ -29,6 +32,7 @@ impl AccountKind {
             Self::Staff => "staff",
             Self::Stakeholder => "stakeholder",
             Self::Requester => "requester",
+            Self::Technical => "technical",
         }
     }
 
@@ -51,7 +55,14 @@ impl AccountKind {
     /// Whether an account of this kind may sign in at all.
     #[must_use]
     pub const fn can_sign_in(self) -> bool {
-        !matches!(self, Self::Requester)
+        !matches!(self, Self::Requester | Self::Technical)
+    }
+
+    /// Whether an account of this kind only reads: it runs `GET` commands
+    /// only, through REST and MCP alike (#159).
+    #[must_use]
+    pub const fn read_only(self) -> bool {
+        matches!(self, Self::Technical)
     }
 
     /// Whether an account of this kind may hold rights in GitLab groups.
@@ -117,6 +128,7 @@ mod tests {
         assert_eq!(AccountKind::Staff.as_str(), "staff");
         assert_eq!(AccountKind::Stakeholder.as_str(), "stakeholder");
         assert_eq!(AccountKind::Requester.as_str(), "requester");
+        assert_eq!(AccountKind::Technical.as_str(), "technical");
     }
 
     #[test]
@@ -124,6 +136,13 @@ mod tests {
         assert!(AccountKind::Staff.can_sign_in());
         assert!(AccountKind::Stakeholder.can_sign_in());
         assert!(!AccountKind::Requester.can_sign_in());
+        assert!(!AccountKind::Technical.can_sign_in(), "machines use a token");
+    }
+
+    #[test]
+    fn only_technical_accounts_are_read_only() {
+        let read_only: Vec<_> = AccountKind::ALL.into_iter().filter(|kind| kind.read_only()).collect();
+        assert_eq!(read_only, [AccountKind::Technical]);
     }
 
     #[test]
@@ -131,6 +150,7 @@ mod tests {
         assert!(AccountKind::Staff.may_hold_gitlab_rights());
         assert!(!AccountKind::Stakeholder.may_hold_gitlab_rights());
         assert!(!AccountKind::Requester.may_hold_gitlab_rights());
+        assert!(!AccountKind::Technical.may_hold_gitlab_rights());
     }
 
     #[test]

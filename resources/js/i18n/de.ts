@@ -6,6 +6,7 @@ export const de = {
         closeMenu: 'Menü schließen',
         search: 'Suche',
         searchPlaceholder: 'Suchen …',
+        searchSubmit: 'Suchen',
         home: 'Start',
         assigned: 'Mir zugewiesen',
         darkMode: 'Dunkles Design',
@@ -72,6 +73,19 @@ export const de = {
         wiki: 'Wiki',
         files: 'Dateien',
         chat: 'Chat',
+    },
+    ui: {
+        busy: 'Wird gesendet …',
+    },
+    error: {
+        title: 'Fehler {status}',
+        forbidden: 'Dafür fehlen Ihnen die Rechte.',
+        notFound: 'Diese Seite gibt es nicht.',
+        expired: 'Die Seite ist abgelaufen. Bitte laden Sie sie neu.',
+        tooMany: 'Zu viele Anfragen in kurzer Zeit. Bitte warten Sie einen Moment.',
+        unavailable: 'Der Dienst ist gerade nicht erreichbar. Bitte versuchen Sie es später noch einmal.',
+        other: 'Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.',
+        home: 'Zur Startseite',
     },
     search: {
         title: 'Suche',

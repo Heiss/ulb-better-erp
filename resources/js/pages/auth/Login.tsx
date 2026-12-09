@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
+import { ActionAnchor, ActionButton, Field } from '../../ui/controls';
 
 interface Props {
     localAccounts: boolean;
@@ -14,27 +15,34 @@ export default function Login({ localAccounts, oidc, status }: Props) {
         <>
             <Head title={t('login.title')} />
             <ZoneBand />
-            <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
+            <div className="flex min-h-screen items-center justify-center px-6">
                 <main className="w-full max-w-sm space-y-6">
                     <h1 className="text-2xl font-semibold">{t('login.title')}</h1>
 
                     {status && (
-                        <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+                        <p
+                            role="status"
+                            className="rounded border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950"
+                        >
                             {status}
                         </p>
                     )}
 
                     {oidc && (
                         // A full page load: the identity provider is another site.
-                        <a
+                        <ActionAnchor
+                            uiId="login.oidc"
+                            label={t('login.oidc')}
                             href="/auth/oidc/redirect"
-                            className="block rounded bg-[#1b1b18] px-4 py-2 text-center font-medium text-white"
+                            className="block text-center rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
                         >
                             {t('login.oidc')}
-                        </a>
+                        </ActionAnchor>
                     )}
 
-                    {oidc && localAccounts && <p className="text-center text-sm text-[#706f6c]">{t('login.or')}</p>}
+                    {oidc && localAccounts && (
+                        <p className="text-center text-sm text-zinc-600 dark:text-zinc-400">{t('login.or')}</p>
+                    )}
 
                     {localAccounts && (
                         <Form action="/login" method="post" className="space-y-4" resetOnError={['password']}>
@@ -42,36 +50,44 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                 <>
                                     <label className="block text-sm">
                                         {t('login.email')}
-                                        <input
+                                        <Field
+                                            uiId="login.email"
+                                            label={t('login.email')}
+                                            labelled
+                                            error={errors.email ?? null}
                                             name="email"
                                             type="email"
                                             autoComplete="username"
                                             required
-                                            className="mt-1 block w-full rounded border border-[#1b1b18]/20 px-3 py-2"
+                                            className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900"
                                         />
                                     </label>
                                     <label className="block text-sm">
                                         {t('login.password')}
-                                        <input
+                                        <Field
+                                            uiId="login.password"
+                                            label={t('login.password')}
+                                            labelled
+                                            error={errors.password ?? null}
                                             name="password"
                                             type="password"
                                             autoComplete="current-password"
                                             required
-                                            className="mt-1 block w-full rounded border border-[#1b1b18]/20 px-3 py-2"
+                                            className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900"
                                         />
                                     </label>
                                     {(errors.email ?? errors.password) && (
-                                        <p role="alert" className="text-sm text-red-700">
+                                        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                                             {errors.email ?? errors.password}
                                         </p>
                                     )}
-                                    <button
+                                    <ActionButton
+                                        uiId="login.submit"
+                                        label={t('login.submit')}
                                         type="submit"
-                                        disabled={processing}
-                                        className="w-full rounded border border-[#1b1b18] px-4 py-2 font-medium"
-                                    >
-                                        {t('login.submit')}
-                                    </button>
+                                        disabledReason={processing ? t('ui.busy') : null}
+                                        className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                    />
                                 </>
                             )}
                         </Form>

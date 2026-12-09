@@ -1,0 +1,19 @@
+{
+    "name": "sign-out",
+    "goal": "A member signs out and is back on the sign-in page.",
+    "requirements": ["UX-01"],
+    "persona": "staff",
+    "optimalSteps": 1,
+    "pagesNeeded": 2,
+    "steps": [
+        {
+            "press": "shell.logout"
+        },
+        {
+            "expect": {
+                "page": "auth/Login",
+                "signedIn": false
+            }
+        }
+    ]
+}

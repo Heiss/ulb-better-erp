@@ -160,3 +160,60 @@ fn a_plain_http_link_to_zone_v3_stops_the_start() {
         .with_env("ZONE_V3_URL", "http://v3.example.test")
         .create();
 }
+
+/// Every environment that starts the V3 build sets every setting zone V3
+/// requires; otherwise that job or container fails at the start. Covers the
+/// workflows and `compose.yaml`, as YAML keys (`NAME: value`, one block)
+/// and as one command line (`-e NAME=value`). Found twice when #159 made
+/// `ZONE_N_API_TOKEN_FILE` required: the V3 E2E run (#122) and the image
+/// check (#160).
+#[test]
+fn every_v3_environment_in_ci_and_compose_sets_every_required_v3_setting() {
+    let required: Vec<&str> = ulb_core::zone::SETTINGS
+        .iter()
+        .filter(|(_, zone, required)| *zone == ulb_core::Zone::V3 && *required)
+        .map(|(name, ..)| *name)
+        .collect();
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(".github/workflows")
+        .expect("workflows")
+        .map(|entry| entry.expect("entry").path())
+        .collect();
+    files.push("compose.yaml".into());
+    let (mut blocks, mut command_lines) = (0, 0);
+    for path in files {
+        let text = std::fs::read_to_string(&path).expect("file");
+        let lines: Vec<&str> = text.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let at = format!("{}:{}", path.display(), index + 1);
+            if line.contains("ZONE_V3_ALLOWED_IPS=") {
+                for name in &required {
+                    assert!(
+                        line.contains(&format!("{name}=")),
+                        "{at}: a V3 command line without `{name}`"
+                    );
+                }
+                command_lines += 1;
+            }
+            if !line.trim_start().starts_with("ZONE_V3_ALLOWED_IPS:") {
+                continue;
+            }
+            let indent = line.len() - line.trim_start().len();
+            let same_block = |other: &&&str| {
+                let trimmed = other.trim_start();
+                trimmed.starts_with('#') || other.len() - trimmed.len() == indent
+            };
+            let before = lines[..index].iter().rev().take_while(same_block);
+            let after = lines[index..].iter().take_while(same_block);
+            let block: Vec<&str> = before.chain(after).map(|line| line.trim_start()).collect();
+            for name in &required {
+                assert!(
+                    block.iter().any(|line| line.starts_with(&format!("{name}:"))),
+                    "{at}: a V3 environment without `{name}`"
+                );
+            }
+            blocks += 1;
+        }
+    }
+    assert!(blocks >= 3, "E2E start, E2E run and compose");
+    assert!(command_lines >= 1, "the image check");
+}
