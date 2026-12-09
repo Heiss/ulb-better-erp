@@ -1,0 +1,44 @@
+{
+    "area": "core",
+    "setup": [{ "name": "setup.spaces", "path": "/api/spaces", "capture": { "space_id": "/[name=Lasttest]/id" } }],
+    "steps": [
+        { "name": "page.home", "weight": 15, "path": "/" },
+        { "name": "page.assigned", "weight": 10, "path": "/assigned" },
+        { "name": "page.search", "weight": 10, "path": "/search?q=Raum" },
+        { "name": "page.space", "weight": 15, "path": "/spaces/{space_id}" },
+        { "name": "api.spaces.index", "weight": 10, "path": "/api/spaces" },
+        { "name": "api.spaces.show", "weight": 10, "path": "/api/spaces/{space_id}" },
+        { "name": "api.org.units.index", "weight": 8, "path": "/api/org/units" },
+        { "name": "api.registry.show", "weight": 5, "path": "/api/registry" },
+        {
+            "name": "mcp.tools.list",
+            "weight": 5,
+            "method": "POST",
+            "path": "/mcp",
+            "headers": {
+                "accept": "application/json, text/event-stream",
+                "mcp-protocol-version": "2026-07-28",
+                "mcp-method": "tools/list"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/list",
+                "params": {
+                    "_meta": {
+                        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                        "io.modelcontextprotocol/clientCapabilities": {}
+                    }
+                }
+            }
+        },
+        {
+            "name": "api.spaces.sections.store",
+            "weight": 7,
+            "method": "POST",
+            "path": "/api/spaces/{space_id}/sections",
+            "body": { "name": "Last {run}-{vu}-{iter}" },
+            "expect": [201]
+        }
+    ]
+}

@@ -8,6 +8,7 @@ mod classes;
 mod console;
 mod factor;
 mod middleware;
+pub mod n_api;
 
 use laravel::config::Section;
 use ulb_core::Zone;
@@ -32,7 +33,7 @@ pub struct Zones {
     /// Zone V3: address of zone N (links back, N's API).
     #[env("ZONE_N_URL")]
     pub n_url: Option<String>,
-    /// Zone V3: file with the read-only token for N's API (#89).
+    /// Zone V3: file with the read-only token for N's API (#159).
     #[env("ZONE_N_API_TOKEN_FILE")]
     pub n_api_token_file: Option<String>,
     /// Zone N: browser address of zone V3 for the menu entry.

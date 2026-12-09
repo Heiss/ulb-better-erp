@@ -63,6 +63,19 @@ where
     Ok(resolved)
 }
 
+/// The `NAME_FILE` variables a child process of this binary must not
+/// inherit: once [`resolve`] has set `NAME`, the child would see both and
+/// refuse to start.
+#[must_use]
+pub fn resolved_file_vars(vars: &BTreeMap<String, String>) -> Vec<String> {
+    SECRET_NAMES
+        .iter()
+        .filter(|name| vars.contains_key(**name))
+        .map(|name| format!("{name}{FILE_SUFFIX}"))
+        .filter(|key| vars.contains_key(key))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,5 +163,18 @@ mod tests {
     fn a_bare_suffix_is_not_a_secret() {
         let input = vars(&[("_FILE", "/run/secrets/key")]);
         assert_eq!(resolve(&input, files), Ok(vec![]));
+    }
+
+    #[test]
+    fn a_child_drops_the_file_variables_already_resolved() {
+        let env = vars(&[
+            ("APP_KEY", "base64:abc"),
+            ("APP_KEY_FILE", "/run/secrets/key"),
+            ("REDIS_URL_FILE", "/run/secrets/redis"),
+            ("SSL_CERT_FILE", "/etc/ssl/cert.pem"),
+            ("SSL_CERT", "x"),
+        ]);
+        assert_eq!(resolved_file_vars(&env), vec!["APP_KEY_FILE".to_owned()]);
+        assert_eq!(resolved_file_vars(&vars(&[("APP_KEY", "k")])), Vec::<String>::new());
     }
 }

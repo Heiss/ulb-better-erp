@@ -133,7 +133,7 @@ services:
 
     migrate:
         <<: *app
-        command: [migrate, --force]
+        command: [migrate:safe]
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:
@@ -219,7 +219,7 @@ services:
     migrate-v3:
         <<: *app-v3
         networks: [zone-v3]
-        command: [migrate, --force]
+        command: [migrate:safe]
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:

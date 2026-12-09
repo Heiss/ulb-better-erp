@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use laravel::db;
 use ulb_core::org::{Kind, OrgError, OrgTree, Share, Unit, UnitId};
 
-pub use console::unit_by_ref;
+pub use console::{join, unit_by_ref};
 pub use models::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 pub use seed::organisation;
 

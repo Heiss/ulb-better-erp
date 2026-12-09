@@ -1,2 +1,121 @@
-//! Migration guard: one migrator, no unknown IDs (#176, okf/ops/migrations.md).
-//! Declared ahead of its slice (okf/architecture/patterns/central-lists.md).
+//! Migration guard (#176, MIG-06 in `okf/ops/migrations.md`): only one
+//! process migrates at a time, and a database that recorded a migration
+//! this binary does not know is refused (no downgrade onto a newer schema).
+//! `migrate:safe` is the command the deployment runs; the start check runs
+//! at every boot.
+
+mod console;
+
+use std::collections::BTreeSet;
+
+use laravel::db;
+
+/// Key of the PostgreSQL advisory lock held while migrating; spells
+/// `ulb_mig`, far from the small keys of the write locks.
+pub const MIGRATE_LOCK: i64 = 0x0075_6c62_5f6d_6967;
+
+/// The recorded migrations that `known` does not contain, in their order.
+#[must_use]
+pub fn unknown<'a>(recorded: &'a [String], known: &BTreeSet<&str>) -> Vec<&'a str> {
+    recorded
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !known.contains(name))
+        .collect()
+}
+
+/// The refusal text for `unknown` migrations.
+#[must_use]
+pub fn refusal(unknown: &[&str]) -> String {
+    format!(
+        "the database recorded {} migration(s) this version does not know: {}. It was migrated by a newer \
+         version; run that version or restore the backup (MIG-06, okf/ops/migrations.md)",
+        unknown.len(),
+        unknown.join(", ")
+    )
+}
+
+/// The names in the table `migrations`; empty when there is no such table.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn recorded() -> laravel::Result<Vec<String>> {
+    let exists: Option<bool> = db::query!("SELECT to_regclass('migrations') IS NOT NULL")
+        .scalar()
+        .await?;
+    if exists != Some(true) {
+        return Ok(Vec::new());
+    }
+    let rows = db::query!("SELECT migration FROM migrations ORDER BY id")
+        .select()
+        .await?;
+    rows.iter().map(|row| row.try_get("migration")).collect()
+}
+
+/// Refuses when the database recorded a migration that `known` lacks.
+///
+/// # Errors
+///
+/// The refusal, or a database error.
+pub async fn check(known: &BTreeSet<&str>) -> laravel::Result<()> {
+    let recorded = recorded().await?;
+    let unknown = unknown(&recorded, known);
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(laravel::abort_with(500, refusal(&unknown)))
+    }
+}
+
+/// The check at every boot, against this binary's migrations. A database
+/// that cannot be reached yet (first start, `migrate` creating it) is left
+/// to the framework, which reports it on first use.
+///
+/// # Errors
+///
+/// The refusal.
+pub async fn start_check() -> laravel::Result<()> {
+    let migrations = crate::app::migrations();
+    let known: BTreeSet<&str> = migrations.by_name().into_keys().collect();
+    match recorded().await {
+        Ok(recorded) => {
+            let unknown = unknown(&recorded, &known);
+            if unknown.is_empty() {
+                Ok(())
+            } else {
+                Err(laravel::abort_with(500, refusal(&unknown)))
+            }
+        }
+        Err(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_recorded_names_outside_the_known_set_are_unknown() {
+        let recorded = ["a".to_owned(), "z".to_owned(), "b".to_owned(), "y".to_owned()];
+        let known: BTreeSet<&str> = ["a", "b", "c"].into_iter().collect();
+        assert_eq!(unknown(&recorded, &known), ["z", "y"]);
+        assert_eq!(unknown(&[], &known), Vec::<&str>::new());
+        assert_eq!(unknown(&recorded[..1], &known), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_refusal_names_every_unknown_migration() {
+        assert_eq!(
+            refusal(&["2027_01_01_000000_x", "2027_01_02_000000_y"]),
+            "the database recorded 2 migration(s) this version does not know: 2027_01_01_000000_x, \
+             2027_01_02_000000_y. It was migrated by a newer version; run that version or restore the backup \
+             (MIG-06, okf/ops/migrations.md)"
+        );
+    }
+
+    #[test]
+    fn the_lock_key_spells_ulb_mig() {
+        assert_eq!(MIGRATE_LOCK.to_be_bytes(), *b"\0ulb_mig");
+    }
+}

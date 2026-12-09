@@ -37,6 +37,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             spaces => spaces,
             zone => zone["zone"].clone(),
             zoneLink => zone["zoneLink"].clone(),
+            // Key of the newest changelog version, for the dot on "Änderungen" (#175).
+            changelogNewest => crate::changelog::newest(),
         })
     }
 

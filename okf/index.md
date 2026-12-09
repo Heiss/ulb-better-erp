@@ -4,6 +4,7 @@ okf_version: "0.2"
 
 # Overview
 
+* [Handoff to the next model](/handoff.md) - start here when taking over: goal, architecture, picking work, CI and merge rules, state of 2026-12-09, open owner items
 * [Overview and legend](/overview.md) - purpose, scope, sources, legend of the markers (E/V/U)
 * [Open points](/open-points.md) - the questions that block, with a recommendation each
 
@@ -63,6 +64,7 @@ okf_version: "0.2"
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
 * [Testing](/ops/testing.md) - deterministic, mutation, Playwright, load; gates and floors
+* [Load test](/ops/load-test.md) - ulb-load: scenario files per bundle, thresholds, CI smoke, how to run, measured results
 
 # Log
 

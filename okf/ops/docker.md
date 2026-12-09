@@ -27,7 +27,7 @@ sources:
   content. The budget refers to that runner value.
 * **[E]** Entry point is the own CLI: `ENTRYPOINT ["/ulb"]`, default
   `CMD ["serve"]`; every framework and own command runs the same way
-  (`docker run IMAGE migrate --force`, `... secrets:init`, `... list`).
+  (`docker run IMAGE migrate:safe`, `... secrets:init`, `... list`).
 * **[D]** `ulb healthcheck` asks `/up` of the running server (no curl in
   `scratch`); it is the image's `HEALTHCHECK`.
 * **[D]** Build stages: `node:24-alpine` for the client, `alpine` for time
@@ -65,7 +65,7 @@ sources:
   local, testing and demo (sign-in work). With `--env-file`, Compose does
   not read `.env`.
 * **[D]** Services, in start order: `secrets` (`ulb secrets:init`, no
-  network), `db` (PostgreSQL 18), `migrate` (`ulb migrate --force`), `app`
+  network), `db` (PostgreSQL 18), `migrate` (`ulb migrate:safe`, MIG-06), `app`
   (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`), and
   in the demo profile `seed` (`ulb db:seed --force`). One-shot jobs end
   with exit code 0; `app` and `worker` wait for `migrate`.
@@ -149,6 +149,13 @@ sources:
   the Compose file, the environment of `docker inspect` or the logs. A
   named volume instead of a host directory: Docker keeps it readable for
   root only, and `up` needs no file prepared beforehand.
+* **[D]** With `APP_ENV=production` the start (every `ulb` command)
+  stops when the session cookie would not be `Secure` and the host of
+  `APP_URL` is not `localhost`, `127.0.0.1` or `::1` (#204): set `APP_URL`
+  to the `https://` address, or `SESSION_SECURE_COOKIE=true` behind a
+  TLS proxy. `docker compose up` with its loopback default still starts.
+  Rule: `ulb_core::secure_cookie`. Only `production`, as #204 asks;
+  `staging` and other names are not checked yet.
 * **[D]** Hardening of our containers: read-only root file system,
   `tmpfs` for `storage/framework` and `storage/logs`, all capabilities
   dropped, `no-new-privileges`.

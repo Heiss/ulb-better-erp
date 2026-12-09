@@ -315,13 +315,21 @@ jobs:
               run: |
                   # The test-env build carries the UI bridge (okf/ai-control/ui-bridge.md).
                   npm ci && VITE_TEST_ENV=1 npm run build
-                  cargo build --locked
+                  cargo build --locked -p ulb-better-erp -p ulb-load
             - name: Start the application on a fresh database
               run: |
                   cp .env.example .env
                   sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
                   ./target/debug/ulb-better-erp key:generate
-                  ./target/debug/ulb-better-erp migrate
+                  # Two migrate:safe at once: the lock lets one migrate, the other finds nothing (MIG-06).
+                  ./target/debug/ulb-better-erp migrate:safe > migrate-1.log 2>&1 &
+                  ./target/debug/ulb-better-erp migrate:safe > migrate-2.log 2>&1
+                  wait $!
+                  cat migrate-1.log migrate-2.log
+                  # Captured first: grep -q closing the pipe early would end the command with SIGPIPE.
+                  again=$(./target/debug/ulb-better-erp migrate:safe 2>&1)
+                  echo "$again"
+                  echo "$again" | grep -q "No pending migrations found."
                   ./target/debug/ulb-better-erp > server.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
                   cat server.log; exit 1
@@ -352,12 +360,29 @@ jobs:
                       e2e/runs/scenarios-*/result.json
                   retention-days: 14
                   if-no-files-found: ignore
+            # Load test smoke (#184, okf/ops/load-test.md): the tool, the scenario files and
+            # `load:accounts` against the real server, so none of them rots. A debug build on
+            # a shared runner gives no meaningful latency: errors and sign-ins fail the step,
+            # the p95 limit only catches a hang. The full run is the recurring task `load-test`.
+            - name: Load test smoke (20 users, 20 s)
+              run: |
+                  bin=./target/debug/ulb-better-erp
+                  $bin db:seed organisation --force
+                  $bin space:create Lasttest --team "Team 1.1.2"
+                  head -c 24 /dev/urandom | base64 > load-password
+                  $bin load:accounts 20 --prefix ci-load --team "Team 1.1.2" --password-file load-password
+                  ./target/debug/ulb-load --users 20 --ramp-up 5 --duration 20 --think 0.2 \
+                    --accounts-prefix ci-load --password-file load-password \
+                    --max-error-rate 0 --max-p95-ms 5000 --markdown load-report.md
+            - if: always()
+              run: cat load-report.md >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
             # The V3 build (#122, okf/architecture/zones.md): the band on every kind of page,
             # behind the second factor. Same database, rebuilt fresh; only `*.v3.ts`.
             - name: Start the V3 build on a fresh database
               env:
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: |
                   # Stop the N build and wait until it is gone, so /up answers from V3.
                   pkill -f target/debug/ulb-better-erp || true
@@ -373,6 +398,7 @@ jobs:
                   ZONE: v3
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: npx playwright test --trace off
             - if: failure()
               run: cat server.log server-v3.log 2> /dev/null || true
@@ -382,6 +408,71 @@ jobs:
                   name: playwright-report
                   path: e2e/playwright-report
                   retention-days: 7
+
+    # MIG-05 (okf/ops/migrations.md): the database of the last release, with
+    # demo data, upgrades to this code. Fresh migration and a second run that
+    # does nothing are in the E2E job's start step.
+    upgrade:
+        name: Migrations (upgrade from the last release)
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: The last release (newest CalVer tag)
+              id: release
+              run: |
+                  tag=$(git tag --list | grep -E '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$' | sort -V | tail -1 || true)
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  if [ -z "$tag" ]; then
+                    echo "::notice::No release tag yet: the upgrade test starts with the first release (MIG-05)."
+                  fi
+            - if: steps.release.outputs.tag != ''
+              run: rustup show active-toolchain || rustup toolchain install
+            - if: steps.release.outputs.tag != ''
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - name: Build the release and this code
+              if: steps.release.outputs.tag != ''
+              env:
+                  TAG: ${{ steps.release.outputs.tag }}
+              run: |
+                  git worktree add "$RUNNER_TEMP/release" "$TAG"
+                  # Its own target directory: a shared one let cargo keep the release's
+                  # binary for this code (seen locally, 2026-12-09).
+                  (cd "$RUNNER_TEMP/release" && cargo build --locked --target-dir "$RUNNER_TEMP/release-target")
+                  cp "$RUNNER_TEMP/release-target/debug/ulb-better-erp" "$RUNNER_TEMP/ulb-release"
+                  cargo build --locked
+            - name: Release migrates and seeds, this code upgrades and starts
+              if: steps.release.outputs.tag != ''
+              run: |
+                  cp .env.example .env
+                  sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
+                  ./target/debug/ulb-better-erp key:generate
+                  "$RUNNER_TEMP/ulb-release" migrate --force
+                  "$RUNNER_TEMP/ulb-release" db:seed --force
+                  ./target/debug/ulb-better-erp migrate:safe
+                  # Captured first: grep -q closing the pipe early would end the command with SIGPIPE.
+                  again=$(./target/debug/ulb-better-erp migrate:safe 2>&1)
+                  echo "$again"
+                  echo "$again" | grep -q "No pending migrations found."
+                  ./target/debug/ulb-better-erp db:seed --force
+                  ./target/debug/ulb-better-erp > server.log 2>&1 &
+                  for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
+                  cat server.log; exit 1
 
     # In CI only the release pull request runs the complete mutation run.
     mutation:
@@ -441,11 +532,11 @@ jobs:
                   done
             - name: No shell in the images, the CLI answers
               run: |
-                  # Each zone starts only with its own settings: none in N, the networks and N's address in V3.
+                  # Each zone starts only with its own settings: none in N; in V3 the networks, N's address and N's token (#159).
                   for image in ulb-better-erp:ci ulb-better-erp-v3:ci; do
                     zone_env=()
                     if [ "$image" = ulb-better-erp-v3:ci ]; then
-                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000)
+                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000 -e ZONE_N_API_TOKEN_FILE=/run/secrets/n_api_token -v "$PWD/tests/fixtures/zone-n-api-token:/run/secrets/n_api_token:ro")
                     fi
                     if docker run --rm --entrypoint /bin/sh "$image" -c true; then
                       echo "::error::$image contains /bin/sh"; exit 1
@@ -600,7 +691,7 @@ jobs:
     gate:
         name: CI Gate
         if: always()
-        needs: [changes, docs, rust, frontend, e2e, mutation, image, security, conflicts]
+        needs: [changes, docs, rust, frontend, e2e, upgrade, mutation, image, security, conflicts]
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:

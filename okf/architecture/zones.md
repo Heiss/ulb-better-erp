@@ -206,7 +206,7 @@ Decided by Claude under the owner's delegation; overridable.
 |---|---|---|---|
 | `ZONE_V3_ALLOWED_IPS` | V3 | yes | networks admitted, CIDR or single addresses, separated by commas or spaces; `/0` and host bits after the prefix are refused |
 | `ZONE_N_URL` | V3 | yes | address of zone N: the link back, and N's API |
-| `ZONE_N_API_TOKEN_FILE` | V3 | no [U] | file with V3's read-only token for N's API; required once API tokens exist (#89) |
+| `ZONE_N_API_TOKEN_FILE` | V3 | yes | file with V3's read-only token for N's API (`zone:reader-token` in N); must be readable and hold a token at the start (#159) |
 | `ZONE_V3_URL` | N | no | browser address of zone V3 for the menu entry |
 
   A variable of the other zone stops the start, so N holds no V3 network,
@@ -218,6 +218,27 @@ Decided by Claude under the owner's delegation; overridable.
   is, so N holds this one address as text for a link; N's server never
   connects to it and has no route there (Z5). This reading is a deviation
   for the owner to confirm.
+* **Read-only account of zone V3 on N's API [D]** (#159, ahead of the
+  general API tokens #89): an operator runs `zone:reader-token <email>` in
+  zone N; it creates an account of kind `technical` if missing (refuses a
+  person's account), replaces an earlier token and prints the new one
+  alone on stdout (`... > n_api_token` makes V3's file). N stores only the
+  SHA-256 hash (`zone_reader_tokens`, class V2). Kind `technical` never
+  signs in (a session is signed out) and is read-only:
+  `registry::execute` refuses every command other than `GET` with `403`,
+  for REST and MCP alike, and MCP lists only its `GET` tools. A request
+  with `Authorization: Bearer` authenticates by this token only
+  (`registry::reader::api_caller`, zone N; zone V3 takes no bearer token).
+  What the account may read comes from its roles like any account's; it
+  has none at first. Zone V3 reads with `zones::n_api::get(path, query)`:
+  only `GET`, only plain paths below `ZONE_N_URL/api/` (no `..`, `//`,
+  `%`, query or fragment in the path), token read from the file at each
+  call, no redirect followed, a failure or redirect of N is `502`. Path and
+  query reach N's logs, so they carry only keys of N's own data, never V3
+  data (review of #159). The N-side code lives in
+  `src/registry/reader.rs`, not in `src/zones/`, because that folder is
+  mutated in the V3 build. Tests: `crates/core/src/zone_reader_tests.rs`,
+  `tests/zone_reader.rs` (N), `tests/zones_v3.rs` (V3).
 * **Network filter [D]:** global middleware `zones::zone_networks`, first
   of all: in V3 every request whose client address is outside
   `ZONE_V3_ALLOWED_IPS` gets `403`, the sign-in page included. Only `/up`

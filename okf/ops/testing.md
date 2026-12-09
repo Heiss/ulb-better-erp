@@ -40,7 +40,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 | Integration stack | GitLab, Stalwart, Nextcloud fakes or containers; mail through real SMTP to Stalwart | release PR; PR when compose changes |
 | Mutation | `cargo-mutants` (Rust), Stryker (React/TypeScript client); floor per file: new 80 %, security-sensitive 90 %, cap 95 % | nightly on main and release PR: all, 12 shards; never on PRs (owner, 2026-12-08; [CI](/ops/ci.md)) |
 | Client unit | Vitest for client logic (state, forms, board layout), not markup | every PR (touched pages) |
-| Load | `goose`: 2,000 concurrent users on the production layout (DEP-08) [E]; 200 users as smoke on the 4-core/16 GB minimal setup (DEP-07) [D]; mixed read/chat/ticket/DocType list, 10-30 s think time [U], p95 targets [D] as budget | smoke and full on the release PR; on demand |
+| Load | `ulb-load` ([load test](/ops/load-test.md)) [D]: 2,000 concurrent users (target [E]), scenario files per bundle, 10 s think time [D], p95 ≤ 500 ms and errors ≤ 1 % [D] | smoke (20 users) in the E2E job of every PR; full run as recurring task `load-test` every 30 days |
 | Concurrency | parallel commands on the same board/ticket; no lost update (optimistic version check) | every PR (affected crates) |
 
 # E2E isolation [D]

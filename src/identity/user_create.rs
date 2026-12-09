@@ -4,8 +4,8 @@ use crate::identity::account::{AccountKind, normalize_email};
 use laravel::console::{Console, command};
 use laravel::model::create;
 
-/// The shortest password `user:create` accepts.
-const MIN_PASSWORD_CHARS: usize = 12;
+/// The shortest password `user:create` and `load:accounts` accept.
+pub(super) const MIN_PASSWORD_CHARS: usize = 12;
 
 use crate::models::User;
 
@@ -36,14 +36,7 @@ pub async fn user_create(
     }
 
     let password = match password_file {
-        Some(path) => {
-            let content = tokio::fs::read_to_string(&path).await?;
-            content
-                .strip_suffix("\r\n")
-                .or_else(|| content.strip_suffix('\n'))
-                .unwrap_or(&content)
-                .to_owned()
-        }
+        Some(path) => read_password_file(&path).await?,
         None => console.password("Password").required(true).await?,
     };
     if password.chars().count() < MIN_PASSWORD_CHARS {
@@ -62,4 +55,18 @@ pub async fn user_create(
 
     console.success(format!("Account `{email}` ({}) created.", kind.as_str()));
     Ok(0)
+}
+
+/// The password in `path`, without one trailing line break.
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub(super) async fn read_password_file(path: &std::path::Path) -> std::io::Result<String> {
+    let content = tokio::fs::read_to_string(path).await?;
+    Ok(content
+        .strip_suffix("\r\n")
+        .or_else(|| content.strip_suffix('\n'))
+        .unwrap_or(&content)
+        .to_owned())
 }
