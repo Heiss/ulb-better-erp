@@ -19,9 +19,9 @@ use laravel::auth::Authenticate;
 use laravel::db;
 use laravel::prelude::*;
 use serde_json::{Value, json};
+use ulb_core::InformationClass;
 use ulb_core::registry as switch_rules;
 use ulb_core::space::{self as rules, Slot, SlotClaim, SpaceError};
-use ulb_core::{InformationClass, Zone};
 
 pub use models::{Space, SpaceSection};
 
@@ -80,13 +80,6 @@ pub fn check() -> Result<(), String> {
     } else {
         Err(problems.join("\n"))
     }
-}
-
-/// The zone of this deployment. Zone N until the two-zone slice (#16)
-/// makes it a setting of the V3 deployment, so V3 spaces are refused here.
-#[must_use]
-pub const fn zone() -> Zone {
-    Zone::N
 }
 
 /// Registers the space page; called from `src/routes/web.rs`. The JSON
@@ -248,7 +241,7 @@ pub async fn create_space(team_id: u64, name: &str, class: InformationClass) -> 
         let taken = Space::query().filter(Space::team_id.eq(team_id)).count().await? > 0;
         rules::check_owner(kind.owns_services, taken).map_err(|error| rejected(&error))?;
         let name = rules::check_name(name).map_err(|error| rejected(&error))?;
-        rules::check_class(None, class, zone()).map_err(|error| rejected(&error))?;
+        rules::check_class(None, class, crate::zones::ZONE).map_err(|error| rejected(&error))?;
         laravel::model::create!(Space {
             team_id: team_id,
             name: name,
