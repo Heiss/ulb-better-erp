@@ -108,6 +108,7 @@ mod tests {
             n_url: Some("https://n.example.test".into()),
             n_api_token_file: file,
             v3_url: None,
+            proxies: Vec::new(),
         }
     }
 
