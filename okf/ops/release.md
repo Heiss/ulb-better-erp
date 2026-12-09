@@ -40,6 +40,10 @@ sources:
 * Changelog in German, newest first, under `# Änderungen`; sections
   Neu, Geändert, Behoben in this order; one item per fragment, sorted by
   file name.
+* Every item carries its reason as an indented line `  Warum: ...` from the
+  fragment field `warum` (CHG-01, [changelog](/architecture/changelog.md));
+  `cargo xtask check-changes` refuses a fragment without it and a
+  `CHANGELOG.md` entry without the line.
 
 # Release app and rulesets [D]
 
