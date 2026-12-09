@@ -7,7 +7,8 @@
 //!   V3 credential and zone V3 never runs open;
 //! * [`Secret`], [`verify`]: the second factor, a time-based one-time
 //!   password (RFC 6238) asked once per session in zone V3;
-//! * [`access`]: what a request gets in a zone, from these facts.
+//! * [`access`]: what a request gets in a zone, from these facts;
+//! * [`reader`]: zone V3's read-only account on zone N's API (#159).
 //!
 //! The zone itself comes from the build (cargo feature `zone-v3` of the
 //! application), never from a setting.
@@ -20,6 +21,9 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 
 use crate::class::Zone;
+
+#[path = "zone_reader.rs"]
+pub mod reader;
 
 // ---------------------------------------------------------------------------
 // IP ranges
@@ -174,7 +178,7 @@ impl IpRanges {
 pub const ALLOWED_IPS: &str = "ZONE_V3_ALLOWED_IPS";
 /// Address of zone N as zone V3 reaches it: links back and N's API.
 pub const N_URL: &str = "ZONE_N_URL";
-/// File with zone V3's read-only token for N's API (#89 builds the tokens).
+/// File with zone V3's read-only token for N's API ([`reader`], #159).
 pub const N_API_TOKEN_FILE: &str = "ZONE_N_API_TOKEN_FILE";
 /// Browser address of zone V3 for the menu entry in zone N; N never calls it.
 pub const V3_URL: &str = "ZONE_V3_URL";
@@ -183,7 +187,7 @@ pub const V3_URL: &str = "ZONE_V3_URL";
 pub const SETTINGS: [(&str, Zone, bool); 4] = [
     (ALLOWED_IPS, Zone::V3, true),
     (N_URL, Zone::V3, true),
-    (N_API_TOKEN_FILE, Zone::V3, false),
+    (N_API_TOKEN_FILE, Zone::V3, true),
     (V3_URL, Zone::N, false),
 ];
 

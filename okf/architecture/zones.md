@@ -166,7 +166,7 @@ Decided by Claude under the owner's delegation; overridable.
 |---|---|---|---|
 | `ZONE_V3_ALLOWED_IPS` | V3 | yes | networks admitted, CIDR or single addresses, separated by commas or spaces; `/0` and host bits after the prefix are refused |
 | `ZONE_N_URL` | V3 | yes | address of zone N: the link back, and N's API |
-| `ZONE_N_API_TOKEN_FILE` | V3 | no [U] | file with V3's read-only token for N's API; required once API tokens exist (#89) |
+| `ZONE_N_API_TOKEN_FILE` | V3 | yes | file with V3's read-only token for N's API (`zone:reader-token` in N); must be readable and hold a token at the start (#159) |
 | `ZONE_V3_URL` | N | no | browser address of zone V3 for the menu entry |
 
   A variable of the other zone stops the start, so N holds no V3 network,
@@ -204,12 +204,30 @@ Decided by Claude under the owner's delegation; overridable.
   `zoneLink` is `ZONE_V3_URL` for staff accounts only, until #9 brings the
   permission key `zones.v3.enter`; in zone V3 it is `ZONE_N_URL` for every
   signed-in person. The link is a full page load.
-* **Tests:** rules in `crates/core/src/zone_tests.rs`; zone N in
+* **Read-only account of zone V3 on N's API [D]** (#159, ahead of the
+  general API tokens #89): an operator runs `zone:reader-token <email>` in
+  zone N; it creates an account of kind `technical` if missing (refuses a
+  person's account), replaces an earlier token and prints the new one
+  alone on stdout (`... > n_api_token` makes V3's file). N stores only the
+  SHA-256 hash (`zone_reader_tokens`, class V2). Kind `technical` never
+  signs in (a session is signed out) and is read-only:
+  `registry::execute` refuses every command other than `GET` with `403`,
+  for REST and MCP alike, and MCP lists only its `GET` tools. A request
+  with `Authorization: Bearer` authenticates by this token only
+  (`registry::reader::api_caller`, zone N; zone V3 takes no bearer token).
+  What the account may read comes from its roles like any account's; it
+  has none at first. Zone V3 reads with `zones::n_api::get(path, query)`:
+  only `GET`, only plain paths below `ZONE_N_URL/api/` (no `..`, `//`,
+  `%`, query or fragment in the path), token read from the file at each
+  call, a failure of N is `502`. The N-side code lives in
+  `src/registry/reader.rs`, not in `src/zones/`, because that folder is
+  mutated in the V3 build.
+* **Tests:** rules in `crates/core/src/zone_tests.rs` and
+  `zone_reader_tests.rs`; token and doors in `tests/zone_reader.rs`; zone N in
   `tests/zones.rs`; zone V3 in `tests/zones_v3.rs`, compiled only by the V3
   build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
   both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
-* **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
-  read-only account and token on N's API (#159, after #89); the V3 image,
+* **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); the V3 image,
   compose and Helm layout with its own network, the smoke test "N cannot
   reach V3" (Z5), trusted proxies (Z11) and spaces/references reading
   `zones::ZONE` (#160); a Playwright run against a V3 build (#122).

@@ -263,3 +263,74 @@ fn zone_v3_holds_no_setting_of_zone_n() {
         .with_env("ZONE_V3_URL", "https://v3.example.test")
         .create();
 }
+
+// --- Read-only account on zone N's API (#159)
+
+/// The token in `tests/fixtures/zone-n-api-token` (`app::testing`).
+const N_TOKEN: &str = "testTokenOfZoneNForTheV3BuildOnly000000000000000";
+
+#[test]
+#[should_panic(expected = "zone V3 needs `ZONE_N_API_TOKEN_FILE`")]
+fn zone_v3_does_not_start_without_the_token_of_zone_n() {
+    let _app = app::testing::configure().with_env("ZONE_N_API_TOKEN_FILE", "").create();
+}
+
+#[test]
+#[should_panic(expected = "`ZONE_N_API_TOKEN_FILE`: cannot read `/nonexistent/n_api_token`")]
+fn zone_v3_does_not_start_with_an_unreadable_token_file() {
+    let _app = app::testing::configure()
+        .with_env("ZONE_N_API_TOKEN_FILE", "/nonexistent/n_api_token")
+        .create();
+}
+
+#[laravel::test]
+async fn the_client_sends_only_get_below_the_api_of_zone_n(_app: Application) {
+    use laravel::http::Method;
+    use laravel::http::client;
+
+    let http = client::fake().with("localhost:8000/api/*", json!({ "units": [] }));
+    let value = app::zones::n_api::get("/api/org/units", &[("q", "a b")]).await;
+    assert_eq!(value.ok(), Some(json!({ "units": [] })));
+    http.assert_sent(|request| {
+        request.method() == Method::GET
+            && request.url().starts_with("http://localhost:8000/api/org/units?q=a")
+            && request.has_header("authorization", &format!("Bearer {N_TOKEN}"))
+    });
+    for path in ["/mcp", "/login", "/api/../logout", "/api/x?y=1"] {
+        let refused = app::zones::n_api::get(path, &[]).await;
+        assert_eq!(refused.map_err(|error| error.status().as_u16()), Err(500), "{path}");
+    }
+    http.assert_sent_count(1);
+    let every: Vec<Method> = http.sent().iter().map(|request| request.method().clone()).collect();
+    assert_eq!(every, [Method::GET]);
+}
+
+#[laravel::test]
+async fn a_refusal_of_zone_n_is_a_bad_gateway(_app: Application) {
+    use laravel::http::client;
+
+    let _http = client::fake().with("localhost:8000/api/*", 403);
+    let refused = app::zones::n_api::get("/api/org/units", &[]).await;
+    assert_eq!(refused.map_err(|error| error.status().as_u16()), Err(502));
+}
+
+#[laravel::test]
+async fn zone_v3_issues_no_reader_token(app: Application) {
+    let issued = app::registry::reader::issue("zone-v3@technical.example.test", "V3").await;
+    assert_eq!(issued.ok(), Some(Err(app::registry::reader::IssueRefusal::ZoneV3)));
+    app.command_args(["zone:reader-token", "zone-v3@technical.example.test"])
+        .await
+        .assert_exit_code(1);
+    app.assert_database_missing("users", json!({ "email": "zone-v3@technical.example.test" }))
+        .await;
+}
+
+#[laravel::test]
+async fn zone_v3_takes_no_bearer_token_itself(app: Application) {
+    app.get("/api/registry")
+        .header("authorization", format!("Bearer {N_TOKEN}"))
+        .header("accept", "application/json")
+        .with_ip(INSIDE)
+        .await
+        .assert_unauthorized();
+}
