@@ -230,6 +230,11 @@ jobs:
             - run: npm test
             - run: npm run check
             - run: npm run build
+            - name: No UI bridge in the release build (okf/ai-control/ui-bridge.md)
+              run: |
+                  if grep -rl '__ulbUi' public/build; then
+                    echo "::error::The release bundle contains the test-env UI bridge; it must only be built with VITE_TEST_ENV=1."; exit 1
+                  fi
             - run: npm audit --audit-level=high
 
     e2e:
@@ -263,7 +268,8 @@ jobs:
                       e2e/package-lock.json
             - name: Build the application
               run: |
-                  npm ci && npm run build
+                  # The test-env build carries the UI bridge (okf/ai-control/ui-bridge.md).
+                  npm ci && VITE_TEST_ENV=1 npm run build
                   cargo build --locked
             - name: Start the application on a fresh database
               run: |

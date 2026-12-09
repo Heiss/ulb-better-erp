@@ -18,9 +18,9 @@ Markers: **[E]** owner, **[D]** Claude under the owner's delegation of
 
 | ID | Requirement | Issue | Check |
 |---|---|---|---|
-| AIC-01 | The AI reads the current state of the web client (page, actions, fields, messages) through a defined interface, without parsing HTML | #188, #189 | `resources/js/ui/raw-controls.test.ts`; bridge tests (#189) |
+| AIC-01 | The AI reads the current state of the web client (page, actions, fields, messages) through a defined interface, without parsing HTML | #188, #189 | `resources/js/ui/raw-controls.test.ts`, `bridge.test.ts`, `e2e/tests/ui-bridge.spec.ts` (registry and DOM agree on every page) |
 | AIC-02 | For every action the AI sees whether it is enabled or disabled, and why | #188 | `registry.test.ts` (no disabled action without reason) |
-| AIC-03 | The AI presses actions and fills fields through the interface and reads the resulting state | #189, #190 | [U] until #189 |
+| AIC-03 | The AI presses actions and fills fields through the interface and reads the resulting state | #189, #190 | `bridge.test.ts` (refusals never click), `ui-bridge.spec.ts` (sign-in, search, switch through the bridge) |
 | AIC-04 | Playwright only to look at the page (screenshots) | #190 | [U] until #190 |
 | AIC-05 | Recurring flows as replayable scenarios, runnable in parallel against the app | #191 | [U] until #191 |
 | AIC-06 | UX metrics, researched, evaluated by tooling ([UX metrics](/ai-control/ux-metrics.md)) | #192 | [U] until #192 |
@@ -90,8 +90,14 @@ breaking change of every scenario that uses it.
 * *Registry says enabled, DOM says disabled*: impossible by construction
   for `ActionButton`; the Playwright parity test of #189 checks it for
   every page anyway.
-* *The bridge ships to production*: CI check of #189 searches the release
-  bundle for `__ulbUi`.
+* *The bridge ships to production*: the Frontend job builds the release
+  bundle and fails when it contains `__ulbUi`; only the E2E job builds
+  with `VITE_TEST_ENV=1`.
+* *Password echo*: `state()` returns `<set>` for a filled password field,
+  never the value.
+* *Messages and dialogs are read from the DOM* (`role=status`, `role=alert`,
+  `dialog[open]`) inside the bridge: roles the page sets on purpose, not
+  markup structure. **[U]** a registry for messages once toasts exist.
 * *Reasons leak data* (a reason naming a person or V3 content): reasons
   are UI texts from `t()` or server messages the user sees anyway; the
   bridge returns them as `untrusted_app_content`.
