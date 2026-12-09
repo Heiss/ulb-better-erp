@@ -1,6 +1,7 @@
 import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
+import ZoneBand from '../../shell/ZoneBand';
 
 interface Props {
     localAccounts: boolean;
@@ -12,6 +13,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
     return (
         <>
             <Head title={t('login.title')} />
+            <ZoneBand />
             <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
                 <main className="w-full max-w-sm space-y-6">
                     <h1 className="text-2xl font-semibold">{t('login.title')}</h1>

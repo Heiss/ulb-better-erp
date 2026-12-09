@@ -8,6 +8,15 @@ export function zoneOf(props: Props): Zone {
     return typeof props.zone === 'string' && props.zone.toLowerCase() === 'v3' ? 'v3' : 'n';
 }
 
+/**
+ * Address of the other zone for this user from the shared prop `zoneLink` (issue 16): the menu
+ * entry to zone V3 in zone N, the way back in zone V3. Only http(s) addresses; else nothing.
+ */
+export function zoneLinkOf(props: Props): string | null {
+    const link = props.zoneLink;
+    return typeof link === 'string' && /^https?:\/\/[^\s]+$/.test(link) ? link : null;
+}
+
 /** Name of the signed-in user from `auth.user` (contract with issue 8), or nothing. */
 export function userName(props: Props): string | null {
     const auth = props.auth as { user?: { name?: unknown } | null } | undefined;

@@ -19,12 +19,15 @@ RUN apk add --no-cache tzdata
 # The official image already has gcc, musl-dev and ca-certificates.
 FROM rust:1.99-alpine AS server
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+# cargo-auditable embeds the dependency list in the binary, so Trivy and the
+# SBOM see the Rust crates of a `scratch` image (okf/ops/docker.md).
+RUN cargo install cargo-auditable --locked --version 0.7.8
 WORKDIR /src
 COPY . .
 # Static binary: the musl target links statically by default (crt-static),
 # so `scratch` needs no libc; the explicit target keeps proc-macros dynamic.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --locked --bin ulb-better-erp --target x86_64-unknown-linux-musl
+RUN cargo auditable build --release --locked --bin ulb-better-erp --target x86_64-unknown-linux-musl
 # Fails when the binary needs a shared library (`=>` lines of ldd).
 RUN if ldd target/x86_64-unknown-linux-musl/release/ulb-better-erp 2>&1 | grep '=>'; then \
         echo "ulb is not static" >&2; exit 1; \
