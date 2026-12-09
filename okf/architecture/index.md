@@ -4,6 +4,7 @@
 
 * [Core and feature bundles](/architecture/bundles.md) - The small core, the feature bundles with their requirement IDs, the dependency graph and the build order.
 * [Changelog with reasons](/architecture/changelog.md) - The in-app view "Änderungen" - what changed in each version and why; the fragment schema with the mandatory reason; REST and MCP access.
+* [Bundle core - acceptance and abuse potential](/architecture/core.md) - The closing page of bundle core (issue 5) - how each acceptance criterion is met and tested, and the abuse potential of the core with the test for every risk.
 * [DocType engine](/architecture/doctypes.md) - What a user-adaptable DocType engine (ERP-07) means for the small core, the Laravel for Rust packages, the database, tests and upgrades; red-team and proposal.
 * [Event log per artifact](/architecture/event-log.md) - Append-only history of every artifact - who, what, when (in its source and when recorded), before and after - refused by the database on change; read through REST and MCP by viewers of the artifact, values only by viewers of the scope at event time (issues 12, 148).
 * [Identity - sign-in, accounts and sessions](/architecture/identity.md) - How people sign in (OIDC, local accounts for test and demo), the account kinds staff, stakeholder and requester, sessions, throttling, and the red-team of the design.

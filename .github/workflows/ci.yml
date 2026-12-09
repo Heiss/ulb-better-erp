@@ -126,6 +126,8 @@ jobs:
               run: |
                   git ls-files > tracked.txt
                   cargo xtask conflict-markers tracked.txt
+            - name: Abuse sections of the OKF are completed and name existing tests
+              run: cargo xtask abuse-tests tracked.txt
             - name: OKF directory indexes generated from the pages
               run: |
                   git ls-files okf > okf-files.txt
