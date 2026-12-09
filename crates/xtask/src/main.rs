@@ -14,6 +14,7 @@ mod conflict_markers;
 #[path = "commands/conflicts/mod.rs"]
 mod conflicts;
 mod coverage;
+mod culprit;
 mod frontmatter;
 mod image;
 mod log;

@@ -15,7 +15,7 @@ pub trait Rest {
 }
 
 /// The nightly workflows whose last run on `main` is read.
-pub const NIGHTLY: [&str; 1] = ["mutation.yml"];
+pub const NIGHTLY: [&str; 2] = ["mutation.yml", "dependencies.yml"];
 
 const DECISION_STARTS: [&str; 3] = ["geklärt", "clarified", "owner decision"];
 const PAGE_SIZE: usize = 100;

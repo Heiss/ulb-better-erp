@@ -34,6 +34,25 @@ jobs:
             code: ${{ steps.scope.outputs.code }}
             base: ${{ steps.scope.outputs.base }}
         steps:
+            # When main is red, its fix is a pull request labelled blocks-ci.
+            # In the merge queue every other entry fails here within seconds,
+            # so the queue drops it at once and the fix reaches the front
+            # (serde 1.0.229 yanked, 2026-12-08: each entry ran the full CI
+            # for 15 minutes and the fix waited behind all of them).
+            - name: A pull request labelled blocks-ci goes first
+              if: github.event_name == 'merge_group'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+              run: |
+                  number=$(echo "$QUEUE_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+                  [ -n "$number" ] || { echo "::error::No pull request number in $QUEUE_REF"; exit 1; }
+                  fixes=$(gh api -X GET search/issues \
+                    -f q="repo:$GITHUB_REPOSITORY is:pr is:open draft:false label:blocks-ci" --jq '.items[].number')
+                  if [ -n "$fixes" ] && ! echo "$fixes" | grep -qx "$number"; then
+                    echo "::error::main needs its fix first: $(echo "$fixes" | sed 's/^/#/' | paste -sd ' ') (label blocks-ci). Queue #$number again after it."
+                    exit 1
+                  fi
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
@@ -150,6 +169,14 @@ jobs:
                     && [[ "$LABELS" != *",kein-changelog,"* ]]; then
                     echo "::error::Add a fragment in changes/ or the label kein-changelog (changes/README.md)."; exit 1
                   fi
+            - name: The branch of a recurring task adds its done record (okf/ops/recurring.md)
+              if: github.event_name == 'pull_request' && needs.changes.outputs.base != ''
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+                  BRANCH: ${{ github.head_ref }}
+              run: |
+                  git diff --name-only --diff-filter=A "$BASE" HEAD > added.txt
+                  cargo xtask recurring-done "$BRANCH" added.txt
 
     rust:
         name: Rust lint and tests
