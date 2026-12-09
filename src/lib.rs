@@ -22,4 +22,7 @@ pub mod registry;
 // Roles (#9), declared ahead of the slice (central-lists pattern).
 pub mod roles;
 
+// Flag "möglicherweise V4" (#116), declared ahead of the slice.
+pub mod v4_flags;
+
 pub use app::{configure, create};
