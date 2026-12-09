@@ -17,7 +17,7 @@ use ulb_core::zone::{self as rules, ZoneSettings};
 pub use factor::{SESSION_KEY, WRONG, ZoneSecondFactor, enrol};
 pub use middleware::{second_factor, zone_networks};
 
-use crate::identity::account::AccountKind;
+use crate::roles::PermissionEntry;
 
 /// The zone of this build: V3 with the cargo feature `zone-v3`, else N.
 /// Never a setting, so a configuration error cannot switch it.
@@ -95,23 +95,36 @@ pub fn trusted_proxies(config: &laravel::config::Config) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Who sees the menu entry to the other zone. Interim rule until roles
-/// (#9) bring the key `zones.v3.enter` [D]: staff accounts. The entry is a
-/// convenience; zone V3 decides itself whom it admits (network, enrolled
-/// second factor).
-#[must_use]
-pub fn may_see_link(kind: AccountKind) -> bool {
-    kind == AccountKind::Staff
+inventory::submit! {
+    PermissionEntry {
+        key: rules::ENTER_V3,
+        root_only: true,
+        description: "Enter zone V3 (personnel and other protected data); in zone N it shows the menu entry to zone V3.",
+    }
+}
+
+/// Whether `user_id` may enter zone V3 by the role assignments of this
+/// zone's own database (`ulb_core::zone::may_enter_v3`). In zone N it
+/// decides who sees the menu entry; zone V3 checks it on every request.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn may_enter(user_id: u64) -> laravel::Result<bool> {
+    let tree = crate::org::load_tree().await?;
+    let actor = crate::roles::actor(user_id).await?;
+    Ok(rules::may_enter_v3(&actor, &tree))
 }
 
 /// The shell's props: `zone` (`"n"` or `"v3"`; V3 shows the band) and
-/// `zoneLink`, the address of the other zone for the signed-in account of
-/// `kind`, or `null` for guests and accounts without the right.
+/// `zoneLink`, the address of the other zone: in zone N for a signed-in
+/// person who `may_enter` zone V3, in zone V3 for every signed-in person;
+/// `null` otherwise.
 #[must_use]
-pub fn props(settings: &ZoneSettings, kind: Option<AccountKind>) -> serde_json::Value {
+pub fn props(settings: &ZoneSettings, signed_in: bool, may_enter: bool) -> serde_json::Value {
     let link = match settings.zone {
-        Zone::N => settings.v3_url.as_ref().filter(|_| kind.is_some_and(may_see_link)),
-        Zone::V3 => settings.n_url.as_ref().filter(|_| kind.is_some()),
+        Zone::N => settings.v3_url.as_ref().filter(|_| signed_in && may_enter),
+        Zone::V3 => settings.n_url.as_ref().filter(|_| signed_in),
     };
     serde_json::json!({
         "zone": settings.zone.to_string().to_lowercase(),
@@ -119,12 +132,18 @@ pub fn props(settings: &ZoneSettings, kind: Option<AccountKind>) -> serde_json::
     })
 }
 
+/// Whether the shell needs [`may_enter`] for a signed-in person: only zone
+/// N with a configured link asks, so other pages cost no query.
+#[must_use]
+pub fn link_needs_right(settings: &ZoneSettings) -> bool {
+    settings.zone == Zone::N && settings.v3_url.is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use ulb_core::Zone;
 
-    use super::{Zones, may_see_link, props};
-    use crate::identity::account::AccountKind;
+    use super::{Zones, link_needs_right, props};
 
     fn zones() -> Zones {
         Zones {
@@ -159,13 +178,6 @@ mod tests {
     }
 
     #[test]
-    fn only_staff_see_the_link_to_zone_v3() {
-        assert!(may_see_link(AccountKind::Staff));
-        assert!(!may_see_link(AccountKind::Stakeholder));
-        assert!(!may_see_link(AccountKind::Requester));
-    }
-
-    #[test]
     fn props_name_the_zone_and_the_link_for_the_user() {
         let n = Zones {
             allowed_ips: None,
@@ -176,18 +188,29 @@ mod tests {
         }
         .check(Zone::N)
         .unwrap_or_else(|problems| panic!("{problems}"));
-        let (staff, stakeholder) = (AccountKind::Staff, AccountKind::Stakeholder);
         assert_eq!(
-            props(&n, Some(staff)),
+            props(&n, true, true),
             serde_json::json!({ "zone": "n", "zoneLink": "https://v3.example.test" })
         );
-        assert_eq!(props(&n, Some(stakeholder))["zoneLink"], serde_json::Value::Null);
-        assert_eq!(props(&n, None)["zoneLink"], serde_json::Value::Null);
+        assert_eq!(props(&n, true, false)["zoneLink"], serde_json::Value::Null);
+        assert_eq!(props(&n, false, true)["zoneLink"], serde_json::Value::Null);
+        assert!(link_needs_right(&n));
         let v3 = zones().check(Zone::V3).unwrap_or_else(|problems| panic!("{problems}"));
         assert_eq!(
-            props(&v3, Some(stakeholder)),
+            props(&v3, true, false),
             serde_json::json!({ "zone": "v3", "zoneLink": "https://n.example.test" })
         );
-        assert_eq!(props(&v3, None)["zoneLink"], serde_json::Value::Null);
+        assert_eq!(props(&v3, false, true)["zoneLink"], serde_json::Value::Null);
+        assert!(!link_needs_right(&v3));
+        let n_without_link = Zones {
+            allowed_ips: None,
+            n_url: None,
+            n_api_token_file: None,
+            v3_url: None,
+            trusted_proxies: None,
+        }
+        .check(Zone::N)
+        .unwrap_or_else(|problems| panic!("{problems}"));
+        assert!(!link_needs_right(&n_without_link));
     }
 }

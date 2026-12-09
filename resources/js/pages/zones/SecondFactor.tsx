@@ -5,11 +5,13 @@ import ZoneBand from '../../shell/ZoneBand';
 import { ActionButton, ActionLink, Field } from '../../ui/controls';
 
 interface Props {
+    /** Holds the key zones.v3.enter (issue 158); without it only sign-out is offered. */
+    admitted: boolean;
     enrolled: boolean;
 }
 
 /** The second factor of zone V3, once per session (issue 16, okf/architecture/zones.md). */
-export default function SecondFactor({ enrolled }: Props) {
+export default function SecondFactor({ admitted, enrolled }: Props) {
     return (
         <>
             <Head title={t('secondFactor.title')} />
@@ -17,7 +19,14 @@ export default function SecondFactor({ enrolled }: Props) {
             <div className="flex min-h-screen items-center justify-center px-6">
                 <main className="w-full max-w-sm space-y-6">
                     <h1 className="text-2xl font-semibold">{t('secondFactor.title')}</h1>
-                    {enrolled ? (
+                    {!admitted ? (
+                        <p
+                            role="status"
+                            className="rounded border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950"
+                        >
+                            {t('secondFactor.notAdmitted')}
+                        </p>
+                    ) : enrolled ? (
                         <>
                             <p className="text-sm">{t('secondFactor.intro')}</p>
                             <Form action="/zone/second-factor" method="post" className="space-y-4" resetOnError>

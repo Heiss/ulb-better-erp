@@ -99,6 +99,117 @@ pub enum RegistryError {
     /// could leave it out and pass a space switch.
     #[error("command `{0}`: `space_id` must be the path parameter {{space_id}}, not a free input field")]
     SpaceOutsidePath(String),
+    /// A bundle command does not declare how its space is found (#205).
+    #[error("command `{0}`: declare how its space is found (`CommandSpace` with Path, Object or Instance)")]
+    MissingSpaceSource(String),
+    /// A space declaration names a command that is not registered.
+    #[error("space declaration for `{0}`: no such command")]
+    UnknownSpaceSource(String),
+    /// A command has two space declarations.
+    #[error("command `{0}`: space is declared twice")]
+    DuplicateSpaceSource(String),
+    /// A core command has a space declaration; the core has no switch.
+    #[error("command `{0}`: core commands have no switch and declare no space")]
+    SpaceSourceForCore(String),
+    /// The path has `{space_id}` but the declaration is not `Path`, or the
+    /// declaration is `Path` but the path has no `{space_id}`.
+    #[error("command `{0}`: the space comes from the path exactly when the path has {{space_id}}")]
+    SpacePathMismatch(String),
+    /// An instance-wide command takes an object id, so the object's space
+    /// would go unchecked.
+    #[error("command `{0}`: addresses an object by `{1}`; declare `Object` with a hook that finds its space")]
+    InstanceWithObject(String, String),
+    /// An `Object` declaration without any id field to load the object by.
+    #[error("command `{0}`: declares `Object` but takes no object id (path parameter, `id` or `*_id` field)")]
+    ObjectWithoutId(String),
+}
+
+/// How a bundle command finds the space whose switch decides whether it
+/// runs (#205). The core declares none: it has no switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpaceSource {
+    /// The path parameter `{space_id}`.
+    Path,
+    /// A hook loads the addressed object and returns its space.
+    Object,
+    /// The command touches no object of a space; only the instance switch
+    /// counts.
+    Instance,
+}
+
+/// Checks the space declarations, given as (command name, source): every
+/// bundle command has exactly one, the core none, and the source fits the
+/// path and input (#205).
+#[must_use]
+pub fn check_spaces(commands: &[CommandSpec], sources: &[(&str, SpaceSource)]) -> Vec<RegistryError> {
+    let mut errors = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (name, _) in sources {
+        if !seen.insert(*name) {
+            errors.push(RegistryError::DuplicateSpaceSource((*name).to_owned()));
+        }
+        if !commands.iter().any(|command| command.name == *name) {
+            errors.push(RegistryError::UnknownSpaceSource((*name).to_owned()));
+        }
+    }
+    for command in commands {
+        let name = command.name.clone();
+        let source = sources
+            .iter()
+            .find(|(declared, _)| *declared == command.name)
+            .map(|(_, source)| *source);
+        let Some(source) = source else {
+            if command.bundle != CORE {
+                errors.push(RegistryError::MissingSpaceSource(name));
+            }
+            continue;
+        };
+        if command.bundle == CORE {
+            errors.push(RegistryError::SpaceSourceForCore(name));
+            continue;
+        }
+        if (source == SpaceSource::Path) != path_params(&command.path).contains(&SPACE) {
+            errors.push(RegistryError::SpacePathMismatch(name));
+            continue;
+        }
+        let ids = id_fields(command);
+        match (source, ids.first()) {
+            (SpaceSource::Instance, Some(field)) => {
+                errors.push(RegistryError::InstanceWithObject(name, (*field).to_owned()));
+            }
+            (SpaceSource::Object, None) => errors.push(RegistryError::ObjectWithoutId(name)),
+            _ => {}
+        }
+    }
+    errors
+}
+
+/// The fields by which a command can address an object, other than
+/// `space_id`: every path parameter, and every input property called `id`
+/// or ending in `_id`. Path parameters first, then properties by name.
+#[must_use]
+pub fn id_fields(command: &CommandSpec) -> Vec<&str> {
+    let mut fields: Vec<&str> = path_params(&command.path)
+        .into_iter()
+        .filter(|param| *param != SPACE)
+        .collect();
+    let mut properties: Vec<&str> = command
+        .input_schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|props| props.keys())
+        .map(String::as_str)
+        .filter(|key| *key != SPACE && (*key == "id" || key.ends_with("_id")))
+        .collect();
+    // Sorted: the map's order depends on serde_json's `preserve_order`.
+    properties.sort_unstable();
+    for property in properties {
+        if !fields.contains(&property) {
+            fields.push(property);
+        }
+    }
+    fields
 }
 
 /// Checks the views entries, given as (bundle, prefix). Every view of a
@@ -329,8 +440,8 @@ fn percent_decode(text: &str) -> Option<String> {
 /// check that the resource it touches lies in that space (else `404`).
 pub const SPACE: &str = "space_id";
 
-/// The space a command or view runs in: the input field `space_id`, if it is
-/// a number. Spaces come with issue #10; until then no command has one.
+/// The space of a command declared [`SpaceSource::Path`]: the input field
+/// `space_id`, if it is a number.
 #[must_use]
 pub fn space_of(input: &Map<String, Value>) -> Option<u64> {
     input.get(SPACE).and_then(Value::as_u64)

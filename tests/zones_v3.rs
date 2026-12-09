@@ -1,9 +1,10 @@
 //! Zone V3 of the two zones (#16, okf/architecture/zones.md): the network
-//! filter, the second factor once per session, the band and the link back
-//! to zone N. Only the V3 build compiles these tests:
-//! `cargo test --features zone-v3 --test zones_v3`.
+//! filter, the admission by `zones.v3.enter` (#158), the second factor once
+//! per session, the band and the link back to zone N. Only the V3 build
+//! compiles these tests: `cargo test --features zone-v3 --test zones_v3`.
 #![cfg(feature = "zone-v3")]
 
+mod admission;
 mod pages;
 
 use app::models::User;
@@ -15,8 +16,9 @@ use ulb_core::zone::{Secret, step_at};
 const OUTSIDE: [u8; 4] = [203, 0, 113, 7];
 const INSIDE: [u8; 4] = [127, 0, 0, 1];
 
+/// A person admitted to zone V3 (member of the root with the key).
 async fn staff() -> User {
-    User::factory().create().await.expect("account")
+    admission::admitted().await
 }
 
 /// The code of the current time step.
@@ -291,6 +293,133 @@ fn zone_v3_holds_no_setting_of_zone_n() {
     let _app = app::testing::configure()
         .with_env("ZONE_V3_URL", "https://v3.example.test")
         .create();
+}
+
+// --- Admission by the key zones.v3.enter (#158)
+
+#[laravel::test]
+async fn enrolment_alone_no_longer_admits(app: Application) {
+    app.freeze_second();
+    let user = admission::member().await;
+    let secret = enrol(user.id).await.expect("enrol");
+    app.get("/")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/zone/second-factor");
+    app.get("/zone/second-factor")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("zones/SecondFactor")
+        .equals("admitted", false)
+        .equals("enrolled", false);
+    app.post("/zone/second-factor")
+        .acting_as(&user)
+        .form([("code", code(&secret).as_str())])
+        .await
+        .assert_forbidden();
+    app.get("/api/org/units").acting_as(&user).await.assert_forbidden();
+    app.post("/mcp").acting_as(&user).await.assert_forbidden();
+    app.post("/logout").acting_as(&user).await.assert_redirect();
+}
+
+#[laravel::test]
+async fn a_passed_factor_does_not_admit_without_the_key(app: Application) {
+    let user = admission::member().await;
+    for path in ["/", "/assigned"] {
+        app.get(path)
+            .acting_as(&user)
+            .with_session(session_with_pass(&user))
+            .await
+            .assert_redirect_to("/zone/second-factor");
+    }
+    // No redirect loop: the factor page stays and offers only signing out.
+    app.get("/zone/second-factor")
+        .acting_as(&user)
+        .with_session(session_with_pass(&user))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("admitted", false);
+    app.get("/api/org/units")
+        .acting_as(&user)
+        .with_session(session_with_pass(&user))
+        .await
+        .assert_forbidden();
+}
+
+#[laravel::test]
+async fn a_revoked_role_ends_access_at_the_next_request(app: Application) {
+    let user = staff().await;
+    app.get("/")
+        .acting_as(&user)
+        .with_session(session_with_pass(&user))
+        .await
+        .assert_ok();
+    admission::revoke_all(&user).await;
+    let revoked = app
+        .get("/")
+        .acting_as(&user)
+        .with_session(session_with_pass(&user))
+        .await;
+    revoked.assert_redirect_to("/zone/second-factor");
+    // The pass ended with the right: given back, the role asks for a code.
+    admission::admit(&user).await;
+    app.get("/")
+        .acting_as(&user)
+        .with_cookies_from(&revoked)
+        .await
+        .assert_redirect_to("/zone/second-factor");
+}
+
+#[laravel::test]
+async fn the_role_of_a_unit_lead_does_not_admit(app: Application) {
+    let lead = admission::lead().await;
+    app.get("/")
+        .acting_as(&lead)
+        .with_session(session_with_pass(&lead))
+        .await
+        .assert_redirect_to("/zone/second-factor");
+}
+
+#[laravel::test]
+async fn the_holder_is_admitted_and_the_page_says_so(app: Application) {
+    let user = staff().await;
+    app.get("/zone/second-factor")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("admitted", true);
+}
+
+#[laravel::test]
+async fn the_console_warns_when_the_person_lacks_the_key(app: Application) {
+    let user = admission::member().await;
+    app.command_args(["zone:second-factor", &user.email])
+        .await
+        .assert_successful()
+        .assert_error_output_contains("zones.v3.enter");
+    admission::admit(&user).await;
+    app.command_args(["zone:second-factor", &user.email])
+        .await
+        .assert_successful()
+        .assert_output_missing("zones.v3.enter")
+        .assert_error_output_missing("zones.v3.enter");
+}
+
+#[laravel::test]
+async fn the_first_administrator_is_admitted_by_the_bootstrap(app: Application) {
+    // Without this nobody could enter a fresh zone V3 to hand out the key.
+    let user = admission::member().await;
+    app.command_args(["roles:bootstrap", &user.email])
+        .await
+        .assert_successful();
+    app.get("/")
+        .acting_as(&user)
+        .with_session(session_with_pass(&user))
+        .await
+        .assert_ok();
 }
 
 // --- Read-only account on zone N's API (#159)

@@ -52,7 +52,8 @@ sources:
   the environment `release` (deployment branches `main`, `hotfix/**`); set
   by the owner 2026-12-08.
 * Rulesets as import files in `.github/rulesets/` (the owner imports them;
-  they hold the numeric ID of the release app, which is not a secret):
+  they hold the numeric ID of the release app, 6120753, which is not a
+  secret; given by the owner 2026-12-09):
   * `tags.json`: creating, updating, moving or deleting any tag only by the
     release app;
   * `hotfix-create.json`: creating a `hotfix/**` branch only by the release

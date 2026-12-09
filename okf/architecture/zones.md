@@ -252,21 +252,36 @@ Decided by Claude under the owner's delegation; overridable.
   stored in the session with the person's ID and the session ID is renewed;
   sign-out ends it. A code works once (the last used step is stored).
   Failed codes: 5 a minute and 20 an hour per person.
-* **Enrolment = admission [D]:** an operator runs `zone:second-factor
-  <email>` in zone V3, which prints the secret and the `otpauth://` address
-  once and replaces an earlier secret. Without an enrolment nobody passes
-  the second factor, so until roles (#9) bring a V3 role, enrolment is the
-  admission to zone V3. The secret is stored encrypted with the
-  application key (`zone_second_factors`, class V3; the table stays empty
-  in zone N).
+* **Admission by role [D] (#158):** the root-only permission key
+  `zones.v3.enter` (`ulb_core::zone::ENTER_V3`) admits. Zone V3 checks it
+  in its own role assignments on every request (`zones::second_factor`),
+  so a revoked role ends access at the next request, even with a factor
+  passed earlier in the session. The scope of the assignment does not
+  matter (admission is a property of the person; the data seen in V3
+  stays with the other keys and their scopes), but the role must be owned
+  by the root and the person must still reach the scope
+  (`ulb_core::zone::may_enter_v3`). Root-only, so the role "Leitung" of a
+  unit (`org:join --manages`) never carries it; `roles:bootstrap` gives it
+  to the first administrator, who passes the factor and assigns it to
+  others. Without the key, pages go to the factor page, which offers only
+  sign-out and does not say whether an enrolment exists; its form answers
+  `403` before looking at a code; `/api` and `/mcp` answer `403`.
+* **Enrolment [D]:** an operator runs `zone:second-factor <email>` in zone
+  V3, which prints the secret and the `otpauth://` address once and
+  replaces an earlier secret; it warns when the person lacks
+  `zones.v3.enter`. Enrolment alone no longer admits (#158). The secret is
+  stored encrypted with the application key (`zone_second_factors`, class
+  V3; the table stays empty in zone N).
 * **Band and menu entry [D]:** shared props `zone` (`"n"`/`"v3"`) and
   `zoneLink`. The band is the component `ZoneBand`, used by the shell, the
   sign-in page, the second-factor page and the error page (#122). In zone N
-  `zoneLink` is `ZONE_V3_URL` for staff accounts only, until #9 brings the
-  permission key `zones.v3.enter`; in zone V3 it is `ZONE_N_URL` for every
-  signed-in person. The link is a full page load.
+  `zoneLink` is `ZONE_V3_URL` only for holders of `zones.v3.enter` in N's
+  own role assignments (#158; the account kind no longer decides), and the
+  check runs only when `ZONE_V3_URL` is set; in zone V3 it is `ZONE_N_URL`
+  for every signed-in person. The link is a full page load.
 * **Tests:** rules in `crates/core/src/zone_tests.rs`; zone N in
-  `tests/zones.rs`; zone V3 in `tests/zones_v3.rs`, compiled only by the V3
+  `tests/zones.rs`; zone V3 in `tests/zones_v3.rs` (shared admission
+  helpers in `tests/admission/`), compiled only by the V3
   build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
   both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
 * **Every page shows the band [D] (#122):** `tests/pages/mod.rs` walks the
@@ -280,8 +295,9 @@ Decided by Claude under the owner's delegation; overridable.
   `e2e/tests/zone-band.v3.ts` in the CI job E2E, against the V3 build.
   Exception to "specs take `test` from `./fixtures`"
   ([testing](/ops/testing.md)): `*.v3.ts` import it from
-  `@playwright/test`, create their own account and pass the second factor
-  in the test (`e2e/tests/totp.ts`); the shared N session never passes it.
+  `@playwright/test`, create their own account and get the key
+  `zones.v3.enter` with `db:seed organisation` + `roles:bootstrap` (#158),
+  pass the second factor in the test (`e2e/tests/totp.ts`); the shared N session never passes it.
   Only the Playwright project `v3` (`ZONE=v3`) runs them.
 * **Limit [U]:** the error page gets the shared props only when they
   resolve; if the share itself fails (database down), the error page of a
@@ -290,9 +306,8 @@ Decided by Claude under the owner's delegation; overridable.
   `/_workflow/resume` (laravel-rust, outside the web group) answers a
   broken signature with the framework's plain 403 page, without band; it
   is the one entry of `NOT_PAGES` in `tests/pages/mod.rs`.
-* **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
-  read-only account and token on N's API (#159, after #89); the V3 image,
-  compose and Helm layout with its own network, the smoke test "N cannot
+* **Open [U]:** V3's read-only account and token on N's API (#159, after
+  #89); the V3 image, compose and Helm layout with its own network, the smoke test "N cannot
   reach V3" (Z5), trusted proxies (Z11) and spaces/references reading
   `zones::ZONE` (#160).
 

@@ -73,8 +73,9 @@ export const de = {
         intro: 'Der geschützte Bereich fragt einmal je Anmeldung nach dem Code aus Ihrer Authenticator-App.',
         code: 'Sechsstelliger Code',
         submit: 'Bestätigen',
-        notEnrolled:
-            'Für Ihr Konto ist kein zweiter Faktor eingerichtet. Die Administration richtet ihn ein und schaltet Sie damit für den geschützten Bereich frei.',
+        notEnrolled: 'Für Ihr Konto ist kein zweiter Faktor eingerichtet. Die Administration richtet ihn für Sie ein.',
+        notAdmitted:
+            'Ihr Konto ist für den geschützten Bereich nicht freigeschaltet. Die Administration vergibt dafür eine Rolle mit dem Recht „zones.v3.enter“.',
         logout: 'Abmelden',
     },
     spaces: {

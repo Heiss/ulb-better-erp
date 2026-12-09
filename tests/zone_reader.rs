@@ -8,7 +8,7 @@
 use app::identity::account::AccountKind;
 use app::models::User;
 use app::registry::reader::{ZoneReaderToken, issue};
-use app::registry::{self, BundleEntry, Call, Command, CommandFuture, Method};
+use app::registry::{self, BundleEntry, Call, Command, CommandFuture, CommandSpace, Method, SpaceFuture, SpaceOf};
 use laravel::http::Method as HttpMethod;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -43,6 +43,14 @@ inventory::submit! {
         bundle: BUNDLE, name: "reader_fixture.store", method: Method::Post, path: "/api/reader-fixture/{item}",
         status: 201, description: "Store", input_schema: schema, run: caller,
     }
+}
+
+// Fixture items lie in no space (#205).
+inventory::submit! { CommandSpace { command: "reader_fixture.show", space: SpaceOf::Object(no_space) } }
+inventory::submit! { CommandSpace { command: "reader_fixture.store", space: SpaceOf::Object(no_space) } }
+
+fn no_space(_call: &Call) -> SpaceFuture<'_> {
+    Box::pin(async { Ok(None) })
 }
 
 /// Answers with the caller, so a test sees whose rights ran.

@@ -1,10 +1,11 @@
-//! Operator command: enrol a person's second factor in zone V3. Until roles
-//! (#9) exist, the enrolment is also the admission to zone V3.
+//! Operator command: enrol a person's second factor in zone V3. The
+//! admission is the key `zones.v3.enter` (#158); the command says when the
+//! person lacks it.
 
 use laravel::console::{Console, command};
 use ulb_core::Zone;
 
-use super::{ZONE, enrol};
+use super::{ZONE, enrol, may_enter};
 use crate::identity::account::normalize_email;
 use crate::models::User;
 
@@ -34,5 +35,11 @@ pub async fn zone_second_factor(
     ));
     console.line(format!("Secret: {}", secret.to_base32()));
     console.line(secret.otpauth_uri(ISSUER, &email));
+    if !may_enter(user.id).await? {
+        console.warn(format!(
+            "`{email}` holds no role with `{}`; the code alone does not admit to zone V3.",
+            ulb_core::zone::ENTER_V3
+        ));
+    }
     Ok(0)
 }
