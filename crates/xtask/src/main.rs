@@ -18,6 +18,7 @@ mod culprit;
 mod frontmatter;
 mod image;
 mod log;
+mod migrations;
 mod mutation;
 mod mutation_files;
 mod npm_deps;

@@ -16,6 +16,12 @@ sources:
 
 All entries are **[V]** unless marked.
 
+**Superseded in part (2026-12-09, [D]):** the owner wants interaction
+without HTML or Playwright selectors ([UI bridge](/ai-control/ui-bridge.md)).
+`act` and `observe` on ARIA snapshots give way to `ui_state`, `ui_press`,
+`ui_fill` on the bridge; Playwright stays the browser host and the source
+of `screenshot`. The rest of this page applies.
+
 # Design rules
 
 * **Package:** `tools/ai-driver`, TypeScript, Playwright library (no

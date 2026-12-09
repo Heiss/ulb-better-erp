@@ -24,12 +24,20 @@ SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 RUN cargo install cargo-auditable --locked --version 0.7.8
 WORKDIR /src
 COPY . .
+# Zone V3 is the same image built with `--build-arg FEATURES=zone-v3`
+# (okf/architecture/zones.md); empty builds zone N.
+ARG FEATURES=""
 # Static binary: the musl target links statically by default (crt-static),
 # so `scratch` needs no libc; the explicit target keeps proc-macros dynamic.
+# The cache mounts keep compiled crates between the N and V3 builds of one
+# builder; the binary is copied out in the same step.
 ENV CARGO_INCREMENTAL=0
-RUN cargo auditable build --release --locked --bin ulb-better-erp --target x86_64-unknown-linux-musl
-# Fails when the binary needs a shared library (`=>` lines of ldd).
-RUN if ldd target/x86_64-unknown-linux-musl/release/ulb-better-erp 2>&1 | grep '=>'; then \
+RUN --mount=type=cache,id=ulb-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=ulb-target,target=/src/target \
+    cargo auditable build --release --locked --bin ulb-better-erp --target x86_64-unknown-linux-musl \
+        ${FEATURES:+--features "$FEATURES"} \
+    # Fails when the binary needs a shared library (`=>` lines of ldd).
+    && if ldd target/x86_64-unknown-linux-musl/release/ulb-better-erp 2>&1 | grep '=>'; then \
         echo "ulb is not static" >&2; exit 1; \
     fi \
     && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework /out/run/ulb-secrets \

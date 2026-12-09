@@ -1,4 +1,4 @@
-import { Link, useForm } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 
 import { t } from '../../i18n';
@@ -7,6 +7,7 @@ import { type BadgeInfo, badgeStore } from '../../references/badges';
 import RefText from '../../references/RefText';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
+import { ActionButton, ActionLink, Field } from '../../ui/controls';
 
 interface Props {
     badge: BadgeInfo;
@@ -38,16 +39,16 @@ export default function Show({ badge, links }: Props) {
                         <li key={other.id} className="flex flex-wrap items-center gap-2">
                             <Badge badge={other} />
                             <span>{other.title}</span>
-                            <Link
+                            <ActionLink
+                                uiId={`references.unlink:${other.id}`}
+                                label={t('references.unlink', { ref: other.id })}
                                 href={`/references/${badge.id}/links/${other.id}`}
                                 method="delete"
-                                as="button"
                                 preserveScroll
-                                aria-label={t('references.unlink', { ref: other.id })}
                                 className="ml-auto rounded-md px-2 py-1 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800"
                             >
                                 ✕
-                            </Link>
+                            </ActionLink>
                         </li>
                     ))}
                 </ul>
@@ -55,23 +56,26 @@ export default function Show({ badge, links }: Props) {
             <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-2">
                 <label className="flex flex-col gap-1">
                     <span className="text-sm">{t('references.linkTo')}</span>
-                    <input
+                    <Field
+                        uiId="references.link-to"
+                        label={t('references.linkTo')}
+                        labelled
+                        error={form.errors.to ?? null}
                         name="to"
                         value={form.data.to}
                         onChange={(event) => form.setData('to', event.target.value)}
                         maxLength={22}
-                        aria-invalid={form.errors.to !== undefined}
                         aria-describedby={form.errors.to !== undefined ? 'link-error' : undefined}
                         className="rounded-md border border-zinc-300 bg-white px-2 py-1 font-mono dark:border-zinc-700 dark:bg-zinc-900"
                     />
                 </label>
-                <button
+                <ActionButton
+                    uiId="references.link"
+                    label={t('references.link')}
                     type="submit"
-                    disabled={form.processing}
+                    disabledReason={form.processing ? t('ui.busy') : null}
                     className="rounded-md bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800 disabled:opacity-50"
-                >
-                    {t('references.link')}
-                </button>
+                />
                 {form.errors.to !== undefined && (
                     <p id="link-error" role="alert" className="w-full text-sm text-red-700 dark:text-red-400">
                         {form.errors.to}
