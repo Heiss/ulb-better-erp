@@ -4,6 +4,7 @@ okf_version: "0.2"
 
 # Overview
 
+* [Handoff to the next model](/handoff.md) - start here when taking over: goal, architecture, picking work, CI and merge rules, state of 2026-12-09, open owner items
 * [Overview and legend](/overview.md) - purpose, scope, sources, legend of the markers (E/V/U)
 * [Open points](/open-points.md) - the questions that block, with a recommendation each
 
