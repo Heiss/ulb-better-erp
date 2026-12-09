@@ -1,10 +1,12 @@
 mod app;
+pub mod changelog;
 pub mod config;
 mod console;
 pub mod events;
 pub mod http;
 pub mod identity;
 pub mod listeners;
+pub mod migrations;
 pub mod models;
 pub mod org;
 pub mod outbox;
