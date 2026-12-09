@@ -1,0 +1,7 @@
+# Exceptions from the licence `allow` list of deny.toml for npm production
+# dependencies, checked by `cargo xtask npm-licenses` in the CI job "Frontend"
+# (#183, okf/ops/ci.md). One line per exception:
+#   <package, or prefix ending in *> <SPDX licence> # <reason>
+# An exception no production package uses fails the check.
+lightningcss MPL-2.0 # CSS compiler of Tailwind and Vite at build time only; used unmodified from npm, nothing of it is in public/build or the image. MPL-2.0 binds only changes to its own files.
+lightningcss-* MPL-2.0 # The platform binaries of lightningcss, same reason.

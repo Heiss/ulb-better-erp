@@ -71,7 +71,7 @@ The queue reads this table. Column "Task" is the key (lower case, digits,
 | app-walkthrough | 14 | 2026-12-15 | Use the demo instance with Playwright like a user, compare it with the requirements; every bug becomes a failing test, every gap an issue. |
 | flaky-tests | 14 | 2026-12-16 | CI runs of the last two weeks that passed only on a rerun: find the cause and fix it, never skip or quarantine a test. |
 | load-test | 30 | 2026-12-18 | Load test against the target of 2,000 concurrent users; build it where it is missing; record the numbers in OKF (#184). |
-| license-review | 90 | 2026-12-21 | Licences of the SBOM (Rust and npm) against the use as a public repository; `cargo deny` checks no licences yet (#183). |
+| license-review | 90 | 2026-12-21 | Licences of the SBOM (Rust and npm) against the use as a public repository beyond the CI check (`cargo deny check licenses`, `cargo xtask npm-licenses`): the allow list of `deny.toml` and every exception in it and in `npm-licenses.txt` still justified. |
 | access-review | 90 | 2026-12-23 | Rulesets on GitHub against `.github/rulesets/`, permissions of the apps and of the workflows, environments, secrets, members of the organisation. |
 | backup-restore | 90 | 2027-01-06 | Dump and restore the database of the Compose setup, check the data and the separation of zone V3; build the procedure and its test where it is missing. |
 
