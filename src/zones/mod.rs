@@ -80,6 +80,20 @@ pub fn settings() -> laravel::Result<ZoneSettings> {
         .map_err(|problems| laravel::abort_with(500, problems))
 }
 
+/// The addresses for the framework's trusted proxies: exactly
+/// `TRUSTED_PROXIES`, empty when not set. The app always passes this list,
+/// so an empty one also overrides the framework's "trust every caller" on
+/// Laravel Cloud (#160, Z11). Invalid settings already stopped the start in
+/// `src/app.rs`; here they give an empty list.
+#[must_use]
+pub fn trusted_proxies(config: &laravel::config::Config) -> Vec<String> {
+    config
+        .section::<Zones>()
+        .check(ZONE)
+        .map(|settings| settings.proxies.iter().map(ToString::to_string).collect())
+        .unwrap_or_default()
+}
+
 /// Who sees the menu entry to the other zone. Interim rule until roles
 /// (#9) bring the key `zones.v3.enter` [D]: staff accounts. The entry is a
 /// convenience; zone V3 decides itself whom it admits (network, enrolled

@@ -55,10 +55,11 @@ Decided by Claude under the owner's delegation; overridable.
   does not escape the sign-in limit, behind the proxy each client has its
   own counter, entries before the proxy's count for nothing, without
   trusted proxies the header is ignored, `*` and networks stop the start);
-  `tests/zones_v3.rs` (a forged header from outside does not open the
+  `tests/proxies_v3.rs` (a forged header from outside does not open the
   networks, behind the proxy the client the proxy saw counts, a request
   without the header is refused, a proxy inside the networks stops the
-  start); rules in `crates/core/src/zone_tests.rs`.
+  start); the V3 build runs it in CI coverage and the V3 mutation job next
+  to `tests/zones_v3.rs`; rules in `crates/core/src/zone_tests.rs`.
 
 
 # Red-team answers

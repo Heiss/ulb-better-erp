@@ -201,7 +201,7 @@ jobs:
               run: |
                   cargo llvm-cov clean --workspace
                   cargo llvm-cov --workspace --no-report
-                  cargo llvm-cov --no-report -p ulb-better-erp --features zone-v3 --test zones_v3
+                  cargo llvm-cov --no-report -p ulb-better-erp --features zone-v3 --test zones_v3 --test proxies_v3
                   cargo llvm-cov report --json --summary-only --output-path coverage.json
             - name: Documentation tests (not instrumented on stable Rust)
               run: cargo test --workspace --doc

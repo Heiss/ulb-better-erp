@@ -40,17 +40,14 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, config| {
             // Wrong zone settings stop the start (#16): N holds no V3 setting,
             // V3 does not run without its networks.
-            let settings = config
-                .section::<Zones>()
-                .check(zones::ZONE)
-                .unwrap_or_else(|problems| panic!("{problems}"));
-            // Exactly the proxies of TRUSTED_PROXIES, also when none: an empty
-            // list also overrides the framework's "trust every caller" on
-            // Laravel Cloud (#160, Z11).
-            if let Err(error) = middleware.try_trust_proxies(settings.proxies.iter().map(ToString::to_string)) {
-                panic!("{error}");
+            if let Err(problems) = config.section::<Zones>().check(zones::ZONE) {
+                panic!("{problems}");
             }
             middleware.prepend(zones::zone_networks);
+            // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).
+            if let Err(error) = middleware.try_trust_proxies(zones::trusted_proxies(config)) {
+                panic!("{error}");
+            }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware)
