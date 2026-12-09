@@ -16,6 +16,7 @@ needs no line here.
 
 * [Requirements](/requirements/index.md) - the requirements file mapped to bundles, scope of 2026-12-08, ERP scope, conflicts and gaps, slice decisions
 * [Architecture](/architecture/index.md) - core and feature bundles, stack, zones, identity, organisation, core slices, patterns for low merge conflicts
+* [Design system](/design/index.md) - UI and UX rules element by element, each with its deterministic check, UX metrics and scenarios
 * [AI control](/ai-control/index.md) - how an AI drives and evaluates the web client in test environments
 * [Operations](/ops/index.md) - how we work, CI and ratchets, queue, deployment, Docker, merge conflicts, testing, code review
 * [Log](/log/index.md) - one entry per decision or change, sorted by file name (date first)

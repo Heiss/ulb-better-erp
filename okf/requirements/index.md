@@ -4,6 +4,7 @@
 
 * [Conflicts and gaps](/requirements/conflicts.md) - Where the requirements file of 26.-27.11. and the scope of 2026-12-08 disagree, what is missing, and the working decision for each until the owner answers.
 * [ERP scope of 2026-12-08](/requirements/erp-scope.md) - The owner's widening of the SAP alternative (DocTypes like ERPNext, personnel, training, skills, rooms and buildings, telephony) and the answers to Q1 to Q3, as requirements with their open parts.
+* [Flexible Kanban boards](/requirements/flexible-boards.md) - Owner requirement of 2026-12-09 - boards over any field of a work item or DocType, automatic and manual columns, drag runs workflows, free swimlanes; design [D] and slices.
 * [Requirements map](/requirements/map.md) - Every module of the requirements file mapped to a bundle, with counts of decided, changed and partly open requirements.
 * [Scope of 2026-12-08](/requirements/scope-2026-12-08.md) - What the owner added on 2026-12-08 on top of the requirements file, with the reading of each ambiguous term.
 * [Decisions on partly open requirements, per slice](/requirements/slice-decisions.md) - How the issues decide the requirements the file marks as partly open; decided by Claude under the owner's delegation.

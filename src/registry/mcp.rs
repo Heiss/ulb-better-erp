@@ -8,7 +8,7 @@ use serde_json::Value;
 use ulb_core::mcp::{self, Failure, Headers, Outcome, ServerInfo, Tool};
 use ulb_core::registry as rules;
 
-use super::{all_switches, commands, execute};
+use super::{all_switches, commands, execute, may_run};
 use crate::models::User;
 
 const INSTRUCTIONS: &str = "ULB-BETTER-ERP: every tool is a command of the platform and runs with the \
@@ -46,7 +46,7 @@ pub async fn endpoint(
         method: text("mcp-method"),
         name: text("mcp-name"),
     };
-    let outcome = mcp::handle(&body, &headers, &tools().await?, &SERVER);
+    let outcome = mcp::handle(&body, &headers, &tools(&user).await?, &SERVER);
     let (status, body) = match outcome {
         Outcome::Reply { status, body } => (status, body),
         Outcome::Call { id, name, arguments } => {
@@ -76,8 +76,9 @@ fn same_origin(origin: Option<&str>, host: Option<&str>) -> bool {
     })
 }
 
-/// A tool per command; listed when its bundle is on for the instance.
-async fn tools() -> laravel::Result<Vec<Tool>> {
+/// A tool per command; listed when its bundle is on for the instance and
+/// `user` may run it (a read-only account sees `GET` commands only).
+async fn tools(user: &User) -> laravel::Result<Vec<Tool>> {
     let switches = all_switches().await?;
     Ok(commands()
         .into_iter()
@@ -85,7 +86,7 @@ async fn tools() -> laravel::Result<Vec<Tool>> {
             name: command.name.to_owned(),
             description: command.description.to_owned(),
             input_schema: (command.input_schema)(),
-            listed: rules::is_on(command.bundle, None, &switches),
+            listed: rules::is_on(command.bundle, None, &switches) && may_run(user, command),
         })
         .collect())
 }

@@ -248,7 +248,7 @@ function ThemeSwitch() {
                 className={`relative h-5 w-9 rounded-full transition ${dark ? 'bg-sky-600' : 'bg-zinc-400'}`}
             >
                 <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${dark ? 'left-4.5' : 'left-0.5'}`}
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition dark:bg-white ${dark ? 'left-4.5' : 'left-0.5'}`}
                 />
             </span>
         </ActionButton>

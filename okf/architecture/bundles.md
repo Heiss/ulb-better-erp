@@ -53,7 +53,7 @@ engine is deliberately not in the core (D1 of
 |---|---|---|---|---|
 | 1 | gitlab-sync | GRD-01, 03, 07, 08, 09, 10, ANF-02, ANF-09 | core | - |
 | 2 | work-items | WI-01..11 | gitlab-sync | Jira |
-| 3 | board | BRD-01..04, BRD-06, KAP-03 (WIP) | work-items | Jira, Businessmap |
+| 3 | board | BRD-01..04, BRD-06, KAP-03 (WIP), BRF-01..07 ([flexible boards](/requirements/flexible-boards.md)) | work-items | Jira, Businessmap |
 | 4 | chat | CHT-01..05 | core | Mattermost |
 | 5 | files | CHT-07, GRD-04 | core | - (Nextcloud port) |
 | 6 | wiki | CHT-06, CHT-08, GRD-04 | gitlab-sync, files | Confluence |

@@ -14,7 +14,7 @@ export default function SecondFactor({ enrolled }: Props) {
         <>
             <Head title={t('secondFactor.title')} />
             <ZoneBand />
-            <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
+            <div className="flex min-h-screen items-center justify-center px-6">
                 <main className="w-full max-w-sm space-y-6">
                     <h1 className="text-2xl font-semibold">{t('secondFactor.title')}</h1>
                     {enrolled ? (
@@ -37,11 +37,11 @@ export default function SecondFactor({ enrolled }: Props) {
                                                 maxLength={7}
                                                 required
                                                 autoFocus
-                                                className="mt-1 block w-full rounded border border-[#1b1b18]/20 px-3 py-2 tracking-widest"
+                                                className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900 tracking-widest"
                                             />
                                         </label>
                                         {errors.code && (
-                                            <p role="alert" className="text-sm text-red-700">
+                                            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                                                 {errors.code}
                                             </p>
                                         )}
@@ -50,14 +50,17 @@ export default function SecondFactor({ enrolled }: Props) {
                                             label={t('secondFactor.submit')}
                                             type="submit"
                                             disabledReason={processing ? t('ui.busy') : null}
-                                            className="w-full rounded border border-[#1b1b18] px-4 py-2 font-medium"
+                                            className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
                                         />
                                     </>
                                 )}
                             </Form>
                         </>
                     ) : (
-                        <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+                        <p
+                            role="status"
+                            className="rounded border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950"
+                        >
                             {t('secondFactor.notEnrolled')}
                         </p>
                     )}
