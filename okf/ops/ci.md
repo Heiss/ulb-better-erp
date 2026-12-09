@@ -19,19 +19,39 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Job | Checks |
 |---|---|
 | Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431); on a pull request the base of every diff is the first parent of the merge commit, not the event's `base.sha`, which is stale when main moved before the checkout |
-| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask okf-index` (every directory `index.md` generated from the pages' front matter, [OKF index](/ops/okf-index.md)); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
-| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo llvm-cov --workspace` (the tests, instrumented) and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask rulesets` and a release dry run ([release](/ops/release.md)), `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask okf-index` (every directory `index.md` generated from the pages' front matter, [OKF index](/ops/okf-index.md)); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `cargo xtask recurring-done` on pull requests: the branch `claude/recurring-<task>` adds its done record ([recurring tasks](/ops/recurring.md)); `okf/log/` append-only; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
+| Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` and again for the V3 build (`--features zone-v3`); `cargo xtask zone-deps` on `cargo metadata`: the N build reaches no crate marked `[package.metadata.ulb] zone = "v3"` ([zones](/architecture/zones.md)); `cargo llvm-cov --workspace` (the tests, instrumented) plus `tests/zones_v3.rs` in the V3 build, one merged report, and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, `npm audit --audit-level=high` |
-| E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host |
-| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards, then `cargo xtask mutation-gate` on the merged reports |
-| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image ([image](/ops/docker.md)) |
+| E2E (Playwright) | the built app on a fresh database; `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host; then the V3 build (`--features zone-v3`) on a fresh database with `ZONE=v3`, which runs only `e2e/tests/*.v3.ts` (zone band behind the second factor, #122) |
+| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards (without `src/zones/`) plus one job that mutates `src/zones/` in the V3 build against its unit tests and `tests/zones_v3.rs`, then `cargo xtask mutation-gate` on the merged reports |
+| Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image, Trivy on image and repository, CycloneDX SBOM as artifact, `cargo xtask compose-limits`, Compose smoke (minimal, demo twice) ([image and Compose](/ops/docker.md)) |
 | Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources` |
 
 * Separate workflows: `codeql.yml` (Rust, TypeScript, Actions;
   `security-extended`), `mutation.yml` (complete mutation run: every
   night on `main` at 02:23 UTC, called by the release pull request, or
-  started by hand).
+  started by hand), `dependencies.yml` (**[D]** `cargo deny` on `main`
+  every day at 05:17 UTC, so a crate yanked or flagged while `main` does
+  not change is found before work starts; a red run opens or updates the
+  issue "Dependency check failed on main" with the label `blocks-ci`, and
+  `cargo xtask queue` reads it as a nightly; found 2026-12-08 when the
+  yanked serde 1.0.229 turned every pull request red at once).
+
+# A red main goes first [D]
+
+* When `main` is red for a reason outside the pull requests (a yanked
+  crate, an advisory, a broken action), every merge-queue entry fails the
+  same way. The pull request that fixes `main` carries the label
+  `blocks-ci`, and only that one; remove the label if it stops being the fix.
+* The first job of the CI ("Detect changes") fails every other merge-queue
+  entry within seconds while an open, non-draft pull request labelled
+  `blocks-ci` exists. The queue drops those entries and the fix reaches the
+  front. Re-queue the dropped ones after the fix has landed (the queue tool
+  lists them as ready to merge). Test:
+  `the_merge_queue_lets_a_blocks_ci_fix_go_first`.
+* Found 2026-12-08: serde 1.0.229 was yanked at 23:02 UTC; the fix waited
+  behind every entry, each failing after its full 15-minute CI.
 
 # Fast iteration: mutation only on the release pull request
 
@@ -57,8 +77,15 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     release pull request runs no mutation job (#387 there), here it does.
     Taken over as well: the nightly run and its two issues (floor missed,
     run failed before the gate).
-  * Not ported yet: the reference's culprit search for a red night
-    (`night-culprit.yml`, halving the merges since the last green night).
+  * Culprit search (`night-culprit.yml`, `cargo xtask night-culprit`,
+    port of the reference's #655): after a red scheduled run of
+    `mutation.yml` on `main`, the commits since the last green night are
+    halved; each step mutates only the files the gate named and checks
+    them against `mutation-floors.txt` of that commit; one issue (marker
+    `<!-- night-culprit -->`, label `blocks-ci`) names the pull request. It
+    only reads and reports. Changed for Rust: the reference re-runs the
+    failed unit and E2E tests; here the night runs mutation tests, so the
+    steps re-run mutation on the named files.
   * Not verified yet: run time of the 12 shards on this workspace and
     whether 12 parallel jobs plus the other jobs stay within the
     concurrency limit of the organisation's runners.
@@ -91,7 +118,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * **[D]** The same holds for a thin wrapper at a wrapper path (a module
   in `crates/xtask/src/commands/` or a `shell.rs`; `coverage::is_thin_wrapper`):
   at most 30 code lines and no `if`, `else`, `match`, `for`, `while`,
-  `loop` or `unsafe`, so only straight calls into tested code. A wrapper
+  `loop` or `unsafe` (`impl Trait for Type` is no loop), so only straight calls into tested code. A wrapper
   that grows a branch loses the exemption by itself; a short handler in
   `src/` keeps its floor, because straight code can still be wrong. Pattern lines such
   as `**/shell.rs 0` were rejected: they would also exempt a future file
@@ -168,8 +195,7 @@ refused for it, 2026-12-08). The rules themselves are in
 
 * **[U]** Check "Sources of decisions" (every PR names an issue with a
   `Geklärt` comment) is not built yet.
-* **[U]** Release workflow (release PR from fragments, CalVer, tag, image to
-  ghcr.io), Trivy, the load test, coverage gate (cargo-llvm-cov 90 % lines /
+* **[U]** The load test, coverage gate (cargo-llvm-cov 90 % lines /
   85 % branches) are not built yet; they follow in their own PRs. The
   accessibility check (axe-core) runs in the E2E job since the shell
   (`e2e/tests/shell.spec.ts`).

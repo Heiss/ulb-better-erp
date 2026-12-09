@@ -1,10 +1,12 @@
 mod app;
+pub mod changelog;
 pub mod config;
 mod console;
 pub mod events;
 pub mod http;
 pub mod identity;
 pub mod listeners;
+pub mod migrations;
 pub mod models;
 pub mod org;
 pub mod outbox;
@@ -21,5 +23,8 @@ pub mod registry;
 
 // Roles (#9), declared ahead of the slice (central-lists pattern).
 pub mod roles;
+
+// Flag "möglicherweise V4" (#116), declared ahead of the slice.
+pub mod v4_flags;
 
 pub use app::{configure, create};

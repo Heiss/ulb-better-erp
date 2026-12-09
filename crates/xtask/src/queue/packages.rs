@@ -3,7 +3,7 @@
 
 use super::model::{
     BUNDLE_LIMIT, CiGate, Entry, EntryKind, MergeState, OWN_PULL_LIMIT, PACK_FOLDER, PACKAGE_LIMIT, Package,
-    PackageKind, Pull,
+    PackageKind, Pull, RECURRING_PACKAGE_LIMIT,
 };
 use super::order::{is_own, named_by, takes_slot};
 use std::collections::BTreeSet;
@@ -110,6 +110,7 @@ fn partners_of<'a>(first: &Entry, rest: &[&'a Entry]) -> Vec<&'a Entry> {
 fn why_of(first: &Entry, partners: &[&Entry]) -> String {
     match (first.kind, first.closing, partners.is_empty(), &first.bundle) {
         (EntryKind::Nightly, ..) => format!("no issue: {}", first.reason),
+        (EntryKind::Recurring, ..) => "no issue: recurring task (okf/ops/recurring.md)".to_owned(),
         (_, true, ..) => "closing package of its parent: acceptance, cleanup, OKF".to_owned(),
         (_, _, _, Some(bundle)) => format!("one slice of bundle `{bundle}`: one pull request"),
         (_, _, true, None) => "one issue: no other buildable issue of its domain in this stage and wave".to_owned(),
@@ -132,6 +133,10 @@ fn new_package(first: &Entry, partners: &[&Entry]) -> Package {
             format!("nightly-{}", slug_of(&first.key)),
             format!("claude/nightly-{}", slug_of(&first.key)),
         ),
+        EntryKind::Recurring => (
+            super::recurring::package_of(&first.key),
+            super::recurring::branch_of(&first.key),
+        ),
     };
     Package {
         pack: pack_path(&name),
@@ -150,17 +155,27 @@ fn new_package(first: &Entry, partners: &[&Entry]) -> Package {
 }
 
 /// The state of the cutting: room under the own pull request limit (stage 1
-/// may go one below zero, reference #710) and the used entries by index.
+/// may go one below zero, reference #710), the used entries by index and the
+/// recurring packages so far.
 #[derive(Debug)]
 struct Cutting {
     room: i64,
     used: BTreeSet<usize>,
+    recurring: usize,
 }
 
 fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<Package> {
     let entry = &entries[index];
+    // A recurring package is an `infrastructure` pull request: it takes no
+    // build slot, but at most RECURRING_PACKAGE_LIMIT come per run.
+    let recurring = entry.kind == EntryKind::Recurring;
     let floor = i64::from(entry.stage != 1);
-    if cutting.room < floor || cutting.used.contains(&index) {
+    let blocked = if recurring {
+        cutting.recurring >= RECURRING_PACKAGE_LIMIT
+    } else {
+        cutting.room < floor
+    };
+    if blocked || cutting.used.contains(&index) {
         return None;
     }
     let rest: Vec<(usize, &Entry)> = entries
@@ -176,12 +191,20 @@ fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<
         }
     }
     cutting.used.insert(index);
-    cutting.room -= 1;
+    if recurring {
+        cutting.recurring += 1;
+    } else {
+        cutting.room -= 1;
+    }
     Some(new_package(entry, &partners))
 }
 
-/// At most `PACKAGE_LIMIT` packages: stage 1 first, then the own pull requests
-/// that need work, then the other entries in their order. Slices of one bundle
+/// Stage 1 first, then one due recurring task, then every own pull request
+/// that needs work, then new work in its order, at most `PACKAGE_LIMIT`
+/// packages besides the repairs. A pull request that needs work has its own
+/// thread already, so it never holds back new work (owner, 2026-12-09); a
+/// due recurring task comes before the repairs so they never hide it
+/// (okf/ops/recurring.md). Slices of one bundle
 /// may go into several packages; the merge-conflict check of the CI catches
 /// overlap (owner, 2026-12-08).
 #[must_use]
@@ -191,18 +214,22 @@ pub fn packages_of(entries: &[Entry], pulls: &[Pull]) -> Vec<Package> {
     let mut cutting = Cutting {
         room,
         used: BTreeSet::new(),
+        recurring: 0,
     };
-    let mut packages = Vec::new();
-    let mut take = |stage_one: bool, packages: &mut Vec<Package>| {
+    let mut new_work = Vec::new();
+    let mut take = |wanted: fn(&Entry) -> bool, new_work: &mut Vec<Package>| {
         for index in 0..entries.len() {
-            if packages.len() < PACKAGE_LIMIT && (entries[index].stage == 1) == stage_one {
-                packages.extend(package_at(index, entries, &mut cutting));
+            if new_work.len() < PACKAGE_LIMIT && wanted(&entries[index]) {
+                new_work.extend(package_at(index, entries, &mut cutting));
             }
         }
     };
-    take(true, &mut packages);
-    let free = PACKAGE_LIMIT.saturating_sub(packages.len());
-    packages.extend(own_packages(pulls).into_iter().take(free));
-    take(false, &mut packages);
+    take(|entry| entry.stage == 1, &mut new_work);
+    take(|entry| entry.kind == EntryKind::Recurring, &mut new_work);
+    let first = new_work.len();
+    take(|entry| entry.stage != 1, &mut new_work);
+    let mut packages: Vec<Package> = new_work.drain(..first).collect();
+    packages.extend(own_packages(pulls));
+    packages.extend(new_work);
     packages
 }

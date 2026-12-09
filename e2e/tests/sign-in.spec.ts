@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { account } from './account';
+import { expect, test } from './fixtures';
 
 // These tests start as guests, without the session of the setup project.
 test.use({ storageState: { cookies: [], origins: [] } });

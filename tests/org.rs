@@ -6,6 +6,7 @@
 
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
+use app::roles::{Role, RoleAssignment, RolePermission};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -51,14 +52,47 @@ async fn join(unit: &OrgUnit, manages: bool) -> laravel::Result<User> {
     let user = User::factory().create().await?;
     create!(OrgUnitMember {
         org_unit_id: unit.id,
-        user_id: user.id,
-        manages: manages
+        user_id: user.id
     })
     .await?;
+    if manages {
+        create!(RoleAssignment {
+            role_id: lead_role().await?.id,
+            user_id: user.id,
+            org_unit_id: unit.id
+        })
+        .await?;
+    }
     Ok(user)
 }
 
-/// A member who manages the unit (until roles from #9 replace the flag).
+/// The role "Lead" with every declared key, owned by the root (#9); the
+/// tests of #7 used a manager flag instead.
+async fn lead_role() -> laravel::Result<Role> {
+    if let Some(role) = Role::query().filter(Role::name.eq("Lead")).first().await? {
+        return Ok(role);
+    }
+    let root = OrgUnit::query()
+        .filter(OrgUnit::parent_id.is_null())
+        .first()
+        .await?
+        .expect("a root unit");
+    let role = create!(Role {
+        org_unit_id: root.id,
+        name: "Lead"
+    })
+    .await?;
+    for entry in app::roles::permissions() {
+        create!(RolePermission {
+            role_id: role.id,
+            permission: entry.key
+        })
+        .await?;
+    }
+    Ok(role)
+}
+
+/// A member who leads the unit: the role "Lead" for it.
 async fn member(unit: &OrgUnit) -> laravel::Result<User> {
     join(unit, true).await
 }
@@ -212,32 +246,62 @@ async fn plain_members_see_but_do_not_edit(app: Application) -> laravel::Result<
         .json(json!({ "from_unit_id": org.institute_1.id, "to_unit_id": org.institute_2.id }))
         .await
         .assert_forbidden();
+    // Persons of other units need org.people.view, even below (RCH-02).
     app.get(format!("/api/org/units/{}/members", org.institute_1_team.id))
+        .acting_as(&plain)
+        .await
+        .assert_not_found();
+    app.get(format!("/api/org/units/{}/members", org.institute_1.id))
         .acting_as(&plain)
         .await
         .assert_ok();
     Ok(())
 }
 
+/// Security audit 2026-12-09: without `org.members.manage` an unknown
+/// account id answers like a known one, so account ids cannot be probed
+/// through the member commands (as `core.roles.assign` already does).
 #[laravel::test]
-async fn a_manager_hands_on_the_manager_flag_explicitly(app: Application) -> laravel::Result<()> {
+async fn member_commands_do_not_reveal_whether_an_account_exists(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let plain = join(&org.institute_1, false).await?;
+    let known = User::factory().create().await?;
+    let unknown = known.id + 10_000;
+    let members = format!("/api/org/units/{}/members", org.institute_1.id);
+    for user_id in [known.id, unknown] {
+        app.post(&members)
+            .acting_as(&plain)
+            .json(json!({ "user_id": user_id }))
+            .await
+            .assert_forbidden();
+        app.delete(format!("{members}/{user_id}"))
+            .acting_as(&plain)
+            .await
+            .assert_forbidden();
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn membership_gives_sight_never_rights(app: Application) -> laravel::Result<()> {
     let org = org().await?;
     let newcomer = User::factory().create().await?;
+    // A `manages` field from the #7 API is ignored: rights come from roles.
     app.post(format!("/api/org/units/{}/members", org.institute_1_team.id))
         .acting_as(&org.member_1)
-        .json(json!({ "user_id": newcomer.id }))
+        .json(json!({ "user_id": newcomer.id, "manages": true }))
         .await
         .assert_created();
-    app.assert_database_has("org_unit_members", json!({ "user_id": newcomer.id, "manages": false }))
-        .await;
-    let other = User::factory().create().await?;
+    app.post("/api/org/units")
+        .acting_as(&newcomer)
+        .json(json!({ "parent_id": org.institute_1_team.id, "kind_id": org.team_kind.id, "name": "X" }))
+        .await
+        .assert_forbidden();
     app.post(format!("/api/org/units/{}/members", org.institute_1_team.id))
-        .acting_as(&org.member_1)
-        .json(json!({ "user_id": other.id, "manages": true }))
+        .acting_as(&newcomer)
+        .json(json!({ "user_id": org.member_2.id }))
         .await
-        .assert_created();
-    app.assert_database_has("org_unit_members", json!({ "user_id": other.id, "manages": true }))
-        .await;
+        .assert_forbidden();
     Ok(())
 }
 
@@ -383,7 +447,12 @@ async fn an_institute_sees_only_its_own_members(app: Application) -> laravel::Re
         .await
         .assert_ok()
         .assert_json_count(1);
-    app.get(members(&org.root)).acting_as(&org.central).await.assert_ok();
+    // The root's persons are not the team's business without the key.
+    app.get(members(&org.root))
+        .acting_as(&org.central)
+        .await
+        .assert_not_found();
+    app.get(members(&org.root)).acting_as(&org.director).await.assert_ok();
     Ok(())
 }
 
@@ -575,7 +644,7 @@ async fn every_org_model_round_trips_through_postgres(_app: Application) -> lara
     let membership = OrgUnitMember::first_where(OrgUnitMember::user_id.eq(org.member_1.id))
         .await?
         .expect("membership");
-    assert_eq!((membership.org_unit_id, membership.manages), (org.institute_1.id, true));
+    assert_eq!(membership.org_unit_id, org.institute_1.id);
     assert!(membership.created_at <= membership.updated_at);
 
     let share = create!(OrgUnitShare {

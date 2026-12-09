@@ -9,9 +9,12 @@
 * [Container image and Compose](/ops/docker.md) - How the scratch image is built and checked, the own CLI as entry point, NAME_FILE secrets, and the single-host Compose setup.
 * [Laravel for Rust](/ops/laravel.md) - Framework version, commands, conventions from the skeleton, the agent skills it ships, and the risks of a beta framework.
 * [Merge conflicts between open pull requests](/ops/merge-conflicts.md) - How the CI measures merge conflicts between open pull requests, when it fails a pull request, and the ratchet file merge-conflicts.txt.
+* [Migrations](/ops/migrations.md) - Migration IDs, append-only rule, order after the last release, hotfix rule, CI upgrade test and the start guard; ported from nova-imperium.
 * [OKF index](/ops/okf-index.md) - The index.md of every OKF directory is generated from the front matter of its pages by cargo xtask okf-index; the root index links only top pages and directories.
 * [Work queue](/ops/queue.md) - cargo xtask queue - what the threads build next and in which order, from GitHub and the bundle graph; the labels it reads.
+* [Recurring tasks](/ops/recurring.md) - Tasks that come back at a fixed interval (security audit and others); cargo xtask queue lists them with priority when due.
 * [Reference setup adapted](/ops/reference-setup.md) - What is taken over from the nova-imperium setup, what changes for a Rust stack and a department tool, and what is dropped.
+* [Release](/ops/release.md) - How a release is made - release pull request from the changelog fragments, CalVer, tag, image on ghcr.io, GitHub release with SBOM and Trivy report, the release app and its rulesets.
 * [Repository rulesets](/ops/rulesets.md) - The GitHub rulesets of nova-imperium as documented there, and the set proposed for ulb-better-erp; the owner applies them in the repository settings.
 * [Standing rules](/ops/standing-rules.md) - The owner's standing rules for every session - every problem becomes a deterministic test or CI check; build threads only from the queue. Read first.
 * [Testing](/ops/testing.md) - Test kinds, when each runs, and the gates and floors, adapted from nova-imperium to Rust.

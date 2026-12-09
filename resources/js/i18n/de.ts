@@ -6,12 +6,15 @@ export const de = {
         closeMenu: 'Menü schließen',
         search: 'Suche',
         searchPlaceholder: 'Suchen …',
+        searchSubmit: 'Suchen',
         home: 'Start',
         assigned: 'Mir zugewiesen',
         darkMode: 'Dunkles Design',
         signedInAs: 'Angemeldet als {name}',
         logout: 'Abmelden',
         zoneV3: 'V3 – geschützter Bereich',
+        toZoneV3: 'Geschützter Bereich (V3)',
+        toZoneN: 'Zurück zum normalen Bereich',
         spaces: 'Räume',
     },
     chat: {
@@ -49,6 +52,15 @@ export const de = {
         submit: 'Anmelden',
         none: 'Die Anmeldung ist nicht eingerichtet. Bitte wenden Sie sich an die Administration.',
     },
+    secondFactor: {
+        title: 'Zweiter Faktor',
+        intro: 'Der geschützte Bereich fragt einmal je Anmeldung nach dem Code aus Ihrer Authenticator-App.',
+        code: 'Sechsstelliger Code',
+        submit: 'Bestätigen',
+        notEnrolled:
+            'Für Ihr Konto ist kein zweiter Faktor eingerichtet. Die Administration richtet ihn ein und schaltet Sie damit für den geschützten Bereich frei.',
+        logout: 'Abmelden',
+    },
     spaces: {
         team: 'Team: {team}',
         class: 'Informationsklasse {class}',
@@ -60,6 +72,9 @@ export const de = {
         wiki: 'Wiki',
         files: 'Dateien',
         chat: 'Chat',
+    },
+    ui: {
+        busy: 'Wird gesendet …',
     },
     search: {
         title: 'Suche',

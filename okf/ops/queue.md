@@ -27,7 +27,8 @@ sources:
   where they differ, the code and its tests win.
 * **[V]** Same snapshot, same answer: the queue is a pure function of one
   snapshot (GitHub, `okf/architecture/bundles.md`, `mutation-floors.txt`,
-  the time of the read). `--save-snapshot` writes it, `--snapshot` replays it.
+  the recurring tasks of `okf/ops/recurring.md` with their done records in
+  `okf/log/`, the time of the read). `--save-snapshot` writes it, `--snapshot` replays it.
 
 # Use
 
@@ -64,7 +65,8 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
 
 # Order (explained; the code decides)
 
-1. Stage: 1 red nightly run, `blocks-ci`, security bug; 2 `prio:hoch`;
+1. Stage: 1 red nightly run, `blocks-ci`, security bug; 2 `prio:hoch`,
+   due [recurring task](/ops/recurring.md) (wave 1);
    3 `ready`; 4 `prio:niedrig`, `follow-up`.
 2. Within stage 1: red CI before security bugs.
 3. **Wave**, lower first **[D]**.
@@ -72,7 +74,8 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
    lowest number.
 
 Packages: stage 1 first (may exceed the limit of own pull requests by one),
-then own pull requests that need work (draft, conflict, red CI, behind
+then one due recurring task ([recurring tasks](/ops/recurring.md); stage 2,
+wave 1, no build slot), then own pull requests that need work (draft, conflict, red CI, behind
 `main`, no CI), then new work. At most 6 own pull requests open (**[D]**:
 four build threads plus infrastructure work, from the owner's four parallel
 threads, 2026-12-08), 4 packages, 4 issues per package (reference value
@@ -81,6 +84,15 @@ threads, 2026-12-08), 4 packages, 4 issues per package (reference value
 takes a build slot; it is still listed and still gets repair packages
 (from the owner's four build threads, 2026-12-08; the reference keeps
 Renovate and design studies out of its count the same way).
+
+**[D]** (from the owner's 2026-12-09 07:36 UTC remark that pull requests wait
+on their own through the merge queue): only an own pull request that needs
+work counts toward the 6; one that only waits for CI or the merge queue does
+not. Repair packages of own pull requests take no package place: all of them
+are listed, and new work still gets up to 4 packages. Same for the bundle
+gate: a `follow-up` issue, like `idea` and `in discussion`, never holds back
+a dependent bundle. Before this, four red own pull requests and core
+follow-ups left the queue with no new work although builders were free.
 
 # Bundle rules (new against the reference)
 

@@ -137,8 +137,10 @@ pub fn is_thin_wrapper(source: &str) -> bool {
     let branching = ["if", "else", "match", "for", "while", "loop", "unsafe"];
     code.len() <= THIN_WRAPPER_LINES
         && !code.iter().any(|line| {
+            // `impl Trait for Type` is no loop.
+            let header = line.starts_with("impl ") || line.starts_with("impl<");
             line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                .any(|word| branching.contains(&word))
+                .any(|word| branching.contains(&word) && !(header && word == "for"))
         })
 }
 
@@ -415,6 +417,18 @@ mod tests {
         assert!(is_thin_wrapper(wrapper));
         assert!(is_thin_wrapper(
             &std::fs::read_to_string("src/commands/check_log.rs").unwrap()
+        ));
+    }
+
+    #[test]
+    fn a_trait_impl_header_is_no_loop() {
+        assert!(is_thin_wrapper("impl Host for System {\n    fn a(&self) {}\n}\n"));
+        assert!(is_thin_wrapper("impl<T> Host for Box<T> {}\n"));
+        assert!(!is_thin_wrapper(
+            "impl Host for System {\n    fn a(&self) { for x in y {} }\n}\n"
+        ));
+        assert!(is_thin_wrapper(
+            &std::fs::read_to_string("src/culprit/shell.rs").unwrap()
         ));
     }
 

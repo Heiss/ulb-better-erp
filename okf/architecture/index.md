@@ -3,8 +3,9 @@
 # Architecture
 
 * [Core and feature bundles](/architecture/bundles.md) - The small core, the feature bundles with their requirement IDs, the dependency graph and the build order.
+* [Changelog with reasons](/architecture/changelog.md) - The in-app view "Änderungen" - what changed in each version and why; the fragment schema with the mandatory reason; REST and MCP access.
 * [DocType engine](/architecture/doctypes.md) - What a user-adaptable DocType engine (ERP-07) means for the small core, the Laravel for Rust packages, the database, tests and upgrades; red-team and proposal.
-* [Event log per artifact](/architecture/event-log.md) - Append-only history of every artifact - who, what, when (in its source and when recorded), before and after - refused by the database on change; read through REST and MCP by viewers of the artifact (issue 12).
+* [Event log per artifact](/architecture/event-log.md) - Append-only history of every artifact - who, what, when (in its source and when recorded), before and after - refused by the database on change; read through REST and MCP by viewers of the artifact, values only by viewers of the scope at event time (issues 12, 148).
 * [Identity - sign-in, accounts and sessions](/architecture/identity.md) - How people sign in (OIDC, local accounts for test and demo), the account kinds staff, stakeholder and requester, sessions, throttling, and the red-team of the design.
 * [Integration and document workflows](/architecture/integration-workflows.md) - API, MCP, n8n node and webhooks for external control, and a Jira-like workflow engine for documents; how they fit the automations (AUT) and the V3 zone.
 * [Organisation units and institutes](/architecture/organisation.md) - The organisation tree with levels as data, institutes as isolated domains, visibility, central and decentral editing, releases, and the commands (REST and MCP) of core slices #7 and #119.
@@ -13,6 +14,7 @@
 * [Patterns](/architecture/patterns/index.md) - the pages in architecture/patterns/
 * [References and badges](/architecture/references.md) - Typed artifact IDs (WI-405), the badge resolver each type registers, badges in text with short info and "groß öffnen", links shown on both sides, and why a badge never reveals hidden data (issue 11).
 * [Registry, REST and MCP parity](/architecture/registry.md) - How bundles register commands, views and switches; how REST and MCP call the same command with the caller's rights; the MCP endpoint (issue 13).
+* [Roles and permissions](/architecture/roles.md) - Roles defined at run time, assigned per organisation unit; permission keys declared in code; escalation rules, RCH-02 and the commands of core slice #9.
 * [Application shell](/architecture/shell.md) - Layout, navigation, chat column, light/dark switch, translation layer and the V3 zone band of the web client (issue 15).
 * [Spaces](/architecture/spaces.md) - Spaces (Räume) of teams with their services as sections, the information class of a space, the slots board, wiki, files and chat that bundles fill, the navigation, and the commands of core slice #10.
 * [Rust stack](/architecture/stack.md) - Proposed libraries and tools for the Rust implementation, each mapped to the requirement or the reference-project practice it serves.

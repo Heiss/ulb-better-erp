@@ -1,11 +1,13 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { t } from '../i18n';
 import { NARROW_WIDTH, chatOpen, storeChatOpen } from './chat';
+import { ActionAnchor, ActionButton, ActionLink, Field } from '../ui/controls';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
-import { spacesOf, userName, zoneOf } from './props';
+import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
+import ZoneBand from './ZoneBand';
 
 const storage = () => window.localStorage;
 
@@ -14,7 +16,6 @@ const storage = () => window.localStorage;
  * that nothing covers (UX-01..06, WI-02, CHT-02). Used as a persistent layout by every page.
  */
 export default function Shell({ children }: { children: ReactNode }) {
-    const zone = zoneOf(usePage().props);
     const [chat, setChat] = useState(() => chatOpen(storage(), window.innerWidth));
     const narrow = useNarrow();
     const toggleChat = () => {
@@ -24,11 +25,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
     return (
         <div className="flex h-dvh flex-col">
-            {zone === 'v3' && (
-                <div data-zone="v3" className="bg-red-800 px-4 py-1 text-center text-sm font-semibold text-white">
-                    {t('shell.zoneV3')}
-                </div>
-            )}
+            <ZoneBand />
             {narrow ? (
                 <PhoneLayout chat={chat} setChat={setChat} toggleChat={toggleChat}>
                     {children}
@@ -67,19 +64,18 @@ function PhoneLayout({
     return (
         <>
             <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700">
-                <button
-                    type="button"
+                <ActionButton
+                    uiId="shell.menu"
+                    label={menuOpen ? t('shell.closeMenu') : t('shell.menu')}
                     className="rounded px-3 py-2 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                    aria-expanded={menuOpen}
+                    expanded={menuOpen}
                     aria-controls={menuOpen ? 'hauptnavigation' : undefined}
-                    onClick={() => {
+                    onPress={() => {
                         // The menu needs the width; the chat makes room without changing the stored choice.
                         if (!menuOpen) setChat(false);
                         setMenuOpen(!menuOpen);
                     }}
-                >
-                    {menuOpen ? t('shell.closeMenu') : t('shell.menu')}
-                </button>
+                />
             </header>
             <div
                 className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[minmax(0,1fr)_85%]' : 'grid-cols-[minmax(0,1fr)_3rem]'}`}
@@ -112,6 +108,7 @@ function Navigation() {
     const { url, props } = usePage();
     const user = userName(props);
     const spaces = spacesOf(props);
+    const zoneLink = zoneLinkOf(props);
     const [path, search = ''] = url.split('?');
     const query = new URLSearchParams(search).get('q') ?? '';
 
@@ -125,35 +122,45 @@ function Navigation() {
                 action="/search"
                 method="get"
                 role="search"
-                className="mb-2"
+                className="mb-2 flex"
                 onSubmit={(event) => {
                     event.preventDefault();
                     const q = new FormData(event.currentTarget).get('q');
                     router.get('/search', { q: typeof q === 'string' ? q : '' });
                 }}
             >
-                <input
+                <Field
+                    uiId="shell.search"
+                    label={t('shell.search')}
                     type="search"
                     name="q"
                     key={query}
                     defaultValue={query}
-                    aria-label={t('shell.search')}
                     placeholder={t('shell.searchPlaceholder')}
                     maxLength={200}
                     className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 placeholder:text-zinc-600 dark:border-zinc-600 dark:bg-zinc-900 dark:placeholder:text-zinc-400"
+                />
+                {/* Enter submits; the button gives screen readers and the AI bridge a named action. */}
+                <ActionButton
+                    uiId="shell.search-submit"
+                    label={t('shell.searchSubmit')}
+                    type="submit"
+                    className="sr-only"
                 />
             </form>
             {navigation.map((entry) => {
                 const current = path === entry.href;
                 return (
-                    <Link
+                    <ActionLink
                         key={entry.href}
+                        uiId={`shell.nav:${entry.label.split('.')[1]}`}
+                        label={t(entry.label)}
                         href={entry.href}
                         aria-current={current ? 'page' : undefined}
                         className={`rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
                     >
                         {t(entry.label)}
-                    </Link>
+                    </ActionLink>
                 );
             })}
             {spaces.length > 0 && (
@@ -169,13 +176,15 @@ function Navigation() {
                             const current = path === space.href || path.startsWith(`${space.href}/`);
                             return (
                                 <li key={space.id}>
-                                    <Link
+                                    <ActionLink
+                                        uiId={`shell.space:${space.id}`}
+                                        label={space.name}
                                         href={space.href}
                                         aria-current={current ? 'page' : undefined}
                                         className={`block rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
                                     >
                                         {space.name}
-                                    </Link>
+                                    </ActionLink>
                                 </li>
                             );
                         })}
@@ -183,18 +192,29 @@ function Navigation() {
                 </section>
             )}
             <div className="mt-auto flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+                {zoneLink && (
+                    // A full page load: the other zone is another deployment (okf/architecture/zones.md).
+                    <ActionAnchor
+                        uiId="shell.zone-switch"
+                        label={t(zoneOf(props) === 'v3' ? 'shell.toZoneN' : 'shell.toZoneV3')}
+                        href={zoneLink}
+                        data-zone-link={zoneOf(props) === 'v3' ? 'n' : 'v3'}
+                        className="rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                        {t(zoneOf(props) === 'v3' ? 'shell.toZoneN' : 'shell.toZoneV3')}
+                    </ActionAnchor>
+                )}
                 <ThemeSwitch />
                 {user && (
                     <>
                         <span className="px-3 text-sm">{t('shell.signedInAs', { name: user })}</span>
-                        <Link
+                        <ActionLink
+                            uiId="shell.logout"
+                            label={t('shell.logout')}
                             href="/logout"
                             method="post"
-                            as="button"
                             className="rounded-md px-3 py-2 text-left hover:bg-zinc-200 dark:hover:bg-zinc-800"
-                        >
-                            {t('shell.logout')}
-                        </Link>
+                        />
                     </>
                 )}
             </div>
@@ -207,11 +227,11 @@ function ThemeSwitch() {
     const dark = theme === 'dark';
 
     return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={dark}
-            onClick={() => {
+        <ActionButton
+            uiId="shell.dark-mode"
+            label={t('shell.darkMode')}
+            checked={dark}
+            onPress={() => {
                 const next: Theme = dark ? 'light' : 'dark';
                 storeTheme(storage(), next);
                 applyTheme(document.documentElement, next);
@@ -228,7 +248,7 @@ function ThemeSwitch() {
                     className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${dark ? 'left-4.5' : 'left-0.5'}`}
                 />
             </span>
-        </button>
+        </ActionButton>
     );
 }
 
@@ -242,17 +262,17 @@ function ChatColumn({ open, onToggle }: { open: boolean; onToggle: () => void })
                 className={`flex items-center border-b border-zinc-200 p-2 dark:border-zinc-700 ${open ? 'justify-between' : 'justify-center'}`}
             >
                 {open && <h2 className="px-1 font-semibold">{t('chat.title')}</h2>}
-                <button
-                    type="button"
-                    aria-expanded={open}
+                <ActionButton
+                    uiId="chat.toggle"
+                    label={open ? t('chat.collapse') : t('chat.expand')}
+                    expanded={open}
                     aria-controls="chat-inhalt"
-                    aria-label={open ? t('chat.collapse') : t('chat.expand')}
                     title={open ? t('chat.collapse') : t('chat.expand')}
-                    onClick={onToggle}
+                    onPress={onToggle}
                     className="rounded px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                     <span aria-hidden="true">{open ? '»' : '«'}</span>
-                </button>
+                </ActionButton>
             </div>
             <div id="chat-inhalt" hidden={!open} className="flex-1 overflow-y-auto p-3 text-sm">
                 <p className="text-zinc-600 dark:text-zinc-300">{t('chat.empty')}</p>

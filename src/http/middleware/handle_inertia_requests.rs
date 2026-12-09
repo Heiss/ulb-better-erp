@@ -18,6 +18,8 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .collect(),
             None => Vec::new(),
         };
+        // Zone band and the link to the other zone (#16).
+        let zone = crate::zones::props(&crate::zones::settings()?, user.as_ref().map(User::account_kind));
         // Only what the shell shows; never the model as a whole.
         let user = user.map(|user| {
             json!({
@@ -33,6 +35,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             auth => json!({ "user": user }),
             spaces => spaces,
+            zone => zone["zone"].clone(),
+            zoneLink => zone["zoneLink"].clone(),
         })
     }
 
