@@ -85,7 +85,10 @@ sources:
     a temporary table) and refuses a call that changes nothing.
   * Every redaction appends an event `redacted` (source `platform`, the
     redacting account or the system; `fields` = the named fields;
-    `after` = event ID, reason, whether the name was blanked; no values).
+    `after` = event ID, reason, whether the name was blanked; no values),
+    in the artifact's current scope (#148) and under the artifact's lock,
+    so the continuity check still sees every move. The redaction never
+    changes an event's `scope`.
   * Roles: `ulb_maintenance` may execute the function, nobody else
     (`REVOKE ... FROM PUBLIC`); `ulb_runtime` is the runtime role of #147.
     The migration creates both (NOLOGIN) when its account may create

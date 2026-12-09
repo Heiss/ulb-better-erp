@@ -5,7 +5,8 @@
 //! call and maps the answers. The runtime role cannot execute the function.
 
 use laravel::db::{self, Json};
-use ulb_core::events::{Actor, RedactError, Redaction};
+use ulb_core::events::{self as rules, Actor, RedactError, Redaction};
+use ulb_core::reference::RefId;
 
 use super::ArtifactEvent;
 
@@ -63,7 +64,15 @@ pub async fn redact(request: Redaction) -> laravel::Result<Result<u64, Redaction
     let blank = request.blank_actor_name;
     let reason = request.reason;
     let now = laravel::now().timestamp();
+    // The `redacted` event continues the artifact's scope (#148), so it
+    // takes the artifact's lock like every append.
+    let artifact: RefId = format!("{}-{}", event.artifact_prefix, event.artifact_number)
+        .parse()
+        .map_err(|_| laravel::abort_with(500, "stored event names an invalid artifact"))?;
+    let class = rules::LOCK_CLASS;
+    let key = rules::lock_key(&artifact);
     let id = db::transaction(async move |tx| {
+        db::query!(tx, "SELECT pg_advisory_xact_lock({class}, {key})").statement().await?;
         // The caller's role comes back afterwards: `RESET ROLE` would return
         // to the login role, which may have more rights than the caller had.
         let previous = db::query!(tx, "SELECT current_setting('role')").scalar::<String>().await?.unwrap_or_else(|| "none".to_owned());

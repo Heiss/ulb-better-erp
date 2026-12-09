@@ -3,7 +3,8 @@
 //! may run it. The fixture type `RX` exists only in this test binary.
 //! The pure rules are tested in `crates/core/src/events_tests.rs`.
 
-use app::events::log::{self, ArtifactEvent, RedactionRefused};
+use app::events::log::scopes::{ScopeFuture, ScopeLookup, ScopedType};
+use app::events::log::{self, AppendError, ArtifactEvent, RedactionRefused};
 use app::references::{ArtifactType, Badge, Lookup, ResolveFuture};
 use laravel::db;
 use laravel::testing::prelude::*;
@@ -14,6 +15,18 @@ use ulb_core::registry::CORE;
 
 inventory::submit! {
     ArtifactType { prefix: "RX", bundle: CORE, label: "Schwärzungsartefakt", class: InformationClass::V2, resolve: fixture }
+}
+
+inventory::submit! {
+    ArtifactType { prefix: "RXS", bundle: CORE, label: "Schwärzungsartefakt mit Bereich", class: InformationClass::V2, resolve: fixture }
+}
+
+inventory::submit! {
+    ScopedType { prefix: "RXS", visible: every_scope }
+}
+
+fn every_scope(lookup: ScopeLookup) -> ScopeFuture {
+    Box::pin(async move { Ok(lookup.scopes) })
 }
 
 fn fixture(lookup: Lookup) -> ResolveFuture {
@@ -50,6 +63,7 @@ async fn personal_event() -> ArtifactEvent {
         external_id: Some("gl-1".to_owned()),
         before: Some(json!({ "name": "Jane Roe", "email": "jane@roe.test", "role": "staff" })),
         after: Some(json!({ "name": "Jane Doe", "email": "jane@doe.test", "role": "staff" })),
+        scope: None,
     })
     .await
     .expect("database")
@@ -292,6 +306,7 @@ async fn the_flag_does_not_let_the_owner_forge_values_or_names(_app: Application
         "after = '{\"name\": \"[gelöscht]\"}'::jsonb",
         "actor_name = 'Mallory'",
         "before = NULL",
+        "scope = 'space:other'",
     ] {
         let sql = format!(
             "WITH flag AS (SELECT set_config('ulb.redacting', 'on', true)) \
@@ -416,4 +431,63 @@ async fn a_redaction_gives_the_caller_its_own_role_back(_app: Application) {
         .await
         .expect("database");
     assert_eq!(current.as_deref(), Some(role.as_str()));
+}
+
+#[laravel::test]
+async fn the_redaction_event_continues_the_artifacts_current_scope(_app: Application) {
+    let artifact = "RXS-1".parse().expect("valid ID");
+    let event = log::append(NewEvent {
+        artifact: "RXS-1".parse().expect("valid ID"),
+        actor: Actor::System,
+        action: "person.changed".to_owned(),
+        source: PLATFORM.to_owned(),
+        occurred_at_ms: None,
+        external_id: None,
+        before: Some(serde_json::json!({ "name": "Jane Roe" })),
+        after: Some(serde_json::json!({ "name": "Jane Doe" })),
+        scope: Some("space:a".to_owned()),
+    })
+    .await
+    .expect("database")
+    .expect("valid event");
+    log::moved(artifact, Actor::System, "space:a", "space:b")
+        .await
+        .expect("database")
+        .expect("move");
+
+    let id = log::redact(request(&event, &["name"]))
+        .await
+        .expect("database")
+        .expect("redacted");
+
+    assert_eq!(
+        reload(id).await.scope.as_deref(),
+        Some("space:b"),
+        "the artifact is in space:b now"
+    );
+    assert_eq!(
+        reload(event.id).await.scope.as_deref(),
+        Some("space:a"),
+        "the redacted event keeps its scope"
+    );
+    let next = |scope: &str| NewEvent {
+        artifact: "RXS-1".parse().expect("valid ID"),
+        actor: Actor::System,
+        action: "person.changed".to_owned(),
+        source: PLATFORM.to_owned(),
+        occurred_at_ms: None,
+        external_id: None,
+        before: None,
+        after: Some(serde_json::json!({ "role": "staff" })),
+        scope: Some(scope.to_owned()),
+    };
+    let stale = log::append(next("space:a")).await.expect("database");
+    assert!(
+        matches!(stale, Err(AppendError::Rule(_))),
+        "an event in the old scope stays refused"
+    );
+    log::append(next("space:b"))
+        .await
+        .expect("database")
+        .expect("current scope");
 }

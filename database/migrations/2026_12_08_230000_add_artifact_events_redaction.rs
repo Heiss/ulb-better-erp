@@ -8,14 +8,16 @@
 //! * The append-only trigger lets exactly one UPDATE through: inside
 //!   `artifact_events_redact`, which runs as the table's owner with a
 //!   transaction-local flag, only when id, artifact, actor account,
-//!   action, source, external ID, times and `fields` stay the same, every
+//!   action, source, external ID, times, `fields` and `scope` stay the same, every
 //!   changed value of `before`/`after` becomes "[gelöscht]" (same keys) and
 //!   `actor_name` stays or becomes NULL. The function names every table
 //!   with its schema and searches `pg_temp` last, so a temporary table
 //!   cannot stand in for the log.
 //! * `artifact_events_redact` replaces the named top-level fields of
 //!   `before`/`after` with "[gelöscht]", may blank `actor_name`, and appends
-//!   an event `redacted` (field names and reason, no values). Only
+//!   an event `redacted` (field names and reason, no values) in the
+//!   artifact's current scope (#148), so the continuity check still sees
+//!   every move. Only
 //!   `ulb_maintenance` may execute it.
 
 use laravel::db::AnyTransaction;
@@ -52,10 +54,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
               AND current_setting('ulb.redacting', true) = 'on'
               AND current_user = (SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = TG_RELID)
               AND (NEW.id, NEW.artifact_prefix, NEW.artifact_number, NEW.actor_id, NEW.action, NEW.source,
-                   NEW.external_id, NEW.occurred_at, NEW.recorded_at, NEW.fields)
+                   NEW.external_id, NEW.occurred_at, NEW.recorded_at, NEW.fields, NEW.scope)
                   IS NOT DISTINCT FROM
                   (OLD.id, OLD.artifact_prefix, OLD.artifact_number, OLD.actor_id, OLD.action, OLD.source,
-                   OLD.external_id, OLD.occurred_at, OLD.recorded_at, OLD.fields)
+                   OLD.external_id, OLD.occurred_at, OLD.recorded_at, OLD.fields, OLD.scope)
               AND (NEW.actor_name IS NOT DISTINCT FROM OLD.actor_name OR NEW.actor_name IS NULL)
               AND public.artifact_events_only_redacted(OLD.before, NEW.before)
               AND public.artifact_events_only_redacted(OLD.after, NEW.after)
@@ -77,6 +79,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
            changed public.artifact_events%ROWTYPE;
            marks jsonb;
            new_id bigint;
+           current_scope text;
          BEGIN
            IF p_reason IS NULL OR char_length(btrim(p_reason)) < 10 THEN
              RAISE EXCEPTION 'a redaction needs a reason' USING ERRCODE = 'check_violation';
@@ -111,12 +114,20 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
               AND changed.actor_name IS NOT DISTINCT FROM target.actor_name THEN
              RAISE EXCEPTION 'nothing to redact in event %', p_event USING ERRCODE = 'check_violation';
            END IF;
+           -- The artifact's scope now (#148): the new scope of its last event
+           -- if that was a move, else that event's own. The new event
+           -- continues it, so later appends still see every move.
+           SELECT CASE WHEN last.action = 'scope.changed' THEN last.after ->> 'scope' ELSE last.scope END
+             INTO current_scope
+             FROM public.artifact_events AS last
+            WHERE last.artifact_prefix = target.artifact_prefix AND last.artifact_number = target.artifact_number
+            ORDER BY last.id DESC LIMIT 1;
            INSERT INTO public.artifact_events (artifact_prefix, artifact_number, actor_id, actor_name, action, source,
-                                        external_id, occurred_at, recorded_at, before, after, fields)
+                                        external_id, occurred_at, recorded_at, before, after, fields, scope)
            VALUES (target.artifact_prefix, target.artifact_number, p_actor_id, NULL, 'redacted', 'platform',
                    NULL, p_recorded_at, p_recorded_at, NULL,
                    jsonb_build_object('event', p_event, 'reason', p_reason, 'actor_name_blanked', p_blank_actor),
-                   p_fields)
+                   p_fields, current_scope)
            RETURNING id INTO new_id;
            RETURN new_id;
          END $$",
