@@ -9,13 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The key of the core: every bundle may depend on it; it has no dependency.
 pub const CORE: &str = "core";
 
-fn cells(line: &str) -> Vec<String> {
+pub(super) fn cells(line: &str) -> Vec<String> {
     let inner = line.trim().trim_start_matches('|').trim_end_matches('|');
     inner.split('|').map(|cell| cell.trim().to_owned()).collect()
 }
 
 /// The lines of the section that starts with the heading `title`, up to the next `# ` heading.
-fn section<'a>(text: &'a str, title: &str) -> Result<Vec<&'a str>, String> {
+pub(super) fn section<'a>(text: &'a str, title: &str) -> Result<Vec<&'a str>, String> {
     let mut lines = text.lines().skip_while(|line| !line.starts_with(&format!("# {title}")));
     if lines.next().is_none() {
         return Err(format!("section `# {title}` not found"));
@@ -23,7 +23,7 @@ fn section<'a>(text: &'a str, title: &str) -> Result<Vec<&'a str>, String> {
     Ok(lines.take_while(|line| !line.starts_with("# ")).collect())
 }
 
-fn column(header: &[String], name: &str) -> Result<usize, String> {
+pub(super) fn column(header: &[String], name: &str) -> Result<usize, String> {
     header
         .iter()
         .position(|cell| cell == name)

@@ -10,6 +10,7 @@ use super::model::{
 };
 use super::order::{inversions, is_own, issue_entries, nightly_entries, ordered, taken_by, takes_slot};
 use super::packages::{packages_of, pull_status};
+use super::recurring;
 use std::collections::BTreeMap;
 
 fn pull_section(snapshot: &Snapshot) -> PullSection {
@@ -142,7 +143,8 @@ fn known_issues_only(mut packages: Vec<Package>, snapshot: &Snapshot) -> Vec<Pac
 pub fn build_queue(snapshot: &Snapshot) -> Queue {
     let taken = taken_by(&snapshot.pulls);
     let (entries, blocked) = issue_entries(snapshot);
-    let buildable = ordered([entries, nightly_entries(snapshot)].concat());
+    let recurring = recurring::lines_of(snapshot);
+    let buildable = ordered([entries, nightly_entries(snapshot), recurring::entries_of(&recurring)].concat());
     let (packages, contexts) = with_contexts(
         known_issues_only(packages_of(&buildable, &snapshot.pulls), snapshot),
         snapshot,
@@ -162,5 +164,6 @@ pub fn build_queue(snapshot: &Snapshot) -> Queue {
         stale,
         inversions: inversions(snapshot),
         nightly: snapshot.nightly.clone(),
+        recurring,
     }
 }
