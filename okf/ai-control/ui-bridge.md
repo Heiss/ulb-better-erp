@@ -21,7 +21,7 @@ Markers: **[E]** owner, **[D]** Claude under the owner's delegation of
 | AIC-01 | The AI reads the current state of the web client (page, actions, fields, messages) through a defined interface, without parsing HTML | #188, #189 | `resources/js/ui/raw-controls.test.ts`, `bridge.test.ts`, `e2e/tests/ui-bridge.spec.ts` (registry and DOM agree on every page) |
 | AIC-02 | For every action the AI sees whether it is enabled or disabled, and why | #188 | `registry.test.ts` (no disabled action without reason) |
 | AIC-03 | The AI presses actions and fills fields through the interface and reads the resulting state | #189, #190 | `bridge.test.ts` (refusals never click), `ui-bridge.spec.ts` (sign-in, search, switch through the bridge) |
-| AIC-04 | Playwright only to look at the page (screenshots) | #190 | [U] until #190 |
+| AIC-04 | Playwright only to look at the page (screenshots) | #190 | `e2e/tests/driver.spec.ts` (fixed tool list, no selector or script tool, screenshot is an image) |
 | AIC-05 | Recurring flows as replayable scenarios, runnable in parallel against the app | #191 | [U] until #191 |
 | AIC-06 | UX metrics, researched, evaluated by tooling ([UX metrics](/ai-control/ux-metrics.md)) | #192 | [U] until #192 |
 | AIC-07 | Claude draws the conclusions and turns them into work (issues) | #193 | [U] until #193 |
@@ -48,7 +48,7 @@ Three layers, each one pull request or more (parent issue #187):
    messages, open dialogs, Inertia busy flag, page component and URL.
    `press` clicks the registered element itself (real event path), only
    when it is enabled and visible.
-3. **MCP driver (#190).** `tools/ai-driver` hosts a headless Chromium
+3. **MCP driver (#190).** `e2e/driver/` hosts a headless Chromium
    through Playwright and calls only the bridge's fixed functions; the
    agent never sends selectors or JavaScript. Playwright is used directly
    only for `screenshot` (AIC-04).
@@ -60,6 +60,23 @@ Three layers, each one pull request or more (parent issue #187):
 twice gets `~2`, `~3` in mount order (a badge that appears twice in a
 text). IDs are part of the contract of scenarios (#191): renaming one is a
 breaking change of every scenario that uses it.
+
+# Use
+
+1. App with the test-env client: `VITE_TEST_ENV=1 npm run build`, then
+   `cargo run` (Postgres running, migrated).
+2. Claude Code picks up `.mcp.json` (server `ulb-ui`, `node
+   e2e/driver/main.ts`, needs `npm ci --prefix e2e`). `ULB_DRIVER_HEADED=1`
+   opens a visible browser (AC-Q4).
+3. Tools in this order: `actor_open` (persona `staff` = fresh account,
+   signed in by the driver; `guest`), `actor_close`, `ui_state`,
+   `ui_press`, `ui_fill`, `ui_navigate` (app paths only), `screenshot`,
+   `console_errors`. Each call goes to `e2e/runs/<run>/journal.jsonl`;
+   password values are written as `<redacted>`.
+
+The driver refuses a base URL that is not loopback and an app without the
+bridge (the bridge is the attestation of a test-env build until the
+server-side `test-env` feature of AC-Q1 exists, **[U]**).
 
 # Decisions [D]
 
@@ -78,7 +95,11 @@ breaking change of every scenario that uses it.
 4. **`press` clicks the element.** Rejected: call the handler directly.
    A click goes through the real event path, so an overlay, a hidden
    element or a broken handler shows up as a finding.
-5. **Raw controls are forbidden outside `resources/js/ui/`** by a unit
+5. **The driver lives in `e2e/driver/`, not `tools/ai-driver`.** One
+   Playwright pin, one lint and type check with the e2e tests, and the
+   scenario runner (#191) reuses it. Supersedes the package path of
+   [Driver tools](/ai-control/driver-tools.md).
+6. **Raw controls are forbidden outside `resources/js/ui/`** by a unit
    test in the Frontend job (`raw-controls.test.ts`), with file and line.
 
 # Red-team

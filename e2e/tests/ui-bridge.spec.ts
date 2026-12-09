@@ -1,6 +1,6 @@
 import { account } from './account';
 import { expect, test } from './fixtures';
-import { fill, press, uiState } from './ui-bridge';
+import { fill, press, uiState } from '../driver/bridge';
 
 // Acceptance criteria of issue #189 (AIC-01..03): the AI reads and drives the web client
 // through the bridge only. The DOM is read here only to prove the bridge tells the truth.
