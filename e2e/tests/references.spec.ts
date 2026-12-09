@@ -3,7 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Acceptance criteria of issue #11 (WI-03, UX-05) a user can see: an ID in a
 // text is a badge, a click opens the short info, "Groß öffnen" changes the

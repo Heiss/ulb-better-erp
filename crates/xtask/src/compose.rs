@@ -1,0 +1,186 @@
+//! Checks of the single-host Compose setup (`okf/ops/docker.md`):
+//! `cargo xtask compose-limits <config.json> [budgets.json]` on
+//! `docker compose --profile demo config --format json`, and
+//! `cargo xtask compose-state <ps.json>` on
+//! `docker compose --profile demo ps -a --format json`.
+
+use serde_json::Value;
+
+/// The memory limit budget in bytes, from `budgets.json`
+/// (`compose_memory_limit_bytes`).
+///
+/// # Errors
+///
+/// Fails when the key is missing or not a positive whole number.
+pub fn budget(budgets: &Value) -> Result<u64, String> {
+    budgets
+        .get("compose_memory_limit_bytes")
+        .and_then(Value::as_u64)
+        .filter(|bytes| *bytes > 0)
+        .ok_or_else(|| "budgets.json: `compose_memory_limit_bytes` must be a positive whole number".to_owned())
+}
+
+fn bytes(value: &Value) -> Option<u64> {
+    value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+}
+
+/// Findings: every service needs a memory limit, and the limits together
+/// stay within `budget_bytes` (DEP-07, DEP-09).
+#[must_use]
+pub fn check_limits(config: &Value, budget_bytes: u64) -> Vec<String> {
+    let Some(services) = config.get("services").and_then(Value::as_object) else {
+        return vec!["config has no `services`".to_owned()];
+    };
+    let mut problems = Vec::new();
+    let mut total = 0_u64;
+    // Sorted: serde_json keeps insertion order when another crate of the
+    // workspace enables `preserve_order`, and the findings must not depend on it.
+    let mut services: Vec<_> = services.iter().collect();
+    services.sort_by_key(|(name, _)| name.as_str());
+    for (name, service) in services {
+        let limit = service.pointer("/deploy/resources/limits/memory").and_then(bytes);
+        match limit {
+            Some(limit) if limit > 0 => total = total.saturating_add(limit),
+            _ => problems.push(format!("service `{name}` has no memory limit")),
+        }
+    }
+    if total > budget_bytes {
+        problems.push(format!(
+            "memory limits add up to {total} bytes, budget {budget_bytes}; lower a limit or raise the budget with owner-review"
+        ));
+    }
+    problems
+}
+
+/// Findings on the containers after `up`: each one is running (and
+/// healthy, where it has a health check) or has exited with code 0.
+/// `ps` is one JSON object per line, as `docker compose ps --format json`
+/// prints it.
+#[must_use]
+pub fn check_state(ps: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut seen = false;
+    for line in ps.lines().filter(|line| !line.trim().is_empty()) {
+        let Ok(container) = serde_json::from_str::<Value>(line) else {
+            problems.push(format!("not JSON: {line}"));
+            continue;
+        };
+        seen = true;
+        let text = |key: &str| container.get(key).and_then(Value::as_str).unwrap_or_default();
+        let service = text("Service");
+        let (state, health) = (text("State"), text("Health"));
+        let exit = container.get("ExitCode").and_then(Value::as_i64);
+        match (state, health, exit) {
+            ("running", "" | "healthy", _) | ("exited", _, Some(0)) => {}
+            _ => problems.push(format!(
+                "`{service}`: state {state}, health `{health}`, exit code {}",
+                exit.map_or_else(|| "none".to_owned(), |code| code.to_string())
+            )),
+        }
+    }
+    if !seen {
+        problems.push("no containers".to_owned());
+    }
+    problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn config() -> Value {
+        json!({ "services": {
+            "app": { "deploy": { "resources": { "limits": { "memory": "536870912" } } } },
+            "db": { "deploy": { "resources": { "limits": { "memory": 1_073_741_824_u64 } } } }
+        }})
+    }
+
+    #[test]
+    fn limits_at_the_budget_pass() {
+        assert_eq!(check_limits(&config(), 1_610_612_736), Vec::<String>::new());
+    }
+
+    #[test]
+    fn limits_over_the_budget_fail() {
+        let problems = check_limits(&config(), 1_610_612_735);
+        assert_eq!(problems.len(), 1);
+        assert!(
+            problems[0].starts_with("memory limits add up to 1610612736 bytes"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_service_without_limit_fails() {
+        let mut config = config();
+        config["services"]["worker"] = json!({});
+        config["services"]["seed"] = json!({ "deploy": { "resources": { "limits": { "memory": "0" } } } });
+        let problems = check_limits(&config, u64::MAX);
+        assert_eq!(
+            problems,
+            vec![
+                "service `seed` has no memory limit".to_owned(),
+                "service `worker` has no memory limit".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn config_without_services_fails() {
+        assert_eq!(check_limits(&json!({}), 1), vec!["config has no `services`".to_owned()]);
+    }
+
+    #[test]
+    fn budget_needs_a_positive_number() {
+        assert_eq!(budget(&json!({ "compose_memory_limit_bytes": 9 })), Ok(9));
+        for bad in [json!({}), json!({ "compose_memory_limit_bytes": 0 })] {
+            assert!(budget(&bad).is_err(), "{bad}");
+        }
+    }
+
+    const GOOD: &str = r#"{"Service":"app","State":"running","Health":"healthy","ExitCode":0}
+{"Service":"worker","State":"running","Health":"","ExitCode":0}
+{"Service":"seed","State":"exited","Health":"","ExitCode":0}
+"#;
+
+    #[test]
+    fn running_healthy_and_finished_containers_pass() {
+        assert_eq!(check_state(GOOD), Vec::<String>::new());
+    }
+
+    #[test]
+    fn failed_unhealthy_or_starting_containers_fail() {
+        for (line, expected) in [
+            (
+                r#"{"Service":"seed","State":"exited","Health":"","ExitCode":1}"#,
+                "`seed`: state exited, health ``, exit code 1",
+            ),
+            (
+                r#"{"Service":"app","State":"running","Health":"unhealthy","ExitCode":0}"#,
+                "`app`: state running, health `unhealthy`, exit code 0",
+            ),
+            (
+                r#"{"Service":"app","State":"running","Health":"starting","ExitCode":0}"#,
+                "`app`: state running, health `starting`, exit code 0",
+            ),
+            (
+                r#"{"Service":"db","State":"restarting","Health":""}"#,
+                "`db`: state restarting, health ``, exit code none",
+            ),
+        ] {
+            assert_eq!(check_state(line), vec![expected.to_owned()]);
+        }
+    }
+
+    #[test]
+    fn no_containers_or_garbage_fails() {
+        assert_eq!(check_state("\n"), vec!["no containers".to_owned()]);
+        assert_eq!(
+            check_state("oops"),
+            vec!["not JSON: oops".to_owned(), "no containers".to_owned()]
+        );
+    }
+}

@@ -9,6 +9,26 @@ export default defineConfig({
     lint: {
         ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
+        overrides: [
+            {
+                // One session per worker: specs take `test` from fixtures.ts (okf/ops/testing.md).
+                files: ['e2e/tests/**/*.spec.ts'],
+                rules: {
+                    'no-restricted-imports': [
+                        'error',
+                        {
+                            paths: [
+                                {
+                                    name: '@playwright/test',
+                                    importNames: ['test'],
+                                    message: "Import `test` from './fixtures': one session per worker.",
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
+        ],
     },
     fmt: {
         printWidth: 120,
