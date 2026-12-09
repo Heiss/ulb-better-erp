@@ -64,14 +64,18 @@ async fn unit(parent: Option<&OrgUnit>, kind: &OrgUnitKind, name: &str) -> larav
     .await
 }
 
+/// A member of `unit`; with `manages` also the role "Leitung" for it (#9),
+/// given the way the console's `org:join --manages` gives it.
 async fn join(unit: &OrgUnit, manages: bool) -> laravel::Result<User> {
     let user = User::factory().create().await?;
     create!(OrgUnitMember {
         org_unit_id: unit.id,
-        user_id: user.id,
-        manages: manages
+        user_id: user.id
     })
     .await?;
+    if manages {
+        app::roles::give_root_role(app::roles::LEAD, |entry| !entry.root_only, user.id, unit.id).await?;
+    }
     Ok(user)
 }
 
@@ -498,7 +502,12 @@ async fn operators_make_a_manager_and_a_space_from_the_console(app: Application)
         .assert_successful();
     app.assert_database_has(
         "org_unit_members",
-        json!({ "org_unit_id": org.team.id, "user_id": user.id, "manages": true }),
+        json!({ "org_unit_id": org.team.id, "user_id": user.id }),
+    )
+    .await;
+    app.assert_database_has(
+        "role_assignments",
+        json!({ "org_unit_id": org.team.id, "user_id": user.id }),
     )
     .await;
     app.command_args(["space:create", "Discovery", "--team", &org.team.id.to_string()])

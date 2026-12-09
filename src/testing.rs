@@ -25,5 +25,18 @@ pub fn configure() -> ApplicationBuilder {
             ("SMS_SENDER", "log"),
             ("WORKFLOW_STORE", "memory"),
         ])
+        .with_envs(ZONE_ENVS.iter().copied())
         .refresh_database()
 }
+
+/// Zone settings of the test application: none in zone N; in the V3 build
+/// (`--features zone-v3`) the loopback address of test requests and an
+/// address of zone N.
+const ZONE_ENVS: &[(&str, &str)] = if cfg!(feature = "zone-v3") {
+    &[
+        ("ZONE_V3_ALLOWED_IPS", "127.0.0.1, ::1"),
+        ("ZONE_N_URL", "http://localhost:8000"),
+    ]
+} else {
+    &[]
+};

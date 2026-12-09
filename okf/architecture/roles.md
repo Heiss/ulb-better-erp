@@ -1,0 +1,134 @@
+---
+type: Architecture
+title: Roles and permissions
+description: Roles defined at run time, assigned per organisation unit; permission keys declared in code; escalation rules, RCH-02 and the commands of core slice #9.
+tags: [architecture, core, roles, permissions, security]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-08T20:45:00Z }
+sources:
+  - id: issue-9
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/9
+    title: "core: Roles defined at run time, scoped to organisation units"
+  - id: requirements
+    title: "Anforderungen Stakeholder-Plattform, 2026-12-08: ANF-04, RCH-01, RCH-02, KAP-07, KPI-04, KPI-05, AUT-09, KAD-07, FLV-11"
+---
+
+# Requirements
+
+| ID | Requirement | Where |
+|---|---|---|
+| RCH-01, ANF-04 | The department head sets up roles and assigns people; approvals follow roles | `core.roles.*` commands, `ulb_core::org::roles` |
+| RCH-02 | The division (Dezernat) sees no teams, persons or utilisation | permission `org.people.view`, members and assignment lists, classification test of every read command |
+| AUT-09, KAD-07, FLV-11 | Release of tools, moderation, boards are roles the organisation gives to several people | the same roles; the bundles declare their own keys |
+
+# Model [D]
+
+Decided by Claude under the owner's delegation; overridable.
+
+* **Permission** = a key declared in code where it is checked
+  (`inventory::submit! { PermissionEntry { key, root_only, description } }`,
+  no shared list), named `<area>.<thing>.<verb>`. A bundle brings its own
+  keys. `core.permissions.index` lists them.
+* **Role** = a row: name, owner unit, set of keys. Created, renamed,
+  changed and deleted at run time. A role is usable only in the subtree of
+  its owner, so an institute defines roles of its own that never take
+  effect elsewhere. Names are unique per owner and trimmed by the command
+  (REST and MCP alike).
+* **Assignment** = user + role + scope unit. The keys hold for the scope
+  and everything below it.
+* **Roles narrow visibility, they never widen it** (organisation rule
+  Q12). A key holds on a target only when the user can see the target
+  (`OrgTree::can_see`) and can see the assignment's scope. A person leaving
+  their last unit loses every right without touching the assignments.
+
+# Escalation rules [D]
+
+1. Nobody hands out what they do not hold: defining, changing (keys
+   before *and* after), deleting, assigning and revoking a role need every
+   key of the role at the place where it takes effect.
+2. A role is usable only below its owner.
+3. Keys marked `root_only` (new organisation levels, switches) only on
+   roles of the root.
+4. At least one administrator stays: someone holding `core.roles.manage`
+   and `core.roles.assign` at the root. A revoke, role change or member
+   removal that would remove the last one is rolled back (`409`). On a
+   fresh installation the console makes the first one:
+   `roles:bootstrap <email>` (role "Administration" with every declared
+   key, idempotent, adds keys declared later).
+5. A person gets a role only for a unit they reach as a member: it lies
+   below one of their units or in the same domain (`ulb_core::org::roles::reaches`,
+   else `422`). A release lets another institute read, never manage; a
+   grant for a unit the holder only sees through a release does not apply.
+   An unknown account answers the same `422`, so ids cannot be enumerated.
+6. Revoking needs the same rights as assigning, so a lower unit cannot
+   strip a role that a higher one gave. Whoever gets the same keys for the
+   same scope is a peer and can revoke the giver; delegate only what you
+   would hand over.
+7. Every change runs under the organisation write lock (one advisory
+   lock), so two concurrent revokes cannot remove the last administrator
+   together.
+
+# RCH-02: what "sees no teams" means [D]
+
+* The organisation chart (unit names, levels) stays readable for everyone
+  signed in (V2, organisation slice #7). "Teams" in RCH-02 means team
+  *details*: who is in a team, their roles, their utilisation and figures
+  per team (KAP-07, KPI-04, KPI-05).
+* Persons of a unit are visible to its own members, to units it was
+  released to, and to holders of `org.people.view` for that unit; a member
+  of a higher unit (division, directorate) or a sibling team without that
+  key sees none (`404`). This replaces the subtree and domain rule for
+  members of #7.
+* Assignments are listed to the holder and to whoever holds both
+  `core.roles.assign` and `org.people.view` for the unit (the right to
+  assign alone does not show persons of the teams below).
+* Every read command is classified in `tests/roles.rs`: `PERSON_VIEWS`
+  (each runs `the_division_sees_no_persons_of_the_teams_below` over REST
+  and MCP) or `WITHOUT_PERSONS` with a reason. A new read command fails
+  `every_read_command_is_classified_for_persons` until it is listed, so
+  capacity and report views cannot skip the RCH-02 test.
+* [U] `events.history` names the actor of each change, so the history of a
+  team's artifact names its persons. It is listed in `ATTRIBUTION_VIEWS`
+  (not proven by the test) until #163 decides: hide actors outside the
+  viewer's reach, or an owner exemption for attribution.
+
+# Commands
+
+| Name | REST | Who |
+|---|---|---|
+| `core.permissions.index` | `GET /api/permissions` | every signed-in account |
+| `core.roles.index` | `GET /api/roles` | roles of units the caller can see |
+| `core.roles.store` | `POST /api/roles` | `core.roles.manage` on the owner + every key |
+| `core.roles.update` | `PATCH /api/roles/{role}` | as store, keys before and after; rule 4 |
+| `core.roles.destroy` | `DELETE /api/roles/{role}` | as store; `409` while assigned |
+| `core.roles.assignments.index` | `GET /api/role-assignments` | own, and where the caller assigns and sees persons |
+| `core.roles.assign` | `POST /api/role-assignments` | `core.roles.assign` on the scope + every key; rule 5 |
+| `core.roles.revoke` | `DELETE /api/role-assignments/{assignment}` | as assign; rule 4 |
+
+Invisible units, roles and assignments answer `404`, missing keys `403`.
+
+# Abuse potential [V]
+
+| # | Risk | Answer | Test |
+|---|---|---|---|
+| R1 | Head gives themselves or others more than they hold | rule 1 | `nobody_assigns_more_than_they_hold`, `nobody_creates_a_role_with_keys_they_do_not_hold`, `nobody_widens_a_role_they_only_partly_hold` |
+| R2 | Institute reaches the centre or another institute | visibility first (`404`), rule 2 | `an_institute_cannot_reach_another_institute_or_the_centre`, `a_role_of_an_institute_is_unusable_elsewhere` |
+| R3 | Rights for a person from elsewhere | rule 5 | `a_person_from_another_institute_cannot_be_given_a_role_here` |
+| R4 | Lockout | rule 4, lock | `the_last_administrator_stays` |
+| R5 | Lower unit strips a higher one's grant | rule 6 | `a_lower_unit_cannot_strip_a_role_a_higher_one_gave` |
+| R6 | Level above reads persons through assignments | RCH-02 list rule | `assignments_are_shown_only_to_the_holder_and_to_who_assigns_there` |
+| R7 | REST and MCP differ | one command, every test runs both doors | all of `tests/roles.rs` |
+| R8 | Stale grant after leaving a unit | rights need visibility | `roles_never_widen_visibility` (core) |
+| R9 | Last administrator removed from the root unit | member removal under rule 4 | `removing_the_last_administrator_from_the_root_is_refused` |
+| R10 | Isolated sub-unit hides data from peers | own key `org.units.isolate` | `an_isolated_sub_unit_needs_its_own_key` |
+| R11 | Division gives itself sight of persons | rule 1 | `the_division_cannot_give_itself_sight_of_persons` |
+
+* Deleting an account that holds a role is refused by the database
+  (`restrict`), so rule 4 cannot be bypassed that way; accounts are
+  disabled instead (#8).
+* The administrator holds every key and can give any of them, including
+  `org.people.view` for a team. RCH-02 holds for the division because its
+  roles do not contain the key and rule 1 stops it from giving the key to
+  itself; who holds the administrator role is the organisation's choice.
+* Review (mattpocock code-review, 2026-12-08): findings and answers in the
+  pull request of #9.

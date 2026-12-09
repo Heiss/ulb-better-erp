@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
 
 import { account } from './account';
 import { cli } from './cli';
+import { expect, test } from './fixtures';
 
 // Acceptance criteria of issue #10 a user can see: spaces belong to teams, the
 // navigation lists the spaces of the user's own organisation, not those of
