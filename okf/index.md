@@ -34,6 +34,7 @@ okf_version: "0.2"
 * [Central lists stay alone](/architecture/patterns/central-lists.md) - a change of a mod list or route file stays alone; modules are declared first as stubs
 * [Spaces](/architecture/spaces.md) - one space per team, services as sections, class of a space, slots that bundles fill, navigation
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
+* [Changelog with reasons](/architecture/changelog.md) - in-app view "Änderungen", fragment schema with the mandatory reason "warum", REST and MCP
 
 # AI control
 
@@ -48,6 +49,7 @@ okf_version: "0.2"
 * [CI, gates and ratchets](/ops/ci.md) - the jobs, the CI Gate, mutation floors, what runs when, repository settings the owner sets
 * [Deployment with Docker Compose](/ops/deployment.md) - scratch images, own CLI, secrets files, demo profile, resource budget
 * [Release](/ops/release.md) - release pull request from the fragments, CalVer, tag, image, GitHub release with SBOM and Trivy, release app and its rulesets
+* [Migrations](/ops/migrations.md) - migration IDs, append-only, order after the last release, hotfix rule, upgrade test, start guard
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
 * [Container image and Compose](/ops/docker.md) - scratch image, own CLI as entry point, NAME_FILE secrets, single-host Compose with demo profile, image and Compose checks, Trivy and SBOM in CI
