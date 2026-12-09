@@ -86,6 +86,8 @@ jobs:
                   cargo xtask check-log
                   cargo xtask check-classes
             - name: Rulesets and a dry run of the release (okf/ops/release.md)
+              env:
+                  RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
               run: |
                   cargo xtask rulesets
                   git tag --list > "$RUNNER_TEMP/tags.txt"
