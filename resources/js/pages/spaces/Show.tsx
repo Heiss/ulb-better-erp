@@ -1,9 +1,9 @@
-import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { t, type TextKey } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
+import { ActionLink } from '../../ui/controls';
 
 type SlotKey = 'board' | 'wiki' | 'files' | 'chat';
 
@@ -39,12 +39,14 @@ export default function Show({ space }: { space: Space }) {
                 <ul aria-label={t('spaces.slots')} className="flex flex-wrap gap-2">
                     {space.slots.map((slot) => (
                         <li key={slot.slot}>
-                            <Link
+                            <ActionLink
+                                uiId={`spaces.slot:${slot.slot}`}
+                                label={t(slotLabel[slot.slot])}
                                 href={slot.href}
                                 className="block rounded-md border border-zinc-300 px-4 py-2 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                             >
                                 {t(slotLabel[slot.slot])}
-                            </Link>
+                            </ActionLink>
                         </li>
                     ))}
                 </ul>
