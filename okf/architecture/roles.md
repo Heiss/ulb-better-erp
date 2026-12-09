@@ -112,12 +112,41 @@ Decided by Claude under owner delegation, 2026-12-09.
   count and follow one person across artifacts.
 * A person without any unit is visible only to holders of
   `org.people.view` at the root.
-* `system` stays named; external names (GitLab) stay until the GitLab sync
-  links them to accounts (#207). Person fields in `before`/`after` are
-  #208.
+* `system` stays named. Person fields in `before`/`after` are #208.
 * Tests: `the_history_names_actors_only_to_who_sees_them`,
   `a_release_names_the_actors_to_the_receiving_unit` and the
   `events.history` entry of `PERSON_VIEWS`.
+
+## External actors in the history (#207) [D]
+
+Decided by Claude under owner delegation, 2026-12-09. A GitLab name often
+identifies a team member, so an external name is a person too.
+
+* **Linked**: a bundle that syncs an external system calls
+  `app::events::log::identities::link(source, name, account)` when it knows
+  the account of a person of that system (table `external_identities`,
+  unique per source and name; a new link replaces the old). The history
+  then shows that person's events, also the ones stored before the link,
+  as the account's, under the account rule above. The GitLab sync bundle
+  must link every GitLab user it can map to an account.
+* **Unlinked**: the name is shown only to viewers who see the persons of
+  the artifact's **owning unit**. A type whose artifacts belong to a unit
+  registers `owners::OwnedType { prefix, owner }` in its own file (like
+  `scopes::ScopedType`); `ORG-<id>` is owned by unit `<id>`. Without an
+  owning unit the name is a person without a unit: shown only to holders
+  of `org.people.view` at the root. Everyone else gets `hidden`.
+* Rejected: showing unlinked names to everyone who sees the artifact (the
+  division would learn who works on a team's artifact as soon as GitLab
+  events arrive); hiding every unlinked name from the team itself (the
+  team sees the names in GitLab anyway).
+* Rules: `ulb_core::events::check_link` (external source key, clean name),
+  `app::org::sees_persons_in`.
+* Tests: `the_division_sees_no_external_name_of_a_team_member`,
+  `a_link_decides_by_the_linked_account`,
+  `an_external_name_without_an_owning_unit_is_named_only_at_the_root`,
+  `a_link_needs_an_external_source_and_a_clean_name` (`tests/roles.rs`),
+  `every_owned_type_names_one_registered_artifact_type` (`tests/events.rs`),
+  `a_link_needs_an_external_source_and_a_clean_name` (core).
 
 # Commands
 

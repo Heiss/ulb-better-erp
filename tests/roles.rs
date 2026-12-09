@@ -11,7 +11,7 @@ use app::roles::{Role, RoleAssignment, RolePermission};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use ulb_core::events::{Actor, NewEvent, PLATFORM};
+use ulb_core::events::{Actor, GITLAB, NewEvent, PLATFORM};
 
 mod doors;
 
@@ -25,6 +25,32 @@ const ROOT_ONLY: &str = "fixture.root.only";
 
 inventory::submit! {
     app::roles::PermissionEntry { key: SECRET, root_only: false, description: "Fixture of tests/roles.rs" }
+}
+// Fixture artifact type without an owning unit (#207): every account
+// sees `RXT-1`.
+inventory::submit! {
+    app::references::ArtifactType {
+        prefix: "RXT",
+        bundle: ulb_core::registry::CORE,
+        label: "Artefakt ohne Einheit",
+        class: ulb_core::InformationClass::V2,
+        resolve: |lookup| Box::pin(async move {
+            Ok(lookup
+                .numbers
+                .into_iter()
+                .filter(|number| *number == 1)
+                .map(|number| {
+                    let badge = app::references::Badge {
+                        title: "Ohne Einheit".to_owned(),
+                        summary: String::new(),
+                        url: "/fixtures/rxt".to_owned(),
+                        class: ulb_core::InformationClass::V2,
+                    };
+                    (number, badge)
+                })
+                .collect())
+        }),
+    }
 }
 inventory::submit! {
     app::roles::PermissionEntry { key: ROOT_ONLY, root_only: true, description: "Fixture of tests/roles.rs" }
@@ -937,6 +963,166 @@ async fn the_history_names_actors_only_to_who_sees_them(app: Application) -> lar
                 "{door:?} {}",
                 viewer.name
             );
+        }
+    }
+    Ok(())
+}
+
+/// `name` of GitLab renamed `unit`: an external event in the history of
+/// `ORG-<unit>` (#207).
+async fn gitlab_changed(name: &str, unit: &OrgUnit) {
+    let event = NewEvent {
+        source: GITLAB.to_owned(),
+        occurred_at_ms: Some(laravel::now().timestamp().as_millisecond() - 1_000),
+        external_id: Some(format!("note-{name}-{}", unit.id)),
+        ..change(
+            unit,
+            Actor::External(name.to_owned()),
+            Some(json!({ "name": "Before GitLab" })),
+        )
+    };
+    log::append(event).await.expect("database").expect("valid event");
+}
+
+/// RCH-02 for external actors (#207): a GitLab name of a team member is
+/// named only to who sees the persons of the artifact's owning unit; once
+/// the sync links it to the member's account, the account rule applies.
+/// The division learns neither the name nor the account.
+#[laravel::test]
+async fn the_division_sees_no_external_name_of_a_team_member(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let division = division_head(&org).await?;
+    let colleague = member(&org.team).await?;
+    let department_member = member(&org.department).await?;
+    gitlab_changed("jdoe", &org.team).await;
+    let input = json!({ "reference": format!("ORG-{}", org.team.id) });
+    let viewers = [
+        (&org.worker, true),
+        (&colleague, true),
+        (&org.head, true),
+        (&org.admin, true),
+        (&division, false),
+        (&department_member, false),
+        (&org.other, false),
+    ];
+    for door in DOORS {
+        for (viewer, sees) in viewers {
+            let (status, body) = call(&app, door, viewer, "events.history", input.clone()).await;
+            assert_eq!(status, 200, "{door:?} {}: {body}", viewer.name);
+            let expected = if sees {
+                json!({ "kind": "external", "name": "jdoe" })
+            } else {
+                json!({ "kind": "hidden" })
+            };
+            assert_eq!(body["events"][0]["actor"], expected, "{door:?} {}", viewer.name);
+            assert!(
+                !body.to_string().contains("jdoe") || sees,
+                "{door:?} {}: {body}",
+                viewer.name
+            );
+        }
+    }
+    // The sync links the GitLab name to the worker's account.
+    log::identities::link(GITLAB, "jdoe", org.worker.id)
+        .await?
+        .expect("valid link");
+    for door in DOORS {
+        for (viewer, sees) in viewers {
+            let (_, body) = call(&app, door, viewer, "events.history", input.clone()).await;
+            let expected = if sees {
+                json!({ "kind": "account", "id": org.worker.id })
+            } else {
+                json!({ "kind": "hidden" })
+            };
+            assert_eq!(body["events"][0]["actor"], expected, "{door:?} {}", viewer.name);
+            assert!(!body.to_string().contains("jdoe"), "{door:?} {}: {body}", viewer.name);
+        }
+    }
+    Ok(())
+}
+
+/// A link follows the person: linked to a member of another unit, the
+/// team's colleague no longer sees who acted; the name of another source
+/// is a different person and stays unlinked.
+#[laravel::test]
+async fn a_link_decides_by_the_linked_account(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let colleague = member(&org.team).await?;
+    gitlab_changed("jdoe", &org.team).await;
+    log::identities::link(GITLAB, "jdoe", org.other.id)
+        .await?
+        .expect("valid link");
+    log::identities::link("other-git", "jdoe", org.worker.id)
+        .await?
+        .expect("valid link");
+    let input = json!({ "reference": format!("ORG-{}", org.team.id) });
+    for door in DOORS {
+        let (_, body) = call(&app, door, &colleague, "events.history", input.clone()).await;
+        assert_eq!(body["events"][0]["actor"], json!({ "kind": "hidden" }), "{door:?}");
+        let (_, body) = call(&app, door, &org.other, "events.history", input.clone()).await;
+        assert_eq!(
+            body["events"][0]["actor"],
+            json!({ "kind": "account", "id": org.other.id }),
+            "{door:?}"
+        );
+    }
+    // A new link replaces the old one.
+    log::identities::link(GITLAB, "jdoe", org.worker.id)
+        .await?
+        .expect("valid link");
+    let (_, body) = call(&app, Door::Rest, &colleague, "events.history", input).await;
+    assert_eq!(
+        body["events"][0]["actor"],
+        json!({ "kind": "account", "id": org.worker.id })
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_link_needs_an_external_source_and_a_clean_name(_app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    for (source, name) in [(PLATFORM, "jdoe"), ("Git Lab", "jdoe"), (GITLAB, " jdoe"), (GITLAB, "")] {
+        assert!(
+            log::identities::link(source, name, org.worker.id).await?.is_err(),
+            "{source} {name:?}"
+        );
+    }
+    assert_eq!(
+        log::identities::linked(&[(GITLAB.to_owned(), "jdoe".to_owned())].into()).await?,
+        Default::default()
+    );
+    Ok(())
+}
+
+/// An external name on an artifact without an owning unit is a person
+/// without a unit: named only to holders of `org.people.view` at the root.
+#[laravel::test]
+async fn an_external_name_without_an_owning_unit_is_named_only_at_the_root(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    log::append(NewEvent {
+        artifact: "RXT-1".parse().expect("valid ID"),
+        actor: Actor::External("jdoe".to_owned()),
+        action: "title.changed".to_owned(),
+        source: GITLAB.to_owned(),
+        occurred_at_ms: Some(laravel::now().timestamp().as_millisecond() - 1_000),
+        external_id: None,
+        scope: None,
+        before: None,
+        after: Some(json!({ "title": "A" })),
+    })
+    .await?
+    .expect("valid event");
+    let input = json!({ "reference": "RXT-1" });
+    for door in DOORS {
+        for (viewer, sees) in [(&org.admin, true), (&org.head, false), (&org.worker, false)] {
+            let (status, body) = call(&app, door, viewer, "events.history", input.clone()).await;
+            assert_eq!(status, 200, "{door:?} {}: {body}", viewer.name);
+            let expected = if sees {
+                json!({ "kind": "external", "name": "jdoe" })
+            } else {
+                json!({ "kind": "hidden" })
+            };
+            assert_eq!(body["events"][0]["actor"], expected, "{door:?} {}", viewer.name);
         }
     }
     Ok(())

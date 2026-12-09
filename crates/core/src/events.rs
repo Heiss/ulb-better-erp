@@ -311,6 +311,27 @@ pub fn source_is_valid(text: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
+/// Checks a link of the external person `name` of `source` to an account
+/// (RCH-02, #207): the source is an external source key and the name is
+/// one an event may carry.
+///
+/// # Errors
+///
+/// [`EventError::Source`] for a bad key, [`EventError::ExternalActorOnPlatform`]
+/// for the platform, [`EventError::ActorName`] for a bad name.
+pub fn check_link(source: &str, name: &str) -> Result<(), EventError> {
+    if !source_is_valid(source) {
+        return Err(EventError::Source(source.to_owned()));
+    }
+    if source == PLATFORM {
+        return Err(EventError::ExternalActorOnPlatform);
+    }
+    if !text_is_valid(name, MAX_ACTOR_NAME_LEN) {
+        return Err(EventError::ActorName);
+    }
+    Ok(())
+}
+
 /// Control characters and the invisible format characters that reorder or
 /// hide text (bidi controls, zero-width characters, BOM), so a name from
 /// another system cannot spoof another in the history.

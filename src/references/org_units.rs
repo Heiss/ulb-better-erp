@@ -50,3 +50,14 @@ fn resolve(lookup: Lookup) -> ResolveFuture {
             .collect())
     })
 }
+
+// A unit is its own owning unit (#207): an external person who changed
+// `ORG-<id>` is named to the viewers of that unit's persons.
+inventory::submit! {
+    crate::events::log::owners::OwnedType {
+        prefix: "ORG",
+        owner: |number| Box::pin(async move {
+            Ok(OrgUnit::query().filter(OrgUnit::id.eq(number)).first().await?.map(|unit| unit.id))
+        }),
+    }
+}
