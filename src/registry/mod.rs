@@ -15,13 +15,13 @@
 mod commands;
 mod console;
 mod mcp;
+pub mod reader;
 mod rest;
 mod switches;
 
 use std::future::Future;
 use std::pin::Pin;
 
-use laravel::auth::Authenticate;
 use laravel::prelude::*;
 use laravel::validation::Validate;
 use serde::de::DeserializeOwned;
@@ -263,11 +263,12 @@ pub fn check() -> Result<(), String> {
 
 /// Mounts the MCP endpoint, every command's REST route and every bundle's
 /// views; called once from `src/routes/web.rs`. Commands and MCP need a
-/// signed-in caller (session; API tokens follow with #89).
+/// signed-in caller: the session, or in zone N the read-only token of zone
+/// V3 ([`reader::api_caller`], #159; other API tokens follow with #89).
 pub fn routes(route: &mut Router) {
     route.get("/mcp", mcp::not_allowed);
     route.delete("/mcp", mcp::not_allowed);
-    route.middleware(Authenticate).group(|route| {
+    route.middleware(reader::api_caller).group(|route| {
         route.post("/mcp", mcp::endpoint);
         for command in commands() {
             rest::mount(route, command);
@@ -281,7 +282,8 @@ pub fn routes(route: &mut Router) {
     }
 }
 
-/// Runs a command for `user`: refuses (`403`) when its bundle is switched
+/// Runs a command for `user`: refuses (`403`) a command other than `GET`
+/// for a read-only account (#159) and a command whose bundle is switched
 /// off for the instance or for the input's space, then calls it. REST and
 /// MCP both come here.
 ///
@@ -289,6 +291,9 @@ pub fn routes(route: &mut Router) {
 ///
 /// The refusal, or the command's own error.
 pub async fn execute(command: &'static Command, user: User, input: Map<String, Value>) -> laravel::Result<Value> {
+    if !may_run(&user, command) {
+        return Err(read_only(command));
+    }
     let on = command.bundle == rules::CORE
         || rules::is_on(
             command.bundle,
@@ -299,6 +304,21 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
         return Err(switched_off(command.bundle));
     }
     (command.run)(Call { user, input }).await
+}
+
+/// Whether `user` may run `command` at all: a read-only account runs `GET`
+/// commands only (`ulb_core::zone::reader::may_run`).
+#[must_use]
+pub fn may_run(user: &User, command: &Command) -> bool {
+    !user.account_kind().read_only() || ulb_core::zone::reader::may_run(command.method.as_str())
+}
+
+/// The refusal for a read-only account; tests compare against its text.
+pub fn read_only(command: &Command) -> laravel::Error {
+    laravel::abort_with(
+        403,
+        format!("read-only account: `{}` is not a GET command", command.name),
+    )
 }
 
 /// The refusal for a switched-off bundle; tests compare against its text.

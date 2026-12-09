@@ -30,12 +30,13 @@ pub fn configure() -> ApplicationBuilder {
 }
 
 /// Zone settings of the test application: none in zone N; in the V3 build
-/// (`--features zone-v3`) the loopback address of test requests and an
-/// address of zone N.
+/// (`--features zone-v3`) the loopback address of test requests, an
+/// address of zone N and a reader token of zone N (#159).
 const ZONE_ENVS: &[(&str, &str)] = if cfg!(feature = "zone-v3") {
     &[
         ("ZONE_V3_ALLOWED_IPS", "127.0.0.1, ::1"),
         ("ZONE_N_URL", "http://localhost:8000"),
+        ("ZONE_N_API_TOKEN_FILE", "tests/fixtures/zone-n-api-token"),
     ]
 } else {
     &[]

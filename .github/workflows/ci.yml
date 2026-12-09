@@ -358,6 +358,7 @@ jobs:
               env:
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: |
                   # Stop the N build and wait until it is gone, so /up answers from V3.
                   pkill -f target/debug/ulb-better-erp || true
@@ -373,6 +374,7 @@ jobs:
                   ZONE: v3
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: npx playwright test --trace off
             - if: failure()
               run: cat server.log server-v3.log 2> /dev/null || true
@@ -441,11 +443,11 @@ jobs:
                   done
             - name: No shell in the images, the CLI answers
               run: |
-                  # Each zone starts only with its own settings: none in N, the networks and N's address in V3.
+                  # Each zone starts only with its own settings: none in N; in V3 the networks, N's address and N's token (#159).
                   for image in ulb-better-erp:ci ulb-better-erp-v3:ci; do
                     zone_env=()
                     if [ "$image" = ulb-better-erp-v3:ci ]; then
-                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000)
+                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000 -e ZONE_N_API_TOKEN_FILE=/run/secrets/n_api_token -v "$PWD/tests/fixtures/zone-n-api-token:/run/secrets/n_api_token:ro")
                     fi
                     if docker run --rm --entrypoint /bin/sh "$image" -c true; then
                       echo "::error::$image contains /bin/sh"; exit 1
