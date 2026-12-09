@@ -8,7 +8,7 @@ use crate::models::User;
 use crate::routes;
 use crate::zones::{self, Zones};
 
-laravel::db::migrations!(fn migrations = "database/migrations");
+laravel::db::migrations!(pub(crate) fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -37,6 +37,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         // Wrong bundle or command declarations stop the start (#13).
         .booted(|_| async { crate::registry::check().map_err(|problems| laravel::abort_with(500, problems)) })
+        // A database migrated by a newer version stops the start (#176, MIG-06).
+        .booted(|_| async { crate::migrations::start_check().await })
         .with_middleware(|middleware, config| {
             // Wrong zone settings stop the start (#16): N holds no V3 setting,
             // V3 does not run without its networks.

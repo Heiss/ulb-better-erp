@@ -27,13 +27,26 @@ PostgreSQL; decided by Claude under the owner's delegation **[D]**.
 | MIG-03 | A migration that is new against both the base and the last release sorts after the newest migration of that release (newest CalVer tag of all refs, version-sorted). Unreleased migrations may merge in any order. | "Streng ab Release", 2026-11-16 | same |
 | MIG-04 | A `hotfix/**` branch brings no new migration, so production always runs migrations in ID order. | O19 | same |
 | MIG-05 | CI: a fresh database migrates; a second `migrate` runs nothing; the database of the last release with demo data upgrades to the pull request's code. | upgrade test from the last release | CI job "Migrations" |
-| MIG-06 | At start and in `migrate`: a database that recorded an ID the binary does not know refuses (no downgrade); only one process migrates at a time (PostgreSQL advisory lock). | refuses unknown IDs; `BEGIN IMMEDIATE` | feature tests |
+| MIG-06 | At start and in `migrate`: a database that recorded an ID the binary does not know refuses (no downgrade); only one process migrates at a time (PostgreSQL advisory lock). | refuses unknown IDs; `BEGIN IMMEDIATE` | `tests/migration_guard.rs`; E2E job start step runs `migrate:safe` twice at once; `cargo xtask compose-limits` refuses a service that runs `migrate` directly |
 | MIG-07 | **[U]** Every new migration has an upgrade test on real data, named by its ID. | "Upgrade-Test Pflicht", 2026-11-16 | issue, `idea` |
 | MIG-08 | **[U]** A checked backup before migrating in production. | backup before migrations | issue, `idea` |
 
 The three framework migrations `0001_01_01_00000N_*` keep their IDs
 (released layout of the skeleton); the format check names them as known
 exceptions.
+
+# Migration guard (MIG-06) [D]
+
+* Deployments run `ulb migrate:safe`, never `migrate`: it takes the
+  PostgreSQL advisory lock `0x00756c625f6d6967` ("ulb_mig") in a
+  transaction, refuses a database with an unknown recorded migration, and
+  runs the binary's own `migrate --force` as a child meanwhile (the
+  framework's migrator is not public in laravel-rust 0.2). A second
+  `migrate:safe` waits and finds nothing pending.
+* Every boot (server, worker, any command) checks the table `migrations`
+  against the binary and refuses a database migrated by a newer version.
+  A database that cannot be reached yet is left to the framework.
+* Code: `src/migrations/`.
 
 # How to add a migration
 

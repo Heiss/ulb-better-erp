@@ -1,5 +1,6 @@
 //! `cargo xtask compose-limits`: every Compose service has a memory limit
-//! and the limits stay within the budget (`okf/ops/docker.md`).
+//! and the limits stay within the budget (`okf/ops/docker.md`); no service
+//! runs `migrate` directly (MIG-06, `okf/ops/migrations.md`).
 
 use crate::{compose, read_file};
 
@@ -16,7 +17,8 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
     let config = json(config)?;
     let budgets = args.get(1).map_or("budgets.json", String::as_str);
     let budget = compose::budget(&json(budgets)?).map_err(|error| vec![error])?;
-    let problems = compose::check_limits(&config, budget);
+    let mut problems = compose::check_limits(&config, budget);
+    problems.extend(compose::check_migrate(&config));
     if problems.is_empty() { Ok(()) } else { Err(problems) }
 }
 

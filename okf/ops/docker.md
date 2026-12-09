@@ -27,7 +27,7 @@ sources:
   content. The budget refers to that runner value.
 * **[E]** Entry point is the own CLI: `ENTRYPOINT ["/ulb"]`, default
   `CMD ["serve"]`; every framework and own command runs the same way
-  (`docker run IMAGE migrate --force`, `... secrets:init`, `... list`).
+  (`docker run IMAGE migrate:safe`, `... secrets:init`, `... list`).
 * **[D]** `ulb healthcheck` asks `/up` of the running server (no curl in
   `scratch`); it is the image's `HEALTHCHECK`.
 * **[D]** Build stages: `node:24-alpine` for the client, `alpine` for time
@@ -65,7 +65,7 @@ sources:
   local, testing and demo (sign-in work). With `--env-file`, Compose does
   not read `.env`.
 * **[D]** Services, in start order: `secrets` (`ulb secrets:init`, no
-  network), `db` (PostgreSQL 18), `migrate` (`ulb migrate --force`), `app`
+  network), `db` (PostgreSQL 18), `migrate` (`ulb migrate:safe`, MIG-06), `app`
   (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`), and
   in the demo profile `seed` (`ulb db:seed --force`). One-shot jobs end
   with exit code 0; `app` and `worker` wait for `migrate`.

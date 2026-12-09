@@ -321,7 +321,15 @@ jobs:
                   cp .env.example .env
                   sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
                   ./target/debug/ulb-better-erp key:generate
-                  ./target/debug/ulb-better-erp migrate
+                  # Two migrate:safe at once: the lock lets one migrate, the other finds nothing (MIG-06).
+                  ./target/debug/ulb-better-erp migrate:safe > migrate-1.log 2>&1 &
+                  ./target/debug/ulb-better-erp migrate:safe > migrate-2.log 2>&1
+                  wait $!
+                  cat migrate-1.log migrate-2.log
+                  # Captured first: grep -q closing the pipe early would end the command with SIGPIPE.
+                  again=$(./target/debug/ulb-better-erp migrate:safe 2>&1)
+                  echo "$again"
+                  echo "$again" | grep -q "No pending migrations found."
                   ./target/debug/ulb-better-erp > server.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
                   cat server.log; exit 1
