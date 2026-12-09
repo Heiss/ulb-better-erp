@@ -177,9 +177,8 @@ jobs:
                   LABELS: ${{ steps.labels.outputs.names }}
               run: |
                   changed=$(git diff --name-status "$BASE" HEAD)
-                  if echo "$changed" | grep -E '^(M|D|R[0-9]*)\s+okf/log/' ; then
-                    echo "::error::okf/log/ entries are never changed or removed; add a new file."; exit 1
-                  fi
+                  echo "$changed" > name-status.txt
+                  cargo xtask log-append-only name-status.txt
                   if echo "$changed" | awk '{print $NF}' | grep -qE '^(src|resources|database|crates/bundles)/' \
                     && ! echo "$changed" | grep -qE '^A\s+changes/[^/]+\.md$' \
                     && ! git diff --name-only "$BASE" HEAD | grep -qE '^changes/[^/]+\.md$' \
