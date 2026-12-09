@@ -30,10 +30,13 @@ pub fn is_own(pull: &Pull) -> bool {
     pull.branch.starts_with("claude/")
 }
 
-/// An own pull request that takes a build slot: not labelled `infrastructure`.
+/// An own pull request that takes a build slot: not labelled `infrastructure`
+/// and not from the branch of a recurring task (okf/ops/recurring.md).
 #[must_use]
 pub fn takes_slot(pull: &Pull) -> bool {
-    is_own(pull) && !pull.labels.iter().any(|label| label == INFRASTRUCTURE)
+    is_own(pull)
+        && !pull.labels.iter().any(|label| label == INFRASTRUCTURE)
+        && super::recurring::task_of_branch(&pull.branch).is_none()
 }
 
 /// The pull requests that name each issue, the lowest number first.

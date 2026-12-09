@@ -80,13 +80,29 @@ pub fn parse(text: &str) -> Result<Vec<Recurring>, String> {
     Ok(tasks)
 }
 
-/// The task and the day of a log entry that records a recurring task.
+/// The task and the day of a log entry that records a recurring task; None
+/// for any other file.
+///
+/// # Errors
+///
+/// A done record without a valid `date`: it would leave the task due forever.
+pub fn done_of(text: &str) -> Result<Option<(String, String)>, String> {
+    let Ok(doc) = crate::frontmatter::parse(text) else {
+        return Ok(None);
+    };
+    let Some(task) = doc.fields.get(FIELD) else {
+        return Ok(None);
+    };
+    let date = doc.fields.get("date").copied().unwrap_or_default();
+    let day = date.get(..10).filter(|day| day_of(day).is_some());
+    day.map(|day| Some(((*task).to_owned(), day.to_owned())))
+        .ok_or_else(|| format!("`{FIELD}: {task}` without a valid `date` (`{date}`)"))
+}
+
+/// The name of the package of a task, and of its context pack.
 #[must_use]
-pub fn done_of(text: &str) -> Option<(String, String)> {
-    let doc = crate::frontmatter::parse(text).ok()?;
-    let task = doc.fields.get(FIELD)?;
-    let day = doc.fields.get("date")?.get(..10)?;
-    day_of(day).map(|_| ((*task).to_owned(), day.to_owned()))
+pub fn package_of(task: &str) -> String {
+    format!("recurring-{task}")
 }
 
 /// The tasks with the latest day of their done records.
@@ -97,14 +113,14 @@ pub fn done_of(text: &str) -> Option<(String, String)> {
 pub fn with_done(mut tasks: Vec<Recurring>, logs: &[(String, String)]) -> Result<Vec<Recurring>, String> {
     let mut latest: BTreeMap<String, String> = BTreeMap::new();
     for (name, text) in logs {
-        let Some((task, day)) = done_of(text) else { continue };
+        let Some((task, day)) = done_of(text).map_err(|error| format!("{LOG}/{name}: {error}"))? else {
+            continue;
+        };
         if !tasks.iter().any(|known| known.task == task) {
             return Err(format!("{LOG}/{name}: `{FIELD}: {task}` is no task of {PAGE}"));
         }
-        let entry = latest.entry(task).or_insert_with(|| day.clone());
-        if day > *entry {
-            *entry = day;
-        }
+        let entry = latest.entry(task).or_default();
+        *entry = std::cmp::max(std::mem::take(entry), day);
     }
     for task in &mut tasks {
         task.last_done = latest.remove(&task.task);
@@ -206,13 +222,37 @@ pub fn entries_of(lines: &[RecurringLine]) -> Vec<Entry> {
         .collect()
 }
 
+/// The task a branch works on: `claude/recurring-<task>`.
+#[must_use]
+pub fn task_of_branch(branch: &str) -> Option<&str> {
+    branch.strip_prefix("claude/recurring-")
+}
+
+/// A pull request from the branch of a task adds its done record: one of
+/// `added` (path, text) is a log entry `recurring: <task>`. Other branches pass.
+///
+/// # Errors
+///
+/// The branch of a task without its done record.
+pub fn check_closes(branch: &str, added: &[(String, String)]) -> Result<(), String> {
+    let Some(task) = task_of_branch(branch) else {
+        return Ok(());
+    };
+    let closes = added.iter().any(|(path, text)| {
+        path.starts_with(&format!("{LOG}/")) && done_of(text).ok().flatten().is_some_and(|(done, _)| done == task)
+    });
+    closes.then_some(()).ok_or_else(|| {
+        format!("branch {branch}: add the done record, a new {LOG}/<date>-{task}.md with `{FIELD}: {task}` ({PAGE})")
+    })
+}
+
 /// The lines of the context pack of a recurring package.
 #[must_use]
 pub fn pack_lines(work: &Package, snapshot: &Snapshot) -> Vec<String> {
-    let Some(task) = work
-        .name
-        .strip_prefix("recurring-")
-        .and_then(|key| snapshot.recurring.iter().find(|task| task.task == key))
+    let Some(task) = snapshot
+        .recurring
+        .iter()
+        .find(|task| package_of(&task.task) == work.name)
     else {
         return Vec::new();
     };
@@ -321,16 +361,23 @@ mod tests {
     fn reads_done_records() {
         assert_eq!(
             done_of(&log("audit", "2026-12-09T09:15")),
-            Some(("audit".to_owned(), "2026-12-09".to_owned()))
+            Ok(Some(("audit".to_owned(), "2026-12-09".to_owned())))
         );
         assert_eq!(
             done_of("---\ntype: log-entry\ndate: 2026-12-09T09:15\n---\n\nx\n"),
-            None
+            Ok(None)
         );
-        assert_eq!(done_of(&log("audit", "2026-12")), None);
-        assert_eq!(done_of(&log("audit", "2026-12-xxT00:00")), None);
-        assert_eq!(done_of("---\nrecurring: audit\n---\n"), None);
-        assert_eq!(done_of("no front matter"), None);
+        assert_eq!(done_of("no front matter"), Ok(None));
+        for (text, date) in [
+            (log("audit", "2026-12"), "2026-12"),
+            (log("audit", "2026-12-xxT00:00"), "2026-12-xxT00:00"),
+            ("---\nrecurring: audit\n---\n".to_owned(), ""),
+        ] {
+            assert_eq!(
+                done_of(&text),
+                Err(format!("`recurring: audit` without a valid `date` (`{date}`)"))
+            );
+        }
     }
 
     #[test]
@@ -352,6 +399,14 @@ mod tests {
         assert_eq!(
             unknown,
             Err(format!("{LOG}/e.md: `recurring: other` is no task of {PAGE}"))
+        );
+        let undated = with_done(
+            Vec::new(),
+            &[("f.md".to_owned(), "---\nrecurring: audit\n---\n".to_owned())],
+        );
+        assert_eq!(
+            undated,
+            Err(format!("{LOG}/f.md: `recurring: audit` without a valid `date` (``)"))
         );
     }
 
@@ -468,6 +523,31 @@ mod tests {
         assert_eq!(pack_lines(&work("issue-1"), &data), Vec::<String>::new());
         let never = snapshot("2026-12-10", vec![task("audit", 30, "2026-12-09", None)], Vec::new());
         assert!(pack_lines(&work("recurring-audit"), &never)[3].contains("last done never"));
+    }
+
+    #[test]
+    fn the_branch_of_a_task_adds_its_done_record() {
+        let added = |path: &str, text: String| vec![(path.to_owned(), text)];
+        let record = log("audit", "2026-12-20T10:00");
+        assert_eq!(task_of_branch("claude/recurring-audit"), Some("audit"));
+        assert_eq!(task_of_branch("claude/other"), None);
+        assert_eq!(check_closes("claude/other", &[]), Ok(()));
+        let branch = "claude/recurring-audit";
+        assert_eq!(
+            check_closes(branch, &added("okf/log/2026-12-20-audit.md", record.clone())),
+            Ok(())
+        );
+        let missing = Err(format!(
+            "branch {branch}: add the done record, a new {LOG}/<date>-audit.md with `recurring: audit` ({PAGE})"
+        ));
+        assert_eq!(check_closes(branch, &[]), missing);
+        assert_eq!(
+            check_closes(branch, &added("docs/2026-12-20-audit.md", record)),
+            missing
+        );
+        let other = log("deps", "2026-12-20T10:00");
+        assert_eq!(check_closes(branch, &added("okf/log/x.md", other)), missing);
+        assert_eq!(package_of("audit"), "recurring-audit");
     }
 
     #[test]

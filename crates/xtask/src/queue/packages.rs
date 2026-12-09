@@ -134,7 +134,7 @@ fn new_package(first: &Entry, partners: &[&Entry]) -> Package {
             format!("claude/nightly-{}", slug_of(&first.key)),
         ),
         EntryKind::Recurring => (
-            format!("recurring-{}", first.key),
+            super::recurring::package_of(&first.key),
             super::recurring::branch_of(&first.key),
         ),
     };

@@ -27,7 +27,8 @@ sources:
   where they differ, the code and its tests win.
 * **[V]** Same snapshot, same answer: the queue is a pure function of one
   snapshot (GitHub, `okf/architecture/bundles.md`, `mutation-floors.txt`,
-  the time of the read). `--save-snapshot` writes it, `--snapshot` replays it.
+  the recurring tasks of `okf/ops/recurring.md` with their done records in
+  `okf/log/`, the time of the read). `--save-snapshot` writes it, `--snapshot` replays it.
 
 # Use
 

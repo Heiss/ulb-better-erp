@@ -643,7 +643,7 @@ fn same_snapshot_same_queue_and_markdown() {
     let data = snapshot(issues, pulls);
     let text = super::render::markdown(&build_queue(&data));
     assert_eq!(text, super::render::markdown(&build_queue(&data.clone())));
-    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 6\nBuilders: 0 of 4 (4 free)\n\n## Packages\n\n\
+    let expected = "# Loop queue\n\nPhase: **build**\nOwn pull requests: 2 of 6\nBuilders: 0 of 4 (4 free)\nRecurring tasks due: 0\n\n## Packages\n\n\
 1. PR #3 (own PR: open pull request: ci red); repair the red CI; pack `.loop/context/pr-3.md` (~22 tokens)\n\
 2. new PR `claude/issue-1-1` (stage 3: ready, Geklärt, closes #1); one slice of bundle `chat`: one pull request; pack `.loop/context/issue-1.md` (~65 tokens)\n\n\
 ## Order of the buildable work\n\n- #1 Issue 1 (stage 3, wave 2, bundle chat: ready, Geklärt)\n\n\
@@ -734,6 +734,7 @@ fn due_recurring_tasks_come_one_per_run_without_a_build_slot() {
 fn recurring_tasks_in_markdown_and_json() {
     let queue = build_queue(&full_with_recurring());
     let text = super::render::markdown(&queue);
+    assert!(text.contains("\nRecurring tasks due: 2\n"));
     assert!(text.contains(
         "## Recurring tasks (okf/ops/recurring.md)\n\n- audit (due 2026-12-09): due, 1 days overdue\n\
 - deps (due 2026-12-10): due today\n- later (due 2026-12-11): next in 1 days\n"
@@ -786,4 +787,12 @@ fn a_due_recurring_task_comes_before_the_repairs_of_own_pull_requests() {
         .map(|work| work.name.clone())
         .collect();
     assert_eq!(names, vec!["issue-1", "recurring-audit", "pr-6", "pr-7"]);
+}
+
+#[test]
+fn the_pull_request_of_a_recurring_task_takes_no_build_slot() {
+    let mut pulls = vec![pull(1, "claude/recurring-audit"), pull(2, "claude/x")];
+    pulls[0].ci_gate = CiGate::Pending;
+    let queue = build_queue(&snapshot(vec![], pulls));
+    assert_eq!(queue.pulls.owned, 1);
 }
