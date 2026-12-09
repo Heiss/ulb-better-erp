@@ -1,0 +1,74 @@
+{
+    "name": "board-wip-limit",
+    "goal": "A team member pulls the next work item on the board and is told plainly when the WIP limit stops them.",
+    "goals": [
+        "Open the team space board",
+        "Read a card in short info first",
+        "Try to pull work beyond the WIP limit",
+        "Open the full page and its history"
+    ],
+    "requirements": ["BRD-01", "BRD-04", "WI-01", "WI-04", "KAP-03", "UX-01"],
+    "status": "pending",
+    "pendingOn": [26, 22, 23, 61],
+    "persona": "staff",
+    "optimalSteps": 6,
+    "pagesNeeded": 3,
+    "steps": [
+        {
+            "press": "shell.space:1"
+        },
+        {
+            "press": "spaces.slot:board"
+        },
+        {
+            "expect": {
+                "page": "board/Show",
+                "action": {
+                    "id": "board.start:WI-12",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "board.card:WI-12"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "references.open-full:WI-12"
+                }
+            }
+        },
+        {
+            "press": "board.start:WI-12"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "board.start:WI-13",
+                    "enabled": false
+                }
+            }
+        },
+        {
+            "press": "references.open-full:WI-12"
+        },
+        {
+            "expect": {
+                "page": "work-items/Show"
+            }
+        },
+        {
+            "press": "work-items.history"
+        },
+        {
+            "expect": {
+                "page": "work-items/Show",
+                "action": {
+                    "id": "work-items.history",
+                    "on": true
+                }
+            }
+        }
+    ]
+}

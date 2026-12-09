@@ -86,7 +86,7 @@ check, #118).
 | I9 | Plain-HTTP or half-configured IdP | Start fails | `a_plain_http_provider_stops_the_start` |
 | I10 | Local accounts left on in production | Default off; `AUTH_LOCAL_ACCOUNTS=true` stops the start unless `APP_ENV` is `local`, `testing` or `demo` [D] | `local_accounts_in_production_stop_the_start` |
 | I11 | Lock-out of a person by failing on their address (address limit 20/h) | Accepted for local accounts (test and demo only); OIDC users are not affected | - |
-| I12 | Client IP behind a reverse proxy is the proxy's | Throttles fall back to per-proxy counting until trusted proxies are set; [U] set with the compose/Helm reverse proxy (#110) | - |
+| I12 | Client IP behind a reverse proxy is the proxy's | `TRUSTED_PROXIES` names exactly the proxy (single addresses, #160); Compose sets it to the proxy's fixed address | `tests/proxies.rs` |
 | I13 | Two parallel first sign-ins of one subject | Unique `(provider, provider_id)` and `email`; the second fails with an error, no duplicate | - |
 
 # Zone V3

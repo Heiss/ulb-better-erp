@@ -17,7 +17,7 @@ inventory::submit! {
         method: Method::Get,
         path: "/api/events/{reference}",
         status: 200,
-        description: "Shows the history of one artifact, newest first: who, what, when (in its source and \
+        description: "Shows the history of one artifact, newest first: who (an account only to viewers who may see that person, else `hidden`, RCH-02), what, when (in its source and \
             when recorded), the state before and after, and the fields that changed. At most 50 events; \
             pass `next` as `before` for the next page. 404 when the artifact does not exist or is not visible.",
         input_schema: || json!({

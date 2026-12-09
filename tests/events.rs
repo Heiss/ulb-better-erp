@@ -462,7 +462,13 @@ async fn values_show_only_to_viewers_of_the_scope_at_event_time(app: Application
     );
     assert_eq!(events[0]["after"], json!({ "title": "offen" }));
     assert_eq!(events[1]["action"], "scope.changed");
-    assert_eq!(events[1]["actor"], json!({ "kind": "account", "id": mover.id }));
+    assert_eq!(
+        events[1]["actor"],
+        json!({ "kind": "hidden" }),
+        "the viewer shares no unit with the mover (RCH-02, #163)"
+    );
+    let (_, own) = get(&app, &mover, "/api/events/EVS-1").await;
+    assert_eq!(own["events"][1]["actor"], json!({ "kind": "account", "id": mover.id }));
     assert_eq!(events[1]["fields"], json!(["scope"]));
     assert_eq!(
         events[1]["values_hidden"], true,

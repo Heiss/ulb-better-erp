@@ -1,0 +1,53 @@
+{
+    "name": "org-role-and-space",
+    "goal": "An organisation admin gives a person a role in an institute and checks that the person sees the institute's space.",
+    "goals": ["Open the institute", "Grant the role", "Jump to the space the role opens"],
+    "requirements": ["ORG-01", "RCH-01", "RCH-02", "BRD-05"],
+    "status": "pending",
+    "pendingOn": [163],
+    "persona": "org-admin",
+    "optimalSteps": 7,
+    "pagesNeeded": 3,
+    "steps": [
+        {
+            "navigate": "/org"
+        },
+        {
+            "press": "org.unit:institut-geschichte"
+        },
+        {
+            "press": "roles.grant"
+        },
+        {
+            "fill": {
+                "field": "roles.person",
+                "value": "P-23"
+            }
+        },
+        {
+            "fill": {
+                "field": "roles.role",
+                "value": "Mitglied"
+            }
+        },
+        {
+            "press": "roles.save"
+        },
+        {
+            "expect": {
+                "message": {
+                    "kind": "status",
+                    "text": "Rolle vergeben."
+                }
+            }
+        },
+        {
+            "press": "org.space:12"
+        },
+        {
+            "expect": {
+                "page": "spaces/Show"
+            }
+        }
+    ]
+}

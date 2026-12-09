@@ -1,0 +1,65 @@
+{
+    "name": "absence-to-capacity",
+    "goal": "An HR officer records an absence and sees its effect on the team capacity right away.",
+    "goals": ["Open the person in personnel", "Record an absence", "Jump to the team capacity", "Back to the person"],
+    "requirements": ["ERP-02", "KAP-02", "KAP-01", "UX-05"],
+    "status": "pending",
+    "pendingOn": [58, 60],
+    "persona": "hr-officer",
+    "zone": "v3",
+    "optimalSteps": 6,
+    "pagesNeeded": 2,
+    "steps": [
+        {
+            "navigate": "/personnel/P-17"
+        },
+        {
+            "expect": {
+                "page": "personnel/Show",
+                "zone": "v3"
+            }
+        },
+        {
+            "press": "personnel.add-absence"
+        },
+        {
+            "fill": {
+                "field": "personnel.absence-from",
+                "value": "2027-01-11"
+            }
+        },
+        {
+            "fill": {
+                "field": "personnel.absence-to",
+                "value": "2027-01-15"
+            }
+        },
+        {
+            "press": "personnel.save-absence"
+        },
+        {
+            "expect": {
+                "message": {
+                    "kind": "status",
+                    "text": "Abwesenheit gespeichert."
+                }
+            }
+        },
+        {
+            "press": "personnel.team-capacity"
+        },
+        {
+            "expect": {
+                "page": "capacity/Team"
+            }
+        },
+        {
+            "press": "capacity.person:P-17"
+        },
+        {
+            "expect": {
+                "page": "personnel/Show"
+            }
+        }
+    ]
+}

@@ -150,6 +150,7 @@ fn zone_n_needs_nothing() {
             n_url: None,
             n_api_token_file: None,
             v3_url: None,
+            proxies: Vec::new(),
         })
     );
     let settings = check_settings(Zone::N, env(&[(V3_URL, " https://v3.example.test/ ")])).ok();
@@ -279,6 +280,69 @@ fn addresses_are_https_or_localhost_without_user_query_or_fragment() {
         check_settings(Zone::N, env(&[(V3_URL, "https://u@v3.example.test")])),
         Err(vec![SettingError::Url(V3_URL)])
     );
+}
+
+#[test]
+fn trusted_proxies_are_exactly_their_addresses_in_both_zones() {
+    let n = check_settings(Zone::N, env(&[(TRUSTED_PROXIES, "172.30.230.10, 2001:db8::10")]));
+    assert_eq!(n.map(|s| s.proxies), Ok(vec![ip("172.30.230.10"), ip("2001:db8::10")]));
+    let v3 = [V3_ENV.as_slice(), &[(TRUSTED_PROXIES, " 192.0.2.9 ")]].concat();
+    assert_eq!(
+        check_settings(Zone::V3, env(&v3)).map(|s| s.proxies),
+        Ok(vec![ip("192.0.2.9")])
+    );
+    // Not set or blank: no proxy is trusted.
+    assert_eq!(
+        check_settings(Zone::N, env(&[(TRUSTED_PROXIES, " ")])).map(|s| s.proxies),
+        Ok(Vec::new())
+    );
+    // A mapped IPv4 address is compared as IPv4, as the framework does.
+    assert_eq!(parse_proxies("::ffff:192.0.2.9"), Ok(vec![ip("192.0.2.9")]));
+}
+
+#[test]
+fn a_trusted_proxy_is_never_a_network_a_wildcard_or_unspecified() {
+    for entry in [
+        "*",
+        "10.0.0.0/8",
+        "192.0.2.9/32",
+        "0.0.0.0",
+        "::",
+        "proxy",
+        "192.0.2.9:443",
+        "[::1]",
+    ] {
+        assert_eq!(
+            check_settings(Zone::N, env(&[(TRUSTED_PROXIES, entry)])),
+            Err(vec![SettingError::Proxy(entry.into())]),
+            "{entry}"
+        );
+    }
+    let both = parse_proxies("192.0.2.1, *, 10.0.0.0/8");
+    assert_eq!(
+        both,
+        Err(vec![
+            SettingError::Proxy("*".into()),
+            SettingError::Proxy("10.0.0.0/8".into())
+        ])
+    );
+    assert!(
+        SettingError::Proxy("*".into()).to_string().contains("TRUSTED_PROXIES"),
+        "the message names the variable"
+    );
+}
+
+#[test]
+fn a_proxy_inside_the_networks_of_zone_v3_stops_the_start() {
+    // Z11: a proxy that drops X-Forwarded-For makes every request the
+    // proxy's; inside the allowed networks that would admit everyone.
+    let inside = [V3_ENV.as_slice(), &[(TRUSTED_PROXIES, "192.0.2.9 10.20.0.5")]].concat();
+    assert_eq!(
+        check_settings(Zone::V3, env(&inside)),
+        Err(vec![SettingError::ProxyAdmitted(ip("10.20.0.5"))])
+    );
+    let outside = [V3_ENV.as_slice(), &[(TRUSTED_PROXIES, "10.21.0.5")]].concat();
+    assert!(check_settings(Zone::V3, env(&outside)).is_ok());
 }
 
 #[test]
