@@ -10,15 +10,21 @@
 //! * a service on a network, or with a volume, of the other zone, or with a
 //!   `network_mode` other than `none` (host or another container's network
 //!   would bypass the separation);
+//! * `volumes_from`, `links`, `ipc` or `pid` that reach a service of the
+//!   other zone or the host;
 //! * a host directory mounted in both zones;
-//! * an image of our build (`build`) used in both zones, or a V3 build
-//!   without `FEATURES=zone-v3`, or an N build with it;
+//! * an image of our build (`build`) used by any service of the other zone,
+//!   or a V3 build without `FEATURES=zone-v3`, or an N build with it;
 //! * a published port on a service that is not a proxy (`ulb.role: proxy`);
-//! * a proxy without a fixed `ipv4_address`;
+//! * a proxy without a fixed `ipv4_address`, or with one inside the
+//!   network's `ip_range`, where Docker may give it to another container;
+//! * a V3 port published beyond the host's loopback while the V3 apps admit
+//!   the network's gateway (Docker relays published ports from it);
 //! * a networked service of our build whose `TRUSTED_PROXIES` is not
 //!   exactly the addresses of its zone's proxies.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 
 use serde_json::Value;
 
@@ -81,6 +87,55 @@ fn features(service: &Value) -> String {
         .to_owned()
 }
 
+/// Whether `address` lies in the IPv4 network `cidr` (`a.b.c.d/n`).
+fn in_range(address: &str, cidr: &str) -> bool {
+    let Some((network, prefix)) = cidr.split_once('/') else {
+        return false;
+    };
+    let (Ok(address), Ok(network), Ok(prefix)) = (
+        address.parse::<Ipv4Addr>(),
+        network.parse::<Ipv4Addr>(),
+        prefix.parse::<u32>(),
+    ) else {
+        return false;
+    };
+    let mask = u32::MAX.checked_shl(32_u32.saturating_sub(prefix)).unwrap_or(0);
+    u32::from(address) & mask == u32::from(network) & mask
+}
+
+/// Findings for links to other services or the host: `volumes_from`,
+/// `links`, `ipc`, `pid`.
+fn check_links(name: &str, service: &Value, zone: &str, zones: &BTreeMap<String, String>, problems: &mut Vec<String>) {
+    let mut targets: Vec<String> = Vec::new();
+    for key in ["volumes_from", "links"] {
+        for entry in service.get(key).and_then(Value::as_array).into_iter().flatten() {
+            let text = entry.as_str().unwrap_or_default();
+            let target = text.strip_prefix("service:").unwrap_or(text);
+            targets.push(target.split([':', ',']).next().unwrap_or_default().to_owned());
+        }
+    }
+    for key in ["ipc", "pid"] {
+        match service.get(key).and_then(Value::as_str) {
+            Some("host") => problems.push(format!("service `{name}` shares `{key}` with the host")),
+            Some(mode) if mode.starts_with("service:") || mode.starts_with("container:") => {
+                targets.push(
+                    mode.split_once(':')
+                        .map(|(_, target)| target.to_owned())
+                        .unwrap_or_default(),
+                );
+            }
+            _ => {}
+        }
+    }
+    for target in targets {
+        if zones.get(&target).is_none_or(|other| other != zone) {
+            problems.push(format!(
+                "service `{name}` (zone {zone}) is linked to `{target}` outside its zone"
+            ));
+        }
+    }
+}
+
 /// Findings on one service against the zones of networks and volumes.
 fn check_service(
     name: &str,
@@ -136,17 +191,39 @@ fn check_service(
 
 /// The fixed addresses of the proxies per zone; findings for a proxy
 /// without one.
-fn proxies(services: &[(&String, &Value)], problems: &mut Vec<String>) -> BTreeMap<String, BTreeSet<String>> {
-    let mut addresses: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+fn proxies(config: &Value, services: &[(&String, &Value)], problems: &mut Vec<String>) -> Zones {
+    let mut addresses = Zones::new();
     for (name, service) in services {
         if label(service, ROLE) != Some("proxy") {
             continue;
         }
-        let fixed: Vec<String> = sorted(service.get("networks"))
-            .into_iter()
-            .filter_map(|(_, network)| network.get("ipv4_address").and_then(Value::as_str))
-            .map(str::to_owned)
-            .collect();
+        let mut fixed = Vec::new();
+        for (network, settings) in sorted(service.get("networks")) {
+            let Some(address) = settings.get("ipv4_address").and_then(Value::as_str) else {
+                continue;
+            };
+            let ranges = config
+                .pointer(&format!("/networks/{network}/ipam/config"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|pool| pool.get("ip_range").and_then(Value::as_str));
+            let mut has_range = false;
+            for range in ranges {
+                has_range = true;
+                if in_range(address, range) {
+                    problems.push(format!(
+                        "proxy `{name}`: {address} lies in `ip_range` {range} of `{network}`, so Docker may give it to another container"
+                    ));
+                }
+            }
+            if !has_range {
+                problems.push(format!(
+                    "network `{network}` of proxy `{name}` has no `ip_range`, so Docker may give {address} to another container"
+                ));
+            }
+            fixed.push(address.to_owned());
+        }
         if fixed.is_empty() {
             problems.push(format!(
                 "proxy `{name}` has no fixed `ipv4_address`, so no app can trust exactly it"
@@ -159,6 +236,98 @@ fn proxies(services: &[(&String, &Value)], problems: &mut Vec<String>) -> BTreeM
     addresses
 }
 
+/// A V3 proxy publishing beyond loopback while a V3 app admits the gateway
+/// of the proxy's network, from which Docker relays published ports.
+fn check_v3_bind(
+    config: &Value,
+    name: &str,
+    proxy: &Value,
+    services: &[(&String, &Value)],
+    problems: &mut Vec<String>,
+) {
+    let gateways: Vec<&str> = sorted(proxy.get("networks"))
+        .into_iter()
+        .filter_map(|(network, _)| config.pointer(&format!("/networks/{network}/ipam/config")))
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(|pool| pool.get("gateway").and_then(Value::as_str))
+        .collect();
+    let admitted = services.iter().any(|(_, service)| {
+        zone_of(service) == Some("v3")
+            && service
+                .pointer("/environment/ZONE_V3_ALLOWED_IPS")
+                .and_then(Value::as_str)
+                .is_some_and(|allowed| {
+                    allowed.split([',', ' ']).any(|entry| {
+                        gateways
+                            .iter()
+                            .any(|gateway| entry == *gateway || in_range(gateway, entry))
+                    })
+                })
+    });
+    if !admitted {
+        return;
+    }
+    for port in proxy.get("ports").and_then(Value::as_array).into_iter().flatten() {
+        let host = port.get("host_ip").and_then(Value::as_str).unwrap_or("0.0.0.0");
+        if !matches!(host, "127.0.0.1" | "::1") {
+            problems.push(format!(
+                "proxy `{name}` publishes on {host} while zone V3 admits its gateway {gateways:?}; bind to 127.0.0.1 or admit the clients' networks instead"
+            ));
+        }
+    }
+}
+
+type Zones = BTreeMap<String, BTreeSet<String>>;
+
+/// Images of our build (services with `build`) and the zones building them.
+fn built_images(services: &[(&String, &Value)]) -> Zones {
+    let mut built = Zones::new();
+    for (_, service) in services {
+        if let (Some(zone), Some(image), true) = (
+            zone_of(service),
+            service.get("image").and_then(Value::as_str),
+            service.get("build").is_some(),
+        ) {
+            built.entry(image.to_owned()).or_default().insert(zone.to_owned());
+        }
+    }
+    built
+}
+
+/// Records the zones that use each built image and each host directory.
+fn record_shared(service: &Value, zone: &str, built: &Zones, images: &mut Zones, binds: &mut Zones) {
+    if let Some(image) = service.get("image").and_then(Value::as_str)
+        && let Some(zones) = built.get(image)
+    {
+        let entry = images.entry(image.to_owned()).or_default();
+        entry.extend(zones.iter().cloned());
+        entry.insert(zone.to_owned());
+    }
+    for mount in service.get("volumes").and_then(Value::as_array).into_iter().flatten() {
+        if mount.get("type").and_then(Value::as_str) == Some("bind")
+            && let Some(source) = mount.get("source").and_then(Value::as_str)
+        {
+            binds.entry(source.to_owned()).or_default().insert(zone.to_owned());
+        }
+    }
+}
+
+/// A networked service of our build trusts exactly its zone's proxies.
+fn check_trusted(name: &str, service: &Value, zone: &str, proxies: &Zones, problems: &mut Vec<String>) {
+    let networked = service.get("network_mode").and_then(Value::as_str) != Some("none");
+    if service.get("build").is_none() || !networked {
+        return;
+    }
+    let expected = proxies.get(zone).cloned().unwrap_or_default();
+    let actual = trusted(service).unwrap_or_default();
+    if actual != expected {
+        problems.push(format!(
+            "service `{name}` trusts proxies {actual:?}; zone {zone}'s proxies are {expected:?} (TRUSTED_PROXIES)"
+        ));
+    }
+}
+
 /// Every finding; empty when the zones stay apart.
 #[must_use]
 pub fn check(config: &Value) -> Vec<String> {
@@ -169,37 +338,25 @@ pub fn check(config: &Value) -> Vec<String> {
     }
     let networks = zones_of(config, "networks", &mut problems);
     let volumes = zones_of(config, "volumes", &mut problems);
-    let proxies = proxies(&services, &mut problems);
-    let mut images: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut binds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let proxies = proxies(config, &services, &mut problems);
+    let service_zones: BTreeMap<String, String> = services
+        .iter()
+        .filter_map(|(name, service)| zone_of(service).map(|zone| ((*name).clone(), zone.to_owned())))
+        .collect();
+    let built = built_images(&services);
+    let (mut images, mut binds) = (Zones::new(), Zones::new());
     for (name, service) in &services {
         let Some(zone) = zone_of(service) else {
             problems.push(format!("service `{name}` has no label `{ZONE}` (n or v3)"));
             continue;
         };
         check_service(name, service, zone, &networks, &volumes, &mut problems);
-        if service.get("build").is_some()
-            && let Some(image) = service.get("image").and_then(Value::as_str)
-        {
-            images.entry(image.to_owned()).or_default().insert(zone.to_owned());
+        check_links(name, service, zone, &service_zones, &mut problems);
+        record_shared(service, zone, &built, &mut images, &mut binds);
+        if zone == "v3" && label(service, ROLE) == Some("proxy") {
+            check_v3_bind(config, name, service, &services, &mut problems);
         }
-        for mount in service.get("volumes").and_then(Value::as_array).into_iter().flatten() {
-            if mount.get("type").and_then(Value::as_str) == Some("bind")
-                && let Some(source) = mount.get("source").and_then(Value::as_str)
-            {
-                binds.entry(source.to_owned()).or_default().insert(zone.to_owned());
-            }
-        }
-        let networked = service.get("network_mode").and_then(Value::as_str) != Some("none");
-        if service.get("build").is_some() && networked {
-            let expected = proxies.get(zone).cloned().unwrap_or_default();
-            let actual = trusted(service).unwrap_or_default();
-            if actual != expected {
-                problems.push(format!(
-                    "service `{name}` trusts proxies {actual:?}; zone {zone}'s proxies are {expected:?} (TRUSTED_PROXIES)"
-                ));
-            }
-        }
+        check_trusted(name, service, zone, &proxies, &mut problems);
     }
     for (image, zones) in images.iter().filter(|(_, zones)| zones.len() > 1) {
         problems.push(format!(
@@ -225,7 +382,7 @@ mod tests {
                 "image": image,
                 "build": { "context": ".", "args": { "FEATURES": features } },
                 "labels": { "ulb.zone": zone },
-                "environment": { "TRUSTED_PROXIES": proxy },
+                "environment": { "TRUSTED_PROXIES": proxy, "ZONE_V3_ALLOWED_IPS": if zone == "v3" { "172.30.231.1" } else { "" } },
                 "networks": { network: null },
                 "volumes": [{ "type": "volume", "source": volume, "target": "/run/ulb-secrets" }]
             })
@@ -234,7 +391,7 @@ mod tests {
             json!({
                 "image": "caddy",
                 "labels": { "ulb.zone": zone, "ulb.role": "proxy" },
-                "ports": [{ "target": 8080, "published": "8000" }],
+                "ports": [{ "target": 8080, "published": "8000", "host_ip": "127.0.0.1" }],
                 "networks": { network: { "ipv4_address": address } }
             })
         };
@@ -255,8 +412,10 @@ mod tests {
                 "proxy-v3": proxy("v3", "zone-v3", "172.30.231.10")
             },
             "networks": {
-                "default": { "labels": { "ulb.zone": "n" } },
-                "zone-v3": { "labels": { "ulb.zone": "v3" } }
+                "default": { "labels": { "ulb.zone": "n" },
+                    "ipam": { "config": [{ "subnet": "172.30.230.0/24", "gateway": "172.30.230.1", "ip_range": "172.30.230.128/25" }] } },
+                "zone-v3": { "labels": { "ulb.zone": "v3" },
+                    "ipam": { "config": [{ "subnet": "172.30.231.0/24", "gateway": "172.30.231.1", "ip_range": "172.30.231.128/25" }] } }
             },
             "volumes": {
                 "secrets": { "labels": { "ulb.zone": "n" } },
@@ -369,7 +528,89 @@ mod tests {
             vec!["service `app` trusts proxies {}; zone n's proxies are {\"172.30.230.10\"} (TRUSTED_PROXIES)"]
         );
         // A job without network needs no proxy setting.
-        assert_eq!(with(|c| c["services"]["secrets-v3"]["environment"] = json!({})), Vec::<String>::new());
+        assert_eq!(
+            with(|c| c["services"]["secrets-v3"]["environment"] = json!({})),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_v3_service_on_an_n_image_without_build_fails() {
+        assert_eq!(
+            with(|c| c["services"]["db-v3"] = json!({
+                "image": "ulb:local", "labels": { "ulb.zone": "v3" }, "networks": { "zone-v3": null }
+            })),
+            vec!["image `ulb:local` is built for both zones {\"n\", \"v3\"}; give zone V3 its own"]
+        );
+    }
+
+    #[test]
+    fn links_across_zones_or_to_the_host_fail() {
+        assert_eq!(
+            with(|c| c["services"]["db-v3"]["volumes_from"] = json!(["app:ro"])),
+            vec!["service `db-v3` (zone v3) is linked to `app` outside its zone"]
+        );
+        assert_eq!(
+            with(|c| c["services"]["db-v3"]["pid"] = json!("service:app")),
+            vec!["service `db-v3` (zone v3) is linked to `app` outside its zone"]
+        );
+        assert_eq!(
+            with(|c| c["services"]["db-v3"]["ipc"] = json!("host")),
+            vec!["service `db-v3` shares `ipc` with the host"]
+        );
+        assert_eq!(
+            with(|c| c["services"]["db-v3"]["links"] = json!(["app-v3"])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_proxy_address_docker_may_hand_out_fails() {
+        assert_eq!(
+            with(|c| c["services"]["proxy-v3"]["networks"]["zone-v3"]["ipv4_address"] = json!("172.30.231.200")),
+            vec![
+                "proxy `proxy-v3`: 172.30.231.200 lies in `ip_range` 172.30.231.128/25 of `zone-v3`, so Docker may give it to another container",
+                "service `app-v3` trusts proxies {\"172.30.231.10\"}; zone v3's proxies are {\"172.30.231.200\"} (TRUSTED_PROXIES)",
+            ]
+        );
+        assert_eq!(
+            with(|c| c["networks"]["zone-v3"]["ipam"]["config"][0]["ip_range"] = json!(null)),
+            vec![
+                "network `zone-v3` of proxy `proxy-v3` has no `ip_range`, so Docker may give 172.30.231.10 to another container"
+            ]
+        );
+    }
+
+    #[test]
+    fn zone_v3_open_beyond_loopback_while_admitting_the_gateway_fails() {
+        let open = |c: &mut Value| c["services"]["proxy-v3"]["ports"][0]["host_ip"] = json!("0.0.0.0");
+        assert_eq!(
+            with(open),
+            vec![
+                "proxy `proxy-v3` publishes on 0.0.0.0 while zone V3 admits its gateway [\"172.30.231.1\"]; bind to 127.0.0.1 or admit the clients' networks instead"
+            ]
+        );
+        let as_network = with(|c| {
+            open(c);
+            c["services"]["app-v3"]["environment"]["ZONE_V3_ALLOWED_IPS"] = json!("10.0.0.0/8, 172.30.231.0/24");
+        });
+        assert_eq!(as_network.len(), 1, "{as_network:?}");
+        // Admitting only the clients' networks makes a public bind fine.
+        let clients = with(|c| {
+            open(c);
+            c["services"]["app-v3"]["environment"]["ZONE_V3_ALLOWED_IPS"] = json!("10.20.0.0/16");
+        });
+        assert_eq!(clients, Vec::<String>::new());
+    }
+
+    #[test]
+    fn in_range_reads_ipv4_networks() {
+        assert!(in_range("172.30.231.200", "172.30.231.128/25"));
+        assert!(!in_range("172.30.231.10", "172.30.231.128/25"));
+        assert!(in_range("10.1.2.3", "0.0.0.0/0"));
+        assert!(in_range("10.1.2.3", "10.1.2.3/32"));
+        assert!(!in_range("10.1.2.3", "10.1.2.3"));
+        assert!(!in_range("::1", "0.0.0.0/0"));
     }
 
     #[test]

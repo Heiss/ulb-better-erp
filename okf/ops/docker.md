@@ -81,9 +81,13 @@ sources:
   [zones](/architecture/zones.md)). Caddy replaces any `X-Forwarded-For` of
   its clients with the address it sees, so a forged header is dropped
   twice: by the proxy, and by the app for every peer that is not the proxy.
-  A fixed subnet can collide with a network of the host; then the three
-  variables `ULB_*_SUBNET`, `ULB_*_GATEWAY`, `ULB_*_PROXY_IP` change
-  together, and `up` fails closed when they disagree.
+  Docker hands out container addresses only from `ip_range`
+  (`ULB_*_IP_RANGE`, default the upper half `.128/25`), so no other
+  container can take the proxy's address after a recreation (found in
+  review, 2026-12-09). A fixed subnet can collide with a network of the
+  host; then `ULB_*_SUBNET`, `ULB_*_GATEWAY`, `ULB_*_IP_RANGE` and
+  `ULB_*_PROXY_IP` change together, and `up` fails closed when they
+  disagree.
 * **[D] Zone V3 (#160):** profile `v3`: `secrets-v3`, `db-v3`, `migrate-v3`,
   `app-v3`, `worker-v3`, `proxy-v3`, with their own volumes `secrets-v3`
   and `db-v3` and their own network `ulb-zone-v3` (`172.30.231.0/24`, proxy
@@ -93,7 +97,10 @@ sources:
   only (`${ULB_V3_BIND:-127.0.0.1}:${ULB_V3_PORT:-8003}`): no other machine,
   and no N container through a host port, reaches V3. Requests of the host
   arrive from the gateway of the V3 network, so the default
-  `ZONE_V3_ALLOWED_IPS` is `172.30.231.1`. The single host is for demo and
+  `ZONE_V3_ALLOWED_IPS` is `172.30.231.1`. Docker relays every published
+  port from that gateway, so binding `proxy-v3` beyond loopback while the
+  gateway is admitted would admit every client; `compose-zones` refuses
+  it, and such a setup admits the clients' networks instead. The single host is for demo and
   test only, never for real V3 data ([deployment](/ops/deployment.md)).
   Not in `demo.env` [D]: the V3 image doubles the build, so the demo adds
   zone V3 only with `COMPOSE_PROFILES=demo,v3`.
@@ -102,9 +109,12 @@ sources:
   `cargo xtask compose-zones` refuses a service on a network or volume of
   the other zone, a `network_mode` other than `none`, a host directory in
   both zones, one image of our build in both zones or a build with the
-  wrong `FEATURES`, a published port on anything but a proxy, a proxy
-  without fixed address, and an app whose `TRUSTED_PROXIES` is not exactly
-  its zone's proxy addresses.
+  wrong `FEATURES` (also an N image used without `build` in V3),
+  `volumes_from`, `links`, `ipc` or `pid` across zones or to the host, a
+  published port on anything but a proxy, a proxy without fixed address or
+  with one inside `ip_range`, a V3 port beyond loopback while the gateway
+  is admitted, and an app whose `TRUSTED_PROXIES` is not exactly its
+  zone's proxy addresses.
 * **Measured 2026-12-09 (local Docker 29):** from a container in
   `ulb-zone-n`, `app-v3`, `db-v3`, `proxy-v3` by name and by address and
   the V3 port on both gateways are unreachable; from `ulb-zone-v3` the

@@ -245,8 +245,10 @@ services:
         profiles: [v3]
         labels: { ulb.zone: v3, ulb.role: proxy }
         command: [caddy, reverse-proxy, --from, ':8080', --to, 'app-v3:8000']
-        # Bound to the host's loopback by default: no other machine, and no
-        # container of zone N through the host, reaches zone V3.
+        # Bound to the host's loopback: no other machine, and no container of
+        # zone N through the host, reaches zone V3. Docker relays these
+        # requests from the gateway, which ZONE_V3_ALLOWED_IPS admits by
+        # default; compose-zones refuses another bind address while it does.
         ports:
             - ${ULB_V3_BIND:-127.0.0.1}:${ULB_V3_PORT:-8003}:8080
         networks:
@@ -263,7 +265,8 @@ volumes:
 
 networks:
     # Fixed subnets so that each proxy has a fixed address to trust; change
-    # ULB_*_SUBNET, ULB_*_GATEWAY and ULB_*_PROXY_IP together.
+    # ULB_*_SUBNET, ULB_*_GATEWAY, ULB_*_IP_RANGE and ULB_*_PROXY_IP together;
+    # the proxy's address must lie outside ULB_*_IP_RANGE (compose-zones).
     default:
         name: ulb-zone-n
         labels: { ulb.zone: n }
@@ -271,6 +274,8 @@ networks:
             config:
                 - subnet: ${ULB_N_SUBNET:-172.30.230.0/24}
                   gateway: ${ULB_N_GATEWAY:-172.30.230.1}
+                  # Docker hands out only these; the proxy's fixed address lies below.
+                  ip_range: ${ULB_N_IP_RANGE:-172.30.230.128/25}
     zone-v3:
         name: ulb-zone-v3
         labels: { ulb.zone: v3 }
@@ -278,3 +283,4 @@ networks:
             config:
                 - subnet: ${ULB_V3_SUBNET:-172.30.231.0/24}
                   gateway: ${ULB_V3_GATEWAY:-172.30.231.1}
+                  ip_range: ${ULB_V3_IP_RANGE:-172.30.231.128/25}

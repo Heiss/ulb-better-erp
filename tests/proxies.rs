@@ -116,3 +116,20 @@ fn trusting_a_network_stops_the_start() {
         .with_env("TRUSTED_PROXIES", "10.9.0.0/16")
         .create();
 }
+
+/// On Laravel Cloud the framework trusts every caller unless the app names
+/// its proxies; the app always names them, so an empty list wins (#160).
+fn on_laravel_cloud() -> Application {
+    app::testing::configure()
+        .with_env("AUTH_LOCAL_ACCOUNTS", "true")
+        .with_env("LARAVEL_CLOUD", "1")
+        .create()
+}
+
+#[laravel::test(app = on_laravel_cloud)]
+async fn on_laravel_cloud_without_trusted_proxies_the_header_is_ignored(app: Application) -> laravel::Result<()> {
+    let user = account().await?;
+    five_failures(&app, &user, PROXY, |n| format!("198.51.100.{n}")).await;
+    sign_in(&app, &user, PROXY, "198.51.100.99").await.assert_status(429);
+    Ok(())
+}
