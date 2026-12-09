@@ -186,21 +186,24 @@ pub fn check_spaces(commands: &[CommandSpec], sources: &[(&str, SpaceSource)]) -
 
 /// The fields by which a command can address an object, other than
 /// `space_id`: every path parameter, and every input property called `id`
-/// or ending in `_id`. Path parameters first.
+/// or ending in `_id`. Path parameters first, then properties by name.
 #[must_use]
 pub fn id_fields(command: &CommandSpec) -> Vec<&str> {
     let mut fields: Vec<&str> = path_params(&command.path)
         .into_iter()
         .filter(|param| *param != SPACE)
         .collect();
-    let properties = command
+    let mut properties: Vec<&str> = command
         .input_schema
         .get("properties")
         .and_then(Value::as_object)
         .into_iter()
         .flat_map(|props| props.keys())
         .map(String::as_str)
-        .filter(|key| *key != SPACE && (*key == "id" || key.ends_with("_id")));
+        .filter(|key| *key != SPACE && (*key == "id" || key.ends_with("_id")))
+        .collect();
+    // Sorted: the map's order depends on serde_json's `preserve_order`.
+    properties.sort_unstable();
     for property in properties {
         if !fields.contains(&property) {
             fields.push(property);
