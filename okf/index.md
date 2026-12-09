@@ -52,6 +52,7 @@ okf_version: "0.2"
 * [Migrations](/ops/migrations.md) - migration IDs, append-only, order after the last release, hotfix rule, upgrade test, start guard
 * [Rulesets](/ops/rulesets.md) - the repository rulesets taken from nova-imperium, set by the owner
 * [Work queue](/ops/queue.md) - cargo xtask queue: what is built next, labels bundle:/wave:
+* [Recurring tasks](/ops/recurring.md) - security audit and other tasks at fixed intervals, listed by the queue when due
 * [Container image and Compose](/ops/docker.md) - scratch image, own CLI as entry point, NAME_FILE secrets, single-host Compose with demo profile, image and Compose checks, Trivy and SBOM in CI
 * [Merge conflicts](/ops/merge-conflicts.md) - cargo xtask conflicts: pairwise conflicts of open pull requests, when a PR fails, ratchet
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
