@@ -3,7 +3,7 @@
 //! reading itself is tested in `github.rs` with a fake API.
 
 use super::model::Snapshot;
-use super::{BUNDLES_PAGE, clock, gates, github, graph, read};
+use super::{BUNDLES_PAGE, clock, gates, github, graph, read, recurring};
 use std::path::Path;
 use std::process::Command;
 
@@ -55,5 +55,6 @@ pub(super) fn snapshot_from_github(repo: Option<String>) -> Result<Snapshot, Str
         branches: github::read_branches(&Gh, &repo)?,
         bundles: graph::parse(&read(BUNDLES_PAGE)?).map_err(|error| format!("{BUNDLES_PAGE}: {error}"))?,
         gates: gates(Path::new(".")),
+        recurring: recurring::read(Path::new("."))?,
     })
 }
