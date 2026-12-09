@@ -17,6 +17,7 @@ mod coverage;
 mod frontmatter;
 mod image;
 mod log;
+mod migrations;
 mod mutation;
 mod mutation_files;
 mod queue;

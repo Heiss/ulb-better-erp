@@ -90,6 +90,17 @@ jobs:
                   cargo xtask rulesets
                   git tag --list > "$RUNNER_TEMP/tags.txt"
                   cargo xtask release-prepare --date "$(date -u +%F)" --tags "$RUNNER_TEMP/tags.txt" --dry-run
+            - name: Migration IDs, append-only, after the last release, none on a hotfix (okf/ops/migrations.md)
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+                  BRANCH: ${{ github.base_ref || github.ref_name }}
+              run: |
+                  # A pull request is checked against its base branch: one into hotfix/** brings no migration.
+                  if [ -n "$BASE" ]; then
+                    cargo xtask check-migrations --base "$BASE" --branch "$BRANCH"
+                  else
+                    cargo xtask check-migrations --branch "$BRANCH"
+                  fi
             - name: No merge conflict markers in any tracked file
               run: |
                   git ls-files > tracked.txt
