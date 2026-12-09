@@ -12,7 +12,7 @@
 //!   would bypass the separation);
 //! * `volumes_from`, `links`, `ipc` or `pid` that reach a service of the
 //!   other zone or the host;
-//! * a host directory mounted in both zones;
+//! * a host directory or a Compose secret mounted in both zones;
 //! * an image of our build (`build`) used by any service of the other zone,
 //!   or a V3 build without `FEATURES=zone-v3`, or an N build with it;
 //! * a published port on a service that is not a proxy (`ulb.role: proxy`);
@@ -311,6 +311,14 @@ fn record_shared(service: &Value, zone: &str, built: &Zones, images: &mut Zones,
             binds.entry(source.to_owned()).or_default().insert(zone.to_owned());
         }
     }
+    for secret in service.get("secrets").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(source) = secret.get("source").and_then(Value::as_str) {
+            binds
+                .entry(format!("secret {source}"))
+                .or_default()
+                .insert(zone.to_owned());
+        }
+    }
 }
 
 /// A networked service of our build trusts exactly its zone's proxies.
@@ -364,7 +372,10 @@ pub fn check(config: &Value) -> Vec<String> {
         ));
     }
     for (source, _) in binds.iter().filter(|(_, zones)| zones.len() > 1) {
-        problems.push(format!("host directory `{source}` is mounted in both zones"));
+        problems.push(match source.strip_prefix("secret ") {
+            Some(secret) => format!("secret `{secret}` is mounted in both zones"),
+            None => format!("host directory `{source}` is mounted in both zones"),
+        });
     }
     problems
 }
@@ -461,6 +472,18 @@ mod tests {
                 c["services"]["proxy"]["volumes"] = json!([bind]);
             }),
             vec!["host directory `/srv/files` is mounted in both zones"]
+        );
+        let secret = json!([{ "source": "n_api_token", "target": "/run/secrets/n_api_token" }]);
+        assert_eq!(
+            with(|c| {
+                c["services"]["app-v3"]["secrets"] = secret.clone();
+                c["services"]["app"]["secrets"] = secret;
+            }),
+            vec!["secret `n_api_token` is mounted in both zones"]
+        );
+        assert_eq!(
+            with(|c| c["services"]["app-v3"]["secrets"] = json!([{ "source": "n_api_token" }])),
+            Vec::<String>::new()
         );
     }
 

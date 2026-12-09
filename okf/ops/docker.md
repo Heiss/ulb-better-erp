@@ -104,6 +104,19 @@ sources:
   test only, never for real V3 data ([deployment](/ops/deployment.md)).
   Not in `demo.env` [D]: the V3 image doubles the build, so the demo adds
   zone V3 only with `COMPOSE_PROFILES=demo,v3`.
+* **[D] V3's token for N's API (#159):** a Compose secret `n_api_token`
+  from the host file `${ZONE_N_API_TOKEN_PATH:-./zone-n-api-token}`
+  (ignored by git), mounted into every V3 service, `secrets-v3` included,
+  because the V3 binary checks it on every start;
+  `ZONE_N_API_TOKEN_FILE=/run/secrets/n_api_token`. Zone N issues it:
+  `docker compose run --rm -T app zone:reader-token <email> >
+  zone-n-api-token`. A host file, not a volume, because no volume may be
+  shared between the zones; `compose-zones` refuses a secret mounted in
+  both zones. The CI smoke writes a random stand-in of the right form (N's
+  API is not called there). Open [U]: in Compose V3 reaches N only through
+  its gateway, while `ZONE_N_URL` is also the browser link
+  (`http://localhost:8000`), so V3's API calls to N need a separate address
+  setting (#213).
 * **[D] Labels:** every service, network and named volume carries
   `ulb.zone` (`n` or `v3`); the proxies also `ulb.role: proxy`.
   `cargo xtask compose-zones` refuses a service on a network or volume of

@@ -76,6 +76,9 @@ x-zone-v3-env: &zone-v3-env
     # published port arrive from the gateway of the V3 network.
     ZONE_V3_ALLOWED_IPS: ${ZONE_V3_ALLOWED_IPS:-172.30.231.1}
     ZONE_N_URL: ${ZONE_N_URL:-http://localhost:8000}
+    # V3's read-only token for N's API (#159): zone N prints it with
+    # `docker compose run --rm -T app zone:reader-token <email> > zone-n-api-token`.
+    ZONE_N_API_TOKEN_FILE: /run/secrets/n_api_token
 
 # Zone V3: the same services, built with `--features zone-v3`, in their own
 # network with their own database and secrets. Nothing of zone N is shared.
@@ -93,6 +96,7 @@ x-app-v3: &app-v3
         TRUSTED_PROXIES: ${ULB_V3_PROXY_IP:-172.30.231.10}
     volumes:
         - secrets-v3:/run/ulb-secrets:ro
+    secrets: [n_api_token]
 
 services:
     secrets:
@@ -256,6 +260,11 @@ services:
                 ipv4_address: ${ULB_V3_PROXY_IP:-172.30.231.10}
         depends_on:
             app-v3: { condition: service_healthy }
+
+secrets:
+    # A host file, mounted into zone V3 only (compose-zones refuses it in both zones).
+    n_api_token:
+        file: ${ZONE_N_API_TOKEN_PATH:-./zone-n-api-token}
 
 volumes:
     secrets: { labels: { ulb.zone: n } }
