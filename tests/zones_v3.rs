@@ -315,6 +315,21 @@ async fn a_refusal_of_zone_n_is_a_bad_gateway(_app: Application) {
 }
 
 #[laravel::test]
+async fn a_redirect_of_zone_n_is_not_followed(_app: Application) {
+    use laravel::http::client;
+
+    let http = client::fake().with(
+        "localhost:8000/api/*",
+        client::response()
+            .status(302)
+            .header("location", "http://localhost:8000/logout"),
+    );
+    let refused = app::zones::n_api::get("/api/org/units", &[]).await;
+    assert_eq!(refused.map_err(|error| error.status().as_u16()), Err(502));
+    http.assert_sent_count(1);
+}
+
+#[laravel::test]
 async fn zone_v3_issues_no_reader_token(app: Application) {
     let issued = app::registry::reader::issue("zone-v3@technical.example.test", "V3").await;
     assert_eq!(issued.ok(), Some(Err(app::registry::reader::IssueRefusal::ZoneV3)));

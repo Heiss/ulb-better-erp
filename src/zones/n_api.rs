@@ -3,7 +3,7 @@
 //! read-only token from `ZONE_N_API_TOKEN_FILE`, nothing else. Zone N has
 //! no client: it never calls zone V3.
 
-use laravel::http::client;
+use laravel::http::client::{self, reqwest};
 use serde_json::Value;
 use ulb_core::Zone;
 use ulb_core::zone::ZoneSettings;
@@ -48,12 +48,18 @@ pub fn check_token_file(settings: &ZoneSettings) -> Result<(), String> {
 }
 
 /// `GET ZONE_N_URL{path}` with `query`, as the read-only account; the
-/// token is read for each call, so a renewed file needs no restart.
+/// token is read for each call, so a renewed file needs no restart. A
+/// redirect is not followed and counts as a failure.
+///
+/// The path and `query` reach zone N and its access logs: never put V3
+/// data in them, only keys of N's own data (design point 3, "V3 data never
+/// leaves the V3 zone").
 ///
 /// # Errors
 ///
 /// `500` in zone N, for a path outside `/api/` or an unreadable token;
-/// `502` when zone N cannot be reached or does not answer with success.
+/// `502` when zone N cannot be reached, redirects or does not answer with
+/// success.
 pub async fn get(path: &str, query: &[(&str, &str)]) -> laravel::Result<Value> {
     let settings = settings()?;
     let (Zone::V3, Some(n_url), Some(file)) = (settings.zone, &settings.n_url, &settings.n_api_token_file) else {
@@ -61,7 +67,10 @@ pub async fn get(path: &str, query: &[(&str, &str)]) -> laravel::Result<Value> {
     };
     let url = api_url(n_url, path).map_err(|error| laravel::abort_with(500, error.to_string()))?;
     let token = read_token(file).map_err(|problem| laravel::abort_with(500, problem))?;
+    // No redirect is followed: one would carry the token to another path
+    // of N, outside `/api/` (review of #159).
     let response = client::get(url)
+        .configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()))
         .token(token)
         .header("accept", "application/json")
         .query(query)

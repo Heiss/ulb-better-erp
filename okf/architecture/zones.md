@@ -219,7 +219,9 @@ Decided by Claude under the owner's delegation; overridable.
   has none at first. Zone V3 reads with `zones::n_api::get(path, query)`:
   only `GET`, only plain paths below `ZONE_N_URL/api/` (no `..`, `//`,
   `%`, query or fragment in the path), token read from the file at each
-  call, a failure of N is `502`. The N-side code lives in
+  call, no redirect followed, a failure or redirect of N is `502`. Path and
+  query reach N's logs, so they carry only keys of N's own data, never V3
+  data (review of #159). The N-side code lives in
   `src/registry/reader.rs`, not in `src/zones/`, because that folder is
   mutated in the V3 build.
 * **Tests:** rules in `crates/core/src/zone_tests.rs` and
