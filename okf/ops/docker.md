@@ -69,11 +69,73 @@ sources:
   (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`), and
   in the demo profile `seed` (`ulb db:seed --force`). One-shot jobs end
   with exit code 0; `app` and `worker` wait for `migrate`.
-* **[D]** Only what the code uses today runs. The mail stand-in and the
-  reverse proxy of [deployment](/ops/deployment.md) join when the mail
-  bundle and TLS need them; zone V3 joins as a profile `v3` with its own
-  network and database once the first V3 bundle exists. The default
-  network is named `ulb-zone-n` for that reason.
+* **[D]** Only what the code uses today runs. The mail stand-in of
+  [deployment](/ops/deployment.md) joins with the mail bundle; TLS at the
+  proxy joins with a real host name.
+* **[D] Reverse proxy (#160):** `proxy` (Caddy 2.11, `caddy reverse-proxy`,
+  read-only, user 65532, 64 MB) is the only service that publishes a port
+  (`${ULB_PORT:-8000}` to its 8080). It has a fixed address in a fixed
+  subnet (`ULB_N_PROXY_IP`, default `172.30.230.10` in `ULB_N_SUBNET`
+  `172.30.230.0/24`), and the app services get exactly that address as
+  `TRUSTED_PROXIES` from the same variable (Z11 in
+  [zone network](/architecture/zones-network.md)). Caddy replaces any `X-Forwarded-For` of
+  its clients with the address it sees, so a forged header is dropped
+  twice: by the proxy, and by the app for every peer that is not the proxy.
+  Docker hands out container addresses only from `ip_range`
+  (`ULB_*_IP_RANGE`, default the upper half `.128/25`), so no other
+  container can take the proxy's address after a recreation (found in
+  review, 2026-12-09). A fixed subnet can collide with a network of the
+  host; then `ULB_*_SUBNET`, `ULB_*_GATEWAY`, `ULB_*_IP_RANGE` and
+  `ULB_*_PROXY_IP` change together, and `up` fails closed when they
+  disagree.
+* **[D] Zone V3 (#160):** profile `v3`: `secrets-v3`, `db-v3`, `migrate-v3`,
+  `app-v3`, `worker-v3`, `proxy-v3`, with their own volumes `secrets-v3`
+  and `db-v3` and their own network `ulb-zone-v3` (`172.30.231.0/24`, proxy
+  `172.30.231.10`). The image is the same `Dockerfile` with
+  `--build-arg FEATURES=zone-v3` (`ULB_V3_IMAGE`, default
+  `ulb-better-erp-v3:local`). `proxy-v3` publishes on the host's loopback
+  only (`${ULB_V3_BIND:-127.0.0.1}:${ULB_V3_PORT:-8003}`): no other machine,
+  and no N container through a host port, reaches V3. Requests of the host
+  arrive from the gateway of the V3 network, so the default
+  `ZONE_V3_ALLOWED_IPS` is `172.30.231.1`. Docker relays every published
+  port from that gateway, so binding `proxy-v3` beyond loopback while the
+  gateway is admitted would admit every client; `compose-zones` refuses
+  it, and such a setup admits the clients' networks instead. The single host is for demo and
+  test only, never for real V3 data ([deployment](/ops/deployment.md)).
+  Not in `demo.env` [D]: the V3 image doubles the build, so the demo adds
+  zone V3 only with `COMPOSE_PROFILES=demo,v3`.
+* **[D] V3's token for N's API (#159):** a Compose secret `n_api_token`
+  from the host file
+  `${ZONE_N_API_TOKEN_PATH:-./storage/app/zone-n-api-token}` (ignored by git and
+  by the Docker build context), mounted into every V3 service, `secrets-v3` included,
+  because the V3 binary checks it on every start;
+  `ZONE_N_API_TOKEN_FILE=/run/secrets/n_api_token`. Zone N issues it:
+  `docker compose run --rm -T app zone:reader-token <email> >
+  storage/app/zone-n-api-token`. A host file, not a volume, because no volume may be
+  shared between the zones; `compose-zones` refuses a secret mounted in
+  both zones. The CI smoke writes a random stand-in of the right form (N's
+  API is not called there). Open [U]: in Compose V3 reaches N only through
+  its gateway, while `ZONE_N_URL` is also the browser link
+  (`http://localhost:8000`), so V3's API calls to N need a separate address
+  setting (#213).
+* **[D] Labels:** every service, network and named volume carries
+  `ulb.zone` (`n` or `v3`); the proxies also `ulb.role: proxy`.
+  `cargo xtask compose-zones` refuses a service on a network or volume of
+  the other zone, a `network_mode` other than `none`, a host directory in
+  both zones, one image of our build in both zones or a build with the
+  wrong `FEATURES` (also an N image used without `build` in V3),
+  `volumes_from`, `links`, `ipc` or `pid` across zones or to the host, a
+  published port on anything but a proxy, a proxy without fixed address or
+  with one inside `ip_range`, a V3 port beyond loopback while the gateway
+  is admitted, and an app whose `TRUSTED_PROXIES` is not exactly its
+  zone's proxy addresses.
+* **Measured 2026-12-09 (local Docker 29):** from a container in
+  `ulb-zone-n`, `app-v3`, `db-v3`, `proxy-v3` by name and by address and
+  the V3 port on both gateways are unreachable; from `ulb-zone-v3` the
+  same probes reach the services. Zone V3 reaches the host's published
+  port of zone N through its gateway (`172.30.231.1:8000`), which is the
+  one-way direction V3 to N; N's API is not called from V3 in Compose yet
+  (#159).
 * **[D]** Settings: environment variables or a `.env` file next to
   `compose.yaml`: `ULB_IMAGE` (default `ulb-better-erp:local`, built from
   the `Dockerfile` on first `up`), `ULB_PORT`, `APP_ENV` (default
@@ -91,7 +153,8 @@ sources:
   `tmpfs` for `storage/framework` and `storage/logs`, all capabilities
   dropped, `no-new-privileges`.
 * **[D]** Memory limits per service (app 512 MB, worker 256 MB, db 1 GB,
-  one-shot jobs 64 to 128 MB; together 2.06 GB). Budget in `budgets.json`
+  proxy 64 MB, one-shot jobs 64 to 128 MB; zone N 2.1 GB, with zone V3
+  4.2 GB). Budget in `budgets.json`
   `compose_memory_limit_bytes` = 8 GiB, the demo target of
   [deployment](/ops/deployment.md) under the 16 GB ceiling [E]. Measured
   2026-12-08 after the demo seed: app 23 MB, worker 17 MB, db 44 MB.
@@ -112,12 +175,24 @@ sources:
   is raised only with `owner-review`.
 * `/bin/sh` must not start in the image; `ulb list` must answer;
   `ulb healthcheck` must fail without a server.
+* The zone V3 image is built from the same `Dockerfile` with
+  `FEATURES=zone-v3` and passes the same `image-check`. The cargo build
+  uses cache mounts for the registry and `target/`, so the second build of
+  one builder recompiles only what the feature changes.
 * `cargo xtask compose-limits`: every service of the demo configuration
-  has a memory limit, and the sum stays within the budget.
+  with zone V3 has a memory limit, and the sum stays within the budget;
+  `cargo xtask compose-zones` on the same configuration (see Labels).
 * Compose smoke on the built image: minimal `up`, then demo `up` twice on
   the same volumes; `cargo xtask compose-state` until every container is
   running and healthy or exited with code 0, `/up` answers 200, memory per
   container is printed.
+* Zone V3 smoke (`--profile v3`): all containers healthy, `/up` and
+  `/login` answer the host on port 8003; a probe from `ulb-zone-n` reaches
+  nothing of zone V3 (names, addresses, the V3 port on both gateways),
+  while the same probe from `ulb-zone-v3` reaches `app-v3` and `db-v3`
+  (control); a container inside the V3 network but outside the admitted
+  addresses sends `X-Forwarded-For: 172.30.231.1` through `proxy-v3` and
+  straight to `app-v3` and gets `403` both times.
 
 # Security scans and SBOM (DEP-02)
 

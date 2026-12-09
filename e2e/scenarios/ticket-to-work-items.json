@@ -1,0 +1,99 @@
+{
+    "name": "ticket-to-work-items",
+    "goal": "A service agent turns a mail request into work items for two teams and keeps them linked to the ticket.",
+    "goals": [
+        "Find the new request from the mail in the queue",
+        "Set a text block reply and the status",
+        "Create one work item per responsible team",
+        "Jump to a work item and back to the ticket"
+    ],
+    "requirements": ["TKT-02", "TKT-05", "TKT-09", "TKT-11", "BRD-06", "WI-06", "WI-09"],
+    "status": "pending",
+    "pendingOn": [49, 50, 51, 41],
+    "persona": "service-agent",
+    "optimalSteps": 13,
+    "pagesNeeded": 3,
+    "steps": [
+        {
+            "navigate": "/tickets"
+        },
+        {
+            "expect": {
+                "page": "tickets/Queue",
+                "action": {
+                    "id": "tickets.open:T-1001",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "tickets.open:T-1001"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show"
+            }
+        },
+        {
+            "press": "tickets.text-block:eingang-bestaetigt"
+        },
+        {
+            "press": "tickets.reply"
+        },
+        {
+            "fill": {
+                "field": "tickets.status",
+                "value": "in Bearbeitung"
+            }
+        },
+        {
+            "press": "tickets.save-status"
+        },
+        {
+            "press": "tickets.create-work-items"
+        },
+        {
+            "press": "tickets.team:service-engineering"
+        },
+        {
+            "press": "tickets.team:it-betrieb"
+        },
+        {
+            "press": "tickets.confirm-work-items"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show",
+                "action": {
+                    "id": "references.badge:WI-1"
+                }
+            }
+        },
+        {
+            "press": "references.badge:WI-1"
+        },
+        {
+            "press": "references.open-full:WI-1"
+        },
+        {
+            "expect": {
+                "page": "work-items/Show",
+                "action": {
+                    "id": "references.badge:T-1001",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "references.badge:T-1001"
+        },
+        {
+            "press": "references.open-full:T-1001"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show"
+            }
+        }
+    ]
+}

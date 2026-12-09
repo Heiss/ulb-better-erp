@@ -1,0 +1,22 @@
+{
+    "name": "assigned",
+    "goal": "A member opens what is assigned to them.",
+    "requirements": ["UX-03"],
+    "persona": "staff",
+    "optimalSteps": 1,
+    "pagesNeeded": 2,
+    "steps": [
+        {
+            "press": "shell.nav:assigned"
+        },
+        {
+            "expect": {
+                "page": "Assigned",
+                "action": {
+                    "id": "shell.nav:home",
+                    "enabled": true
+                }
+            }
+        }
+    ]
+}

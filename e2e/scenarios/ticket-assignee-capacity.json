@@ -1,0 +1,82 @@
+{
+    "name": "ticket-assignee-capacity",
+    "goal": "A department head checks from a ticket whether the assignee still has capacity, and reassigns without losing the ticket.",
+    "goals": [
+        "See who works on the ticket",
+        "Look up that person's committed capacity in the protected zone",
+        "Return to the ticket and reassign"
+    ],
+    "requirements": ["TKT-02", "KAP-01", "KAP-06", "KAP-07", "UX-05", "WI-03"],
+    "status": "pending",
+    "pendingOn": [50, 52, 60, 61, 58],
+    "persona": "department-head",
+    "optimalSteps": 7,
+    "pagesNeeded": 3,
+    "steps": [
+        {
+            "navigate": "/tickets/T-1002"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show",
+                "action": {
+                    "id": "references.badge:P-17"
+                }
+            }
+        },
+        {
+            "press": "references.badge:P-17"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "capacity.open-person:P-17",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "capacity.open-person:P-17"
+        },
+        {
+            "expect": {
+                "page": "capacity/Person",
+                "zone": "v3",
+                "action": {
+                    "id": "capacity.commit",
+                    "enabled": false
+                }
+            }
+        },
+        {
+            "press": "capacity.back-to-artifact:T-1002"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show",
+                "zone": "n"
+            }
+        },
+        {
+            "press": "tickets.assign"
+        },
+        {
+            "fill": {
+                "field": "tickets.assignee",
+                "value": "P-23"
+            }
+        },
+        {
+            "press": "tickets.save-assignee"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show",
+                "message": {
+                    "kind": "status",
+                    "text": "Zugewiesen an P-23."
+                }
+            }
+        }
+    ]
+}

@@ -9,6 +9,6 @@
 * [Evaluation against the requirements](/ai-control/evaluation.md) - How what the AI sees is turned into verdicts per requirement ID, which verdicts are deterministic, and how findings become tests.
 * [Decisions of AI control](/ai-control/open-points.md) - AC-Q1 to AC-Q5 decided by Claude under the owner's delegation of 2026-12-08, with options, reason and the requirements they rest on.
 * [Safety of AI control](/ai-control/safety.md) - Why the AI driver and the test-env control can never act on production, and the abuse review of AI control with a rule and a test per gap.
-* [Scenarios - replayable flows of the web client](/ai-control/scenarios.md) - Format, runner and parallel runs of scenarios on the UI bridge (AIC-05); built in #191.
+* [Scenarios - replayable flows of the web client](/ai-control/scenarios.md) - Format, runner, parallel runs and the scenario set (active and pending) on the UI bridge (AIC-05); issue #191.
 * [UI bridge - the AI reads and drives the web client without HTML](/ai-control/ui-bridge.md) - Requirements AIC-01..07, the UI action registry, the test-env bridge and the MCP driver on top of it; decisions and red-team.
 * [UX metrics for automated scenario runs](/ai-control/ux-metrics.md) - Which UX metrics the scenario tooling measures, their formulas, budgets and sources; what tooling cannot measure.

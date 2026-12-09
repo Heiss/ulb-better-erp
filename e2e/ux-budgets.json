@@ -1,0 +1,16 @@
+{
+    "taskSuccess": 1,
+    "stepEfficiency": 1,
+    "lostness": 0.4,
+    "deadEnds": 0,
+    "unexpectedAlerts": 0,
+    "problems": 0,
+    "lcpMs": 2500,
+    "inpMs": 200,
+    "cls": 0.1,
+    "axeSeriousOrCritical": 0,
+    "serverP95Ms": 300,
+    "slowOnPurpose": {
+        "POST /login": "password hashing (laravel::hash) is slow on purpose against guessing; src/http/handlers/auth/login.rs"
+    }
+}

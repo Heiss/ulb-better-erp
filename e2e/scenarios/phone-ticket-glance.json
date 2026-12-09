@@ -1,0 +1,38 @@
+{
+    "name": "phone-ticket-glance",
+    "goal": "A service agent on the phone opens a ticket from the menu and answers with a text block.",
+    "goals": ["Open the queue from the menu", "Answer one ticket"],
+    "requirements": ["TKT-04", "TKT-05", "UX-01"],
+    "status": "pending",
+    "pendingOn": [49, 50],
+    "persona": "service-agent",
+    "device": "phone",
+    "optimalSteps": 5,
+    "pagesNeeded": 2,
+    "steps": [
+        {
+            "press": "shell.menu"
+        },
+        {
+            "press": "shell.nav:tickets"
+        },
+        {
+            "press": "tickets.open:T-1001"
+        },
+        {
+            "press": "tickets.text-block:eingang-bestaetigt"
+        },
+        {
+            "press": "tickets.reply"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show",
+                "message": {
+                    "kind": "status",
+                    "text": "Antwort gesendet."
+                }
+            }
+        }
+    ]
+}

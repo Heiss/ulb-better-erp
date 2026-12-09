@@ -19,15 +19,13 @@ use std::future::Future;
 use std::pin::Pin;
 
 use serde::Serialize;
+use ulb_core::InformationClass;
 use ulb_core::reference::{self as rules, RefId, TypeSpec};
 use ulb_core::registry as registry_rules;
-use ulb_core::{InformationClass, Zone};
+
+use crate::zones::ZONE;
 
 pub use links::{LinkView, ReferenceLink, link, links_of, unlink};
-
-/// The zone this build serves. The V3 build comes with the two-zone
-/// separation (#16); until then every build is zone N.
-pub const ZONE: Zone = Zone::N;
 
 /// What a resolver returns per artifact.
 pub type ResolveFuture = Pin<Box<dyn Future<Output = laravel::Result<Vec<(u64, Badge)>>> + Send>>;
