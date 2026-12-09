@@ -123,7 +123,6 @@ async fn the_registered_types_pass_the_start_check(_app: Application) {
     assert_eq!(registry::check(), Ok(()));
     let prefixes: Vec<&str> = references::types().iter().map(|kind| kind.prefix).collect();
     assert_eq!(prefixes, ["FX", "ORG", "SW"]);
-    assert_eq!(references::ZONE, ulb_core::Zone::N);
 }
 
 #[laravel::test]

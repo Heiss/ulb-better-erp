@@ -5,7 +5,8 @@
 use serde_json::{Value, json};
 
 use super::handlers::{self, EditUnit, NewKind, NewMember, NewShare, NewUnit};
-use super::{OrgUnit, OrgUnitShare};
+use super::permissions::MEMBERS_MANAGE;
+use super::{OrgUnit, OrgUnitShare, require_key};
 use crate::models::User;
 use crate::registry::{Call, Command, CommandFuture, Method, to_json};
 
@@ -162,6 +163,10 @@ inventory::submit! {
 fn members_store(call: Call) -> CommandFuture {
     Box::pin(async move {
         let org_unit = load_unit(&call).await?;
+        // Rights before the input's `exists(User::id)` rule: otherwise a
+        // caller without rights tells known from unknown account ids by
+        // 422 versus 403 (security audit 2026-12-09).
+        require_key(call.user.id, MEMBERS_MANAGE, org_unit.id).await?;
         let input: NewMember = call.valid().await?;
         to_json(handlers::members_store(call.user, org_unit, input).await?)
     })
@@ -179,6 +184,9 @@ inventory::submit! {
 fn members_destroy(call: Call) -> CommandFuture {
     Box::pin(async move {
         let org_unit = load_unit(&call).await?;
+        // Rights before the lookup, so an unknown account id answers 403
+        // like a known one (security audit 2026-12-09).
+        require_key(call.user.id, MEMBERS_MANAGE, org_unit.id).await?;
         let user = User::find_or_fail(call.id("user")?).await?;
         handlers::members_destroy(call.user, org_unit, user).await?;
         Ok(Value::Null)
