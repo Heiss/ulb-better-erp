@@ -10,9 +10,7 @@
 
 mod classes;
 mod commands;
-mod console;
 mod model;
-mod redact;
 
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -23,7 +21,6 @@ use ulb_core::events::{Actor, CheckedEvent, EventError, NewEvent};
 use ulb_core::reference::RefId;
 
 pub use model::ArtifactEvent;
-pub use redact::{MAINTENANCE_ROLE, RedactionRefused, redact};
 
 use crate::references::{self, BadgeView};
 
@@ -221,3 +218,10 @@ pub async fn history(user_id: u64, id: &str, before: Option<u64>) -> laravel::Re
         next,
     }))
 }
+
+// GDPR redaction (#149). Kept at the end of the file, so the slices that
+// extend this module do not edit the same lines.
+mod console;
+mod redact;
+
+pub use redact::{MAINTENANCE_ROLE, RedactionRefused, redact};

@@ -384,3 +384,7 @@ impl Redaction {
 #[cfg(test)]
 #[path = "events_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "events_redaction_tests.rs"]
+mod redaction_tests;
