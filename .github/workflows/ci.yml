@@ -85,6 +85,11 @@ jobs:
                   cargo xtask check-changes
                   cargo xtask check-log
                   cargo xtask check-classes
+            - name: Rulesets and a dry run of the release (okf/ops/release.md)
+              run: |
+                  cargo xtask rulesets
+                  git tag --list > "$RUNNER_TEMP/tags.txt"
+                  cargo xtask release-prepare --date "$(date -u +%F)" --tags "$RUNNER_TEMP/tags.txt" --dry-run
             - name: No merge conflict markers in any tracked file
               run: |
                   git ls-files > tracked.txt

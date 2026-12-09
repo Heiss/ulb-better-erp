@@ -1,0 +1,28 @@
+{
+    "name": "hotfix-create",
+    "target": "branch",
+    "enforcement": "active",
+    "bypass_actors": [
+        {
+            "actor_id": "REPLACE_WITH_RELEASE_APP_ID",
+            "actor_type": "Integration",
+            "bypass_mode": "always"
+        },
+        {
+            "actor_id": 5,
+            "actor_type": "RepositoryRole",
+            "bypass_mode": "always"
+        }
+    ],
+    "conditions": {
+        "ref_name": {
+            "include": ["refs/heads/hotfix/**"],
+            "exclude": []
+        }
+    },
+    "rules": [
+        {
+            "type": "creation"
+        }
+    ]
+}
