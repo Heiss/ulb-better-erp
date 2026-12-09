@@ -4,14 +4,15 @@
 
 use serde_json::Value;
 
-/// Stands for the numeric ID of the release app until the owner imports
-/// the file; the app ID is not readable for Claude.
+/// Stands for the numeric ID of the release app in a checkout without the
+/// variable `RELEASE_APP_ID`; CI checks the files against that variable.
 pub const APP_PLACEHOLDER: &str = "REPLACE_WITH_RELEASE_APP_ID";
 
 /// Findings of one ruleset file, and whether it still holds the
-/// placeholder of the app ID (a warning, not a finding).
+/// placeholder of the app ID (a warning, not a finding). With `app`, the
+/// ID of the release app, every `Integration` bypass actor must be that app.
 #[must_use]
-pub fn check(name: &str, ruleset: &Value) -> (Vec<String>, bool) {
+pub fn check(name: &str, ruleset: &Value, app: Option<u64>) -> (Vec<String>, bool) {
     let mut problems = Vec::new();
     for key in ["name", "target", "enforcement"] {
         if ruleset.get(key).and_then(Value::as_str).is_none_or(str::is_empty) {
@@ -38,15 +39,30 @@ pub fn check(name: &str, ruleset: &Value) -> (Vec<String>, bool) {
     }
     let mut placeholder = false;
     for actor in actors {
-        match actor.get("actor_id") {
-            Some(Value::String(id)) if id == APP_PLACEHOLDER => placeholder = true,
-            Some(Value::Number(id)) if id.as_u64().is_some() => {}
-            other => problems.push(format!(
-                "{name}: bypass actor_id {other:?} is neither a number nor the placeholder"
-            )),
+        match check_actor(name, actor, app) {
+            Ok(found) => placeholder |= found,
+            Err(problem) => problems.push(problem),
         }
     }
     (problems, placeholder)
+}
+
+/// One bypass actor: `Ok(true)` for the placeholder without `app`.
+fn check_actor(name: &str, actor: &Value, app: Option<u64>) -> Result<bool, String> {
+    let integration = actor.get("actor_type").and_then(Value::as_str) == Some("Integration");
+    match (actor.get("actor_id"), app) {
+        (Some(Value::String(id)), None) if id == APP_PLACEHOLDER => Ok(true),
+        (Some(Value::String(id)), Some(app)) if id == APP_PLACEHOLDER => Err(format!(
+            "{name}: replace {APP_PLACEHOLDER} with the release app ID {app}"
+        )),
+        (Some(Value::Number(id)), Some(app)) if integration && id.as_u64() != Some(app) => {
+            Err(format!("{name}: app {id} is not the release app {app}"))
+        }
+        (Some(Value::Number(id)), _) if id.as_u64().is_some() => Ok(false),
+        (other, _) => Err(format!(
+            "{name}: bypass actor_id {other:?} is neither a number nor the placeholder"
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -66,9 +82,10 @@ mod tests {
     #[test]
     fn a_clean_ruleset_passes() {
         let app = json!([{ "actor_id": 123, "actor_type": "Integration", "bypass_mode": "always" }]);
-        assert_eq!(check("t.json", &ruleset("~ALL", &app)), (vec![], false));
+        assert_eq!(check("t.json", &ruleset("~ALL", &app), None), (vec![], false));
+        assert_eq!(check("t.json", &ruleset("~ALL", &app), Some(123)), (vec![], false));
         assert_eq!(
-            check("m.json", &ruleset("~DEFAULT_BRANCH", &json!([]))),
+            check("m.json", &ruleset("~DEFAULT_BRANCH", &json!([])), Some(1)),
             (vec![], false)
         );
     }
@@ -76,29 +93,52 @@ mod tests {
     #[test]
     fn the_placeholder_is_reported_but_not_a_finding() {
         let app = json!([{ "actor_id": APP_PLACEHOLDER, "actor_type": "Integration" }, { "actor_id": 5 }]);
-        assert_eq!(check("t.json", &ruleset("~ALL", &app)), (vec![], true));
+        assert_eq!(check("t.json", &ruleset("~ALL", &app), None), (vec![], true));
+    }
+
+    #[test]
+    fn with_the_app_id_the_placeholder_and_other_apps_fail() {
+        let app = json!([{ "actor_id": APP_PLACEHOLDER, "actor_type": "Integration" }, { "actor_id": 5, "actor_type": "RepositoryRole" }]);
+        assert_eq!(
+            check("t.json", &ruleset("~ALL", &app), Some(42)),
+            (
+                vec![format!("t.json: replace {APP_PLACEHOLDER} with the release app ID 42")],
+                false
+            )
+        );
+        let other = json!([{ "actor_id": 7, "actor_type": "Integration" }]);
+        assert_eq!(
+            check("t.json", &ruleset("~ALL", &other), Some(42)),
+            (vec!["t.json: app 7 is not the release app 42".to_owned()], false)
+        );
     }
 
     #[test]
     fn main_with_a_bypass_fails() {
         for include in ["~DEFAULT_BRANCH", "refs/heads/main"] {
-            let (problems, _) = check("m.json", &ruleset(include, &json!([{ "actor_id": 1 }])));
+            let (problems, _) = check("m.json", &ruleset(include, &json!([{ "actor_id": 1 }])), None);
             assert_eq!(problems, vec!["m.json: `main` keeps no bypass actor".to_owned()]);
         }
     }
 
     #[test]
     fn other_actor_ids_fail() {
-        for id in [json!("123"), json!(-1), Value::Null] {
-            let (problems, placeholder) = check("t.json", &ruleset("~ALL", &json!([{ "actor_id": id }])));
-            assert_eq!(problems.len(), 1, "{id}");
-            assert!(!placeholder);
+        for app in [None, Some(1)] {
+            for id in [json!("123"), json!(-1), Value::Null] {
+                let (problems, placeholder) = check("t.json", &ruleset("~ALL", &json!([{ "actor_id": id }])), app);
+                assert_eq!(problems.len(), 1, "{id}");
+                assert!(
+                    problems[0].contains("neither a number nor the placeholder"),
+                    "{problems:?}"
+                );
+                assert!(!placeholder);
+            }
         }
     }
 
     #[test]
     fn missing_fields_fail() {
-        let (problems, _) = check("e.json", &json!({ "name": "", "rules": [] }));
+        let (problems, _) = check("e.json", &json!({ "name": "", "rules": [] }), None);
         assert_eq!(
             problems,
             vec![
