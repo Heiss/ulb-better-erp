@@ -755,3 +755,51 @@ fn no_input_relies_on_request_authorization() {
         "move these rights checks into the command's run: {found:#?}"
     );
 }
+
+/// The core has no switch (`okf/architecture/bundles.md`, #5): even a stored
+/// row that switches `core` off for the instance and for space 7 leaves
+/// every core command listed and callable on both doors and every core view
+/// answering as before. Generic over every command and view of the core.
+#[laravel::test]
+async fn the_core_cannot_be_switched_off(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let commands: Vec<&Command> = registry::commands()
+        .into_iter()
+        .filter(|command| command.bundle == ulb_core::registry::CORE)
+        .collect();
+    let views: Vec<(String, bool)> = registry::views()
+        .into_iter()
+        .filter(|views| views.bundle == ulb_core::registry::CORE)
+        .flat_map(|views| view_paths(&app, views.prefix))
+        .collect();
+    assert!(!commands.is_empty(), "the core registers commands");
+    assert!(!views.is_empty(), "the core registers views");
+    let mut before = Vec::new();
+    for (path, _) in &views {
+        before.push(app.get(path).acting_as(&user).await.status().as_u16());
+    }
+
+    registry::set_switch(ulb_core::registry::CORE, 0, false).await.unwrap();
+    registry::set_switch(ulb_core::registry::CORE, 7, false).await.unwrap();
+    let refusal = json!({ "status": 403, "message": "bundle `core` is switched off" });
+    let listed = tool_names(&app, &user).await;
+    for command in &commands {
+        let input = generic_input(command);
+        assert!(listed.contains(&command.name.to_owned()), "{} not listed", command.name);
+        let (status, body) = rest(&app, &user, command, &input).await;
+        assert!(
+            !(status == 403 && body.to_string().contains("switched off")),
+            "REST {}: {body}",
+            command.name
+        );
+        assert_ne!(
+            tool(&app, &user, command, &input).await,
+            (403, refusal.clone()),
+            "MCP {}",
+            command.name
+        );
+    }
+    for ((path, _), status) in views.iter().zip(before) {
+        assert_eq!(app.get(path).acting_as(&user).await.status().as_u16(), status, "{path}");
+    }
+}

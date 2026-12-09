@@ -34,6 +34,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 Always on, no switch. Only what at least two bundles need. The DocType
 engine is deliberately not in the core (D1 of
 [DocType engine](/architecture/doctypes.md)).
+Acceptance of the bundle and its abuse potential:
+[bundle core](/architecture/core.md).
 
 | Part | Requirements | Content |
 |---|---|---|
