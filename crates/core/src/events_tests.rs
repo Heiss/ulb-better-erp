@@ -356,15 +356,3 @@ fn an_external_id_is_kept_checked_and_only_for_external_sources() {
         Err(EventError::ExternalIdOnPlatform)
     );
 }
-
-#[test]
-fn a_platform_change_needs_only_artifact_actor_action_and_states() {
-    let built = NewEvent::on_platform(
-        "WI-405".parse().expect("valid ID"),
-        Actor::Account(7),
-        "status.changed",
-        Some(json!({"status": "open", "title": "A"})),
-        Some(json!({"status": "done", "title": "A"})),
-    );
-    assert_eq!(built, event());
-}

@@ -231,29 +231,6 @@ pub fn changed_fields(before: Option<&Value>, after: Option<&Value>) -> Vec<Stri
 }
 
 impl NewEvent {
-    /// A change made on the platform itself: no external time stamp and
-    /// no external ID. Bundles and tests build their events here, so a new
-    /// field of [`NewEvent`] gets its default in one place.
-    #[must_use]
-    pub fn on_platform(
-        artifact: RefId,
-        actor: Actor,
-        action: impl Into<String>,
-        before: Option<Value>,
-        after: Option<Value>,
-    ) -> Self {
-        Self {
-            artifact,
-            actor,
-            action: action.into(),
-            source: PLATFORM.to_owned(),
-            occurred_at_ms: None,
-            external_id: None,
-            before,
-            after,
-        }
-    }
-
     /// The external actor's name and the external ID: clean, and only for
     /// an external source.
     fn check_external(&self, platform: bool) -> Result<(), EventError> {

@@ -11,7 +11,7 @@ use app::roles::{Role, RoleAssignment, RolePermission};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use ulb_core::events::{Actor, NewEvent};
+use ulb_core::events::{Actor, NewEvent, PLATFORM};
 
 mod doors;
 
@@ -843,15 +843,22 @@ fn people_input(template: &str, unit: &OrgUnit) -> Value {
 
 /// `person` renamed `unit`: an event in the history of `ORG-<unit>`.
 async fn worker_changed(person: &User, unit: &OrgUnit) {
-    let artifact = format!("ORG-{}", unit.id).parse().expect("valid ID");
-    let event = NewEvent::on_platform(
-        artifact,
-        Actor::Account(person.id),
-        "name.changed",
-        Some(json!({ "name": "Before" })),
-        Some(json!({ "name": unit.name })),
-    );
+    let event = change(unit, Actor::Account(person.id), Some(json!({ "name": "Before" })));
     log::append(event).await.expect("database").expect("valid event");
+}
+
+/// A change of `ORG-<unit>` made on the platform.
+fn change(unit: &OrgUnit, actor: Actor, before: Option<Value>) -> NewEvent {
+    NewEvent {
+        artifact: format!("ORG-{}", unit.id).parse().expect("valid ID"),
+        actor,
+        action: "name.changed".to_owned(),
+        source: PLATFORM.to_owned(),
+        occurred_at_ms: None,
+        external_id: None,
+        before,
+        after: Some(json!({ "name": unit.name })),
+    }
 }
 
 #[laravel::test]
@@ -896,16 +903,9 @@ async fn the_history_names_actors_only_to_who_sees_them(app: Application) -> lar
     let colleague = member(&org.team).await?;
     let department_member = member(&org.department).await?;
     worker_changed(&org.worker, &org.team).await;
-    let artifact = format!("ORG-{}", org.team.id).parse().expect("valid ID");
-    log::append(NewEvent::on_platform(
-        artifact,
-        Actor::System,
-        "kind.changed",
-        None,
-        Some(json!(1)),
-    ))
-    .await?
-    .expect("valid event");
+    log::append(change(&org.team, Actor::System, None))
+        .await?
+        .expect("valid event");
     let input = json!({ "reference": format!("ORG-{}", org.team.id) });
     for door in DOORS {
         for (viewer, sees) in [
