@@ -47,12 +47,12 @@ pub type Fragment = (String, String);
 
 /// The changelog section of `version` released on `date` (`YYYY-MM-DD`):
 /// fragments grouped by kind, sorted by file name inside a group, one list
-/// item each.
+/// item each with its reason line (`changes::REASON_PREFIX`, CHG-01).
 ///
 /// # Errors
 ///
-/// Fails when there is no fragment, or a fragment has no known `art`; the
-/// message names the file.
+/// Fails when there is no fragment, or a fragment has no known `art` or no
+/// `warum`; the message names the file.
 pub fn section(version: &str, date: &str, fragments: &[Fragment]) -> Result<String, Vec<String>> {
     if fragments.is_empty() {
         return Err(vec![
@@ -65,12 +65,18 @@ pub fn section(version: &str, date: &str, fragments: &[Fragment]) -> Result<Stri
     let mut groups: [Vec<String>; 3] = Default::default();
     for (name, text) in sorted {
         match frontmatter::parse(text) {
-            Ok(doc) => match SECTIONS
-                .iter()
-                .position(|(kind, _)| doc.fields.get("art") == Some(kind))
-            {
-                Some(index) => groups[index].push(item(doc.body)),
-                None => problems.push(format!("{name}: art is not one of neu, geändert, behoben")),
+            Ok(doc) => match (
+                SECTIONS
+                    .iter()
+                    .position(|(kind, _)| doc.fields.get("art") == Some(kind)),
+                doc.fields
+                    .get("warum")
+                    .map(|reason| reason.trim())
+                    .filter(|reason| !reason.is_empty()),
+            ) {
+                (Some(index), Some(reason)) => groups[index].push(item(doc.body, reason)),
+                (None, _) => problems.push(format!("{name}: art is not one of neu, geändert, behoben")),
+                (_, None) => problems.push(format!("{name}: front matter needs `warum`")),
             },
             Err(error) => problems.push(format!("{name}: {error}")),
         }
@@ -92,9 +98,10 @@ pub fn section(version: &str, date: &str, fragments: &[Fragment]) -> Result<Stri
     Ok(out)
 }
 
-/// A list item: the fragment text joined into one line.
-fn item(body: &str) -> String {
-    format!("- {}\n", body.split_whitespace().collect::<Vec<_>>().join(" "))
+/// A list item: the fragment text joined into one line, then its reason.
+fn item(body: &str, reason: &str) -> String {
+    let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("- {}\n{}{}\n", line(body), crate::changes::REASON_PREFIX, line(reason))
 }
 
 /// `CHANGELOG.md` with `section` as the newest entry below the title.
@@ -132,7 +139,10 @@ mod tests {
     }
 
     fn fragment(name: &str, art: &str, body: &str) -> Fragment {
-        (name.to_owned(), format!("---\nart: {art}\n---\n\n{body}\n"))
+        (
+            name.to_owned(),
+            format!("---\nart: {art}\nwarum: Grund {name}.\n---\n\n{body}\n"),
+        )
     }
 
     #[test]
@@ -182,7 +192,7 @@ mod tests {
         ];
         assert_eq!(
             section("26.12.1", "2026-12-08", &fragments),
-            Ok("## 26.12.1 (2026-12-08)\n\n### Neu\n\n- Erstes Neues.\n- Zweites Neues.\n\n### Geändert\n\n- Anders.\n\n### Behoben\n\n- Ein Fehler ist weg.\n".to_owned())
+            Ok("## 26.12.1 (2026-12-08)\n\n### Neu\n\n- Erstes Neues.\n  Warum: Grund a-new.md.\n- Zweites Neues.\n  Warum: Grund z-new.md.\n\n### Geändert\n\n- Anders.\n  Warum: Grund m-changed.md.\n\n### Behoben\n\n- Ein Fehler ist weg.\n  Warum: Grund b-fix.md.\n".to_owned())
         );
     }
 
@@ -191,7 +201,7 @@ mod tests {
         let fragments = vec![fragment("x.md", "behoben", "Nur ein Fix.")];
         assert_eq!(
             section("26.12.2", "2026-12-09", &fragments),
-            Ok("## 26.12.2 (2026-12-09)\n\n### Behoben\n\n- Nur ein Fix.\n".to_owned())
+            Ok("## 26.12.2 (2026-12-09)\n\n### Behoben\n\n- Nur ein Fix.\n  Warum: Grund x.md.\n".to_owned())
         );
     }
 
@@ -202,11 +212,13 @@ mod tests {
             fragment("a.md", "new", "x"),
             ("b.md".to_owned(), "no front matter".to_owned()),
             fragment("c.md", "neu", "ok"),
+            ("d.md".to_owned(), "---\nart: neu\n---\nOhne Grund.\n".to_owned()),
         ];
         let problems = section("26.12.1", "2026-12-08", &bad).unwrap_err();
-        assert_eq!(problems.len(), 2);
+        assert_eq!(problems.len(), 3);
         assert!(problems[0].starts_with("a.md: "), "{problems:?}");
         assert!(problems[1].starts_with("b.md: "), "{problems:?}");
+        assert_eq!(problems[2], "d.md: front matter needs `warum`");
     }
 
     #[test]
