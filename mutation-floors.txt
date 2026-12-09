@@ -22,3 +22,5 @@ crates/core/src/v4_flag.rs 90
 crates/core/src/zone.rs 90
 # Audit trail (#12): the append-only event log is security-relevant [D].
 crates/core/src/events.rs 90
+# Production start refused without a Secure session cookie (#204).
+crates/core/src/secure_cookie.rs 90

@@ -43,6 +43,15 @@ pub fn configure() -> ApplicationBuilder {
             if let Err(problems) = config.section::<Zones>().check(zones::ZONE) {
                 panic!("{problems}");
             }
+            // A production session cookie must be Secure off loopback (#204).
+            // Same rule as `laravel::cookie` 0.2: `SESSION_SECURE_COOKIE`, else an https `APP_URL`.
+            let secure = config
+                .session
+                .secure
+                .unwrap_or_else(|| config.app.url.starts_with("https://"));
+            if let Err(problem) = ulb_core::secure_cookie::check(config.app.env.as_str(), secure, &config.app.url) {
+                panic!("{problem}");
+            }
             middleware.prepend(zones::zone_networks);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
