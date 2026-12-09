@@ -78,7 +78,7 @@ fn spaces() -> Value {
 #[tokio::test]
 async fn users_sign_in_read_and_write_and_the_run_passes() {
     let server = fake::start().await;
-    let checkout = Checkout::new(&spaces(), fake::PASSWORD);
+    let checkout = Checkout::new(&spaces(), fake::password());
     let mut args = args(&server.url, &checkout.0);
     args.json = Some(checkout.path("report.json"));
     args.markdown = Some(checkout.path("report.md"));
@@ -116,7 +116,7 @@ async fn users_sign_in_read_and_write_and_the_run_passes() {
 #[tokio::test]
 async fn a_wrong_password_signs_nobody_in_and_fails() {
     let server = fake::start().await;
-    let checkout = Checkout::new(&spaces(), "not-the-password");
+    let checkout = Checkout::new(&spaces(), &fake::wrong_password());
     let mut args = args(&server.url, &checkout.0);
     args.users = 2;
     args.duration = 0.3;
@@ -142,7 +142,7 @@ async fn timeouts_and_missing_variables_count_as_errors() {
             { "name": "spaces.show", "path": "/spaces/{space_id}" },
         ],
     });
-    let checkout = Checkout::new(&scenario, fake::PASSWORD);
+    let checkout = Checkout::new(&scenario, fake::password());
     let mut args = args(&server.url, &checkout.0);
     args.users = 1;
     args.timeout = 0.1;
@@ -171,7 +171,7 @@ async fn timeouts_and_missing_variables_count_as_errors() {
 
 #[tokio::test]
 async fn bad_input_stops_before_any_request() {
-    let checkout = Checkout::new(&spaces(), fake::PASSWORD);
+    let checkout = Checkout::new(&spaces(), fake::password());
     let base = "http://127.0.0.1:1";
 
     let mut no_users = args(base, &checkout.0);
@@ -248,7 +248,7 @@ fn command_line(base_url: &str, checkout: &Checkout, max_error_rate: &str) -> Ve
 #[tokio::test]
 async fn the_binary_prints_the_report_and_exits_with_the_verdict() {
     let server = fake::start().await;
-    let good = Checkout::new(&spaces(), fake::PASSWORD);
+    let good = Checkout::new(&spaces(), fake::password());
     let (code, stdout, _) = binary(command_line(&server.url, &good, "0")).await;
     assert_eq!(code, 0, "{stdout}");
     assert!(
@@ -256,7 +256,7 @@ async fn the_binary_prints_the_report_and_exits_with_the_verdict() {
         "{stdout}"
     );
 
-    let wrong = Checkout::new(&spaces(), "not-the-password");
+    let wrong = Checkout::new(&spaces(), &fake::wrong_password());
     let (code, stdout, _) = binary(command_line(&server.url, &wrong, "0")).await;
     assert_eq!(code, 1, "{stdout}");
     assert!(stdout.contains("**Failed:**"), "{stdout}");

@@ -13,7 +13,21 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
-pub const PASSWORD: &str = "a-long-load-password";
+/// The password the stand-in accepts: random per test process, so no
+/// password is written in the code.
+pub fn password() -> &'static str {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD.get_or_init(|| {
+        use std::hash::{BuildHasher, RandomState};
+        let state = RandomState::new();
+        format!("{:016x}{:016x}", state.hash_one(1_u8), state.hash_one(2_u8))
+    })
+}
+
+/// A password the stand-in refuses.
+pub fn wrong_password() -> String {
+    format!("{}-wrong", password())
+}
 
 #[derive(Debug, Default)]
 pub struct Counters {
@@ -134,7 +148,7 @@ async fn answer(request: &Request, counters: &Counters) -> (u16, Vec<String>, St
         ("POST", "/login") => {
             let input: serde_json::Value = serde_json::from_slice(&request.body).unwrap_or_default();
             let email = input["email"].as_str().unwrap_or_default();
-            if input["password"] == PASSWORD && email.ends_with("@example.test") {
+            if input["password"] == password() && email.ends_with("@example.test") {
                 counters.sign_ins.fetch_add(1, Ordering::Relaxed);
                 (
                     302,
