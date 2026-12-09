@@ -2,9 +2,16 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
 import { applyTheme, storedTheme } from './shell/theme';
+import { installBridge } from './ui/bridge';
+import { uiRegistry } from './ui/registry';
 
 // Before the first render, so a dark choice never flashes light (no server-side rendering).
 applyTheme(document.documentElement, storedTheme(window.localStorage));
+
+// Test environments only (okf/ai-control/ui-bridge.md): the release build drops this branch and
+// the bridge with it; CI checks the release bundle for `__ulbUi`. Before the app, so the first
+// page's navigate event is seen.
+if (import.meta.env.VITE_TEST_ENV === '1') installBridge(window, router, uiRegistry);
 
 void createInertiaApp({
     serverHead: true,

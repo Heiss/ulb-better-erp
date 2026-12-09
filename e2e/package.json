@@ -2,10 +2,16 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "test": "playwright test"
+        "test": "playwright test",
+        "driver": "node driver/main.ts",
+        "scenarios": "node driver/scenarios.ts"
     },
     "devDependencies": {
         "@axe-core/playwright": "4.14.1",
-        "@playwright/test": "1.65.2"
+        "@modelcontextprotocol/client": "2.5.0",
+        "@modelcontextprotocol/server": "2.5.0",
+        "@playwright/test": "1.65.2",
+        "web-vitals": "6.2.3",
+        "zod": "4.6.7"
     }
 }

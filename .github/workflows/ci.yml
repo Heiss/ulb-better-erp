@@ -270,6 +270,11 @@ jobs:
             - run: npm test
             - run: npm run check
             - run: npm run build
+            - name: No UI bridge in the release build (okf/ai-control/ui-bridge.md)
+              run: |
+                  if grep -rl '__ulbUi' public/build; then
+                    echo "::error::The release bundle contains the test-env UI bridge; it must only be built with VITE_TEST_ENV=1."; exit 1
+                  fi
             - run: npm audit --audit-level=high
 
     e2e:
@@ -303,7 +308,8 @@ jobs:
                       e2e/package-lock.json
             - name: Build the application
               run: |
-                  npm ci && npm run build
+                  # The test-env build carries the UI bridge (okf/ai-control/ui-bridge.md).
+                  npm ci && VITE_TEST_ENV=1 npm run build
                   cargo build --locked
             - name: Start the application on a fresh database
               run: |
@@ -320,6 +326,27 @@ jobs:
                   npm ci
                   npx playwright install --with-deps --only-shell chromium
                   npx playwright test --trace off
+            - name: UX scenarios and budgets (okf/ai-control/ux-metrics.md)
+              working-directory: e2e
+              run: |
+                  # Budgets only tighten: compare with the base's file (absent before #192 lands).
+                  base="${GITHUB_BASE_REF:-main}"
+                  git fetch --quiet --depth=1 origin "$base" || true
+                  if git show "FETCH_HEAD:e2e/ux-budgets.json" > "$RUNNER_TEMP/base-budgets.json" 2>/dev/null; then
+                    node driver/scenarios.ts --check-budgets "$RUNNER_TEMP/base-budgets.json"
+                  fi
+                  node driver/scenarios.ts --parallel 4 --repeat 2
+                  cat runs/scenarios-*/report.md >> "$GITHUB_STEP_SUMMARY"
+            - if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: ux-report
+                  path: |
+                      e2e/runs/scenarios-*/report.md
+                      e2e/runs/scenarios-*/report.json
+                      e2e/runs/scenarios-*/result.json
+                  retention-days: 14
+                  if-no-files-found: ignore
             # The V3 build (#122, okf/architecture/zones.md): the band on every kind of page,
             # behind the second factor. Same database, rebuilt fresh; only `*.v3.ts`.
             - name: Start the V3 build on a fresh database
