@@ -297,6 +297,71 @@ jobs:
                   path: e2e/playwright-report
                   retention-days: 7
 
+    # MIG-05 (okf/ops/migrations.md): the database of the last release, with
+    # demo data, upgrades to this code. Fresh migration and a second run that
+    # does nothing are in the E2E job's start step.
+    upgrade:
+        name: Migrations (upgrade from the last release)
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports: ['5432:5432']
+                options: >-
+                    --health-cmd "pg_isready -U postgres" --health-interval 5s
+                    --health-timeout 5s --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: The last release (newest CalVer tag)
+              id: release
+              run: |
+                  tag=$(git tag --list | grep -E '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$' | sort -V | tail -1 || true)
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  if [ -z "$tag" ]; then
+                    echo "::notice::No release tag yet: the upgrade test starts with the first release (MIG-05)."
+                  fi
+            - if: steps.release.outputs.tag != ''
+              run: rustup show active-toolchain || rustup toolchain install
+            - if: steps.release.outputs.tag != ''
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - name: Build the release and this code
+              if: steps.release.outputs.tag != ''
+              env:
+                  TAG: ${{ steps.release.outputs.tag }}
+              run: |
+                  git worktree add "$RUNNER_TEMP/release" "$TAG"
+                  # Its own target directory: a shared one let cargo keep the release's
+                  # binary for this code (seen locally, 2026-12-09).
+                  (cd "$RUNNER_TEMP/release" && cargo build --locked --target-dir "$RUNNER_TEMP/release-target")
+                  cp "$RUNNER_TEMP/release-target/debug/ulb-better-erp" "$RUNNER_TEMP/ulb-release"
+                  cargo build --locked
+            - name: Release migrates and seeds, this code upgrades and starts
+              if: steps.release.outputs.tag != ''
+              run: |
+                  cp .env.example .env
+                  sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" .env
+                  ./target/debug/ulb-better-erp key:generate
+                  "$RUNNER_TEMP/ulb-release" migrate --force
+                  "$RUNNER_TEMP/ulb-release" db:seed --force
+                  ./target/debug/ulb-better-erp migrate:safe
+                  # Captured first: grep -q closing the pipe early would end the command with SIGPIPE.
+                  again=$(./target/debug/ulb-better-erp migrate:safe 2>&1)
+                  echo "$again"
+                  echo "$again" | grep -q "No pending migrations found."
+                  ./target/debug/ulb-better-erp db:seed --force
+                  ./target/debug/ulb-better-erp > server.log 2>&1 &
+                  for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
+                  cat server.log; exit 1
+
     # In CI only the release pull request runs the complete mutation run.
     mutation:
         name: Mutation (release pull request)
@@ -447,7 +512,7 @@ jobs:
     gate:
         name: CI Gate
         if: always()
-        needs: [changes, docs, rust, frontend, e2e, mutation, image, security, conflicts]
+        needs: [changes, docs, rust, frontend, e2e, upgrade, mutation, image, security, conflicts]
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
