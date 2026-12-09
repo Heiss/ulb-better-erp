@@ -237,7 +237,7 @@ function ChangelogLink({ current, newest }: { current: boolean; newest: string |
     return (
         <ActionLink
             uiId="shell.changelog"
-            label={t('shell.changelog')}
+            label={dot ? `${t('shell.changelog')} ${t('shell.changelogNew')}` : t('shell.changelog')}
             href={CHANGELOG_PATH}
             aria-current={current ? 'page' : undefined}
             className={`flex items-center justify-between rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
