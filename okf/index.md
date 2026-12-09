@@ -58,6 +58,7 @@ okf_version: "0.2"
 * [Code review](/ops/code-review.md) - review with the mattpocock/skills code-review skill, findings first caught by a test
 * [Reference setup adapted](/ops/reference-setup.md) - what is taken from nova-imperium, what is changed for Rust, what is dropped
 * [Testing](/ops/testing.md) - deterministic, mutation, Playwright, load; gates and floors
+* [Load test](/ops/load-test.md) - ulb-load: scenario files per bundle, thresholds, CI smoke, how to run, measured results
 
 # Log
 

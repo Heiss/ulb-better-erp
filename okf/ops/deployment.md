@@ -81,9 +81,9 @@ Source of every **[E]**: [owner], 2026-12-08 17:13 UTC.
 * The peak memory of the demo stack is measured in CI during the seeded
   e2e run and recorded in a budget file, like `budgets.json` of the
   reference project: it may not rise without `owner-review`.
-* A smoke load test of 200 concurrent users [D] runs against this budget
-  on a GitHub-hosted standard Linux runner (4 vCPUs, 16 GB for public
-  repositories [U, to verify]).
+* The load test ([load test](/ops/load-test.md)) ran 2,000 users on one
+  4-core, 16 GB host on 2026-12-09 (p95 30 ms at 10 s think time); CI runs
+  a 20-user smoke on every pull request.
 * On one host the zones are separated by container networks and separate
   databases, not by hardware; the single host is for minimal and demo use
   only, never for real V3 data [D].
