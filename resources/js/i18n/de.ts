@@ -76,6 +76,16 @@ export const de = {
     ui: {
         busy: 'Wird gesendet …',
     },
+    error: {
+        title: 'Fehler {status}',
+        forbidden: 'Dafür fehlen Ihnen die Rechte.',
+        notFound: 'Diese Seite gibt es nicht.',
+        expired: 'Die Seite ist abgelaufen. Bitte laden Sie sie neu.',
+        tooMany: 'Zu viele Anfragen in kurzer Zeit. Bitte warten Sie einen Moment.',
+        unavailable: 'Der Dienst ist gerade nicht erreichbar. Bitte versuchen Sie es später noch einmal.',
+        other: 'Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.',
+        home: 'Zur Startseite',
+    },
     search: {
         title: 'Suche',
         prompt: 'Geben Sie links einen Suchbegriff ein.',

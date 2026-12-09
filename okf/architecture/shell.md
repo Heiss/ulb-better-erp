@@ -63,9 +63,10 @@ sources:
 * **[D]** The tab title is the German page title alone (no application
   name, which defaults to the framework's name).
 * **[D]** The skeleton's welcome page, its WebGPU terrain and images are
-  removed. The npm packages `vgpu`, `@vgpu/wgsl` and the WGSL Vite plugin
-  stay for now: removing them rewrites `package-lock.json`, a conflict
-  hotspot while four build threads run. Follow-up issue.
+  removed, and with issue #121 also the npm packages `vgpu`, `@vgpu/wgsl`,
+  the WGSL Vite plugin and the then unused override of
+  `@modelcontextprotocol/server`. `cargo xtask npm-deps` keeps unused
+  packages out ([CI](/ops/ci.md)).
 
 # Tests
 
