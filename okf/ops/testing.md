@@ -43,6 +43,23 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
 | Load | `goose`: 2,000 concurrent users on the production layout (DEP-08) [E]; 200 users as smoke on the 4-core/16 GB minimal setup (DEP-07) [D]; mixed read/chat/ticket/DocType list, 10-30 s think time [U], p95 targets [D] as budget | smoke and full on the release PR; on demand |
 | Concurrency | parallel commands on the same board/ticket; no lost update (optimistic version check) | every PR (affected crates) |
 
+# E2E isolation [D]
+
+* **One session per worker.** The setup project creates one e2e account;
+  each Playwright worker signs it in on its own (`e2e/tests/fixtures.ts`,
+  worker fixture). A session shared by parallel workers lost flashed
+  validation errors to the other worker's next page load: the form error
+  never showed (`references.spec.ts`, PR 144; 1 failure in 20 local runs
+  before, 0 in 50 after).
+* Check: specs import `test` from `./fixtures`, never from
+  `@playwright/test`; lint rule `no-restricted-imports` in `vite.config.ts`
+  (CI job "Frontend", `vp check`). A guest spec opts out with
+  `test.use({ storageState: { cookies: [], origins: [] } })`.
+* A repeat run of changed specs in CI was not added: the specs use fixed
+  seeded data (one pair of units per project), so concurrent repeats of a
+  spec collide with each other, not with the bug. [U] until specs create
+  their own data.
+
 # Gates
 
 CI Gate as the one required check; line coverage 80 % per changed file and
