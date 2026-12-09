@@ -1,7 +1,7 @@
 ---
 type: log-entry
 date: 2026-12-09T16:30
-kind: Owner input
+kind: Update
 issues: []
 ---
 
