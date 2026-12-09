@@ -17,6 +17,7 @@ mod coverage;
 mod culprit;
 mod frontmatter;
 mod image;
+mod licenses;
 mod log;
 mod mutation;
 mod mutation_files;
