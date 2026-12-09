@@ -57,8 +57,15 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     release pull request runs no mutation job (#387 there), here it does.
     Taken over as well: the nightly run and its two issues (floor missed,
     run failed before the gate).
-  * Not ported yet: the reference's culprit search for a red night
-    (`night-culprit.yml`, halving the merges since the last green night).
+  * Culprit search (`night-culprit.yml`, `cargo xtask night-culprit`,
+    port of the reference's #655): after a red scheduled run of
+    `mutation.yml` on `main`, the commits since the last green night are
+    halved; each step mutates only the files the gate named and checks
+    them against `mutation-floors.txt` of that commit; one issue (marker
+    `<!-- night-culprit -->`, label `blocks-ci`) names the pull request. It
+    only reads and reports. Changed for Rust: the reference re-runs the
+    failed unit and E2E tests; here the night runs mutation tests, so the
+    steps re-run mutation on the named files.
   * Not verified yet: run time of the 12 shards on this workspace and
     whether 12 parallel jobs plus the other jobs stay within the
     concurrency limit of the organisation's runners.
@@ -91,7 +98,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * **[D]** The same holds for a thin wrapper at a wrapper path (a module
   in `crates/xtask/src/commands/` or a `shell.rs`; `coverage::is_thin_wrapper`):
   at most 30 code lines and no `if`, `else`, `match`, `for`, `while`,
-  `loop` or `unsafe`, so only straight calls into tested code. A wrapper
+  `loop` or `unsafe` (`impl Trait for Type` is no loop), so only straight calls into tested code. A wrapper
   that grows a branch loses the exemption by itself; a short handler in
   `src/` keeps its floor, because straight code can still be wrong. Pattern lines such
   as `**/shell.rs 0` were rejected: they would also exempt a future file
