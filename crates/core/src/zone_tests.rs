@@ -158,7 +158,7 @@ fn zone_n_needs_nothing() {
 }
 
 #[test]
-fn zone_v3_needs_its_networks_and_the_address_of_n() {
+fn zone_v3_needs_its_networks_the_address_of_n_and_the_reader_token() {
     assert_eq!(
         check_settings(Zone::V3, env(&[(ALLOWED_IPS, "  ")])),
         Err(vec![
@@ -168,6 +168,10 @@ fn zone_v3_needs_its_networks_and_the_address_of_n() {
             },
             SettingError::Missing {
                 name: N_URL,
+                zone: Zone::V3
+            },
+            SettingError::Missing {
+                name: N_API_TOKEN_FILE,
                 zone: Zone::V3
             },
         ])

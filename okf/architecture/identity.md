@@ -36,11 +36,14 @@ check, #118).
   CSRF token), `PreventRequestForgery`, `rate_limit`, and social login for
   OIDC (state, PKCE, code exchange). Nothing of this is rebuilt.
 * **Account kinds [D]** (`users.kind`): `staff`, `stakeholder`,
-  `requester`. Only `staff` may hold GitLab rights
+  `requester`, `technical`. Only `staff` may hold GitLab rights
   (`AccountKind::may_hold_gitlab_rights`). Enforcing it, the technical
   GitLab account and the audit naming the person (C6) belong to gitlab-sync
   (#18), which must call this function;
   requesters never sign in; an unknown stored value reads as `requester`.
+  `technical` (#159, [zones](/architecture/zones.md)): a machine account,
+  never signs in, reaches the API with a token only and runs `GET`
+  commands only (`AccountKind::read_only`); never matched by email.
   Roles and organisation units come from their own slices; the kind is not
   a role.
 * **OIDC [D]:** one provider named `oidc`; `OIDC_AUTHORIZE_URL`,

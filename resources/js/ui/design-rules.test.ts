@@ -1,0 +1,314 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { de } from '../i18n/de';
+import { DARK_INK_FROM, LIGHT_BORDER_UP_TO, LIGHT_UP_TO, colourRoles, fixedColours } from './tokens';
+
+/**
+ * Static design rules of the web client (okf/design/). Each `it` names the rule ID it enforces.
+ * The rules read the source, so they hold on pages no browser test visits.
+ */
+const ROOT = join(__dirname, '..');
+
+function tsxFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) return tsxFiles(path);
+        return path.endsWith('.tsx') ? [path] : [];
+    });
+}
+
+/** Source without comments, so an example in a comment does not count. */
+function code(source: string): string {
+    return source
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '')
+        .replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+}
+
+/** Every string literal ('…', "…", `…` with its `${}` parts cut out), with its line. */
+function literals(source: string): { line: number; text: string }[] {
+    const found: { line: number; text: string }[] = [];
+    const pattern = /'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g;
+    for (const match of source.matchAll(pattern)) {
+        const text = (match[1] ?? match[2] ?? match[3] ?? '').replace(/\$\{[^}]*\}/g, ' ');
+        found.push({ line: source.slice(0, match.index).split('\n').length, text });
+    }
+    return found;
+}
+
+const COLOUR =
+    /^((?:[a-z0-9-]+:)*)(bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|divide(?:-[xy])?|from|via|to|accent|caret|shadow)-([a-z]+)(?:-(\d{2,3}))?(?:\/\d+)?$/;
+const ARBITRARY_COLOUR =
+    /(?:^|\s|:)(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|divide|from|via|to|accent|caret|shadow)-\[/;
+const NOT_A_COLOUR = new Set([
+    // Sizes, alignment and styles that share a prefix with colour utilities.
+    'xs',
+    'sm',
+    'base',
+    'lg',
+    'xl',
+    'left',
+    'center',
+    'right',
+    'justify',
+    'start',
+    'end',
+    'none',
+    'solid',
+    'dashed',
+    'dotted',
+    'double',
+    'clip',
+    'wrap',
+    'nowrap',
+    'balance',
+    'pretty',
+    'ellipsis',
+    'inner',
+    'fixed',
+    'local',
+    'scroll',
+    'auto',
+    'cover',
+    'contain',
+    'top',
+    'bottom',
+    'repeat',
+    'origin',
+]);
+
+interface Hit {
+    line: number;
+    rule: string;
+    what: string;
+}
+
+/** DS-COL-01..03: arbitrary colours, families outside the roles, light colours without a dark one. */
+export function colourHits(source: string): Hit[] {
+    const families = new Set<string>(Object.values(colourRoles));
+    const fixed = new Set<string>(fixedColours);
+    return literals(code(source)).flatMap(({ line, text }) => {
+        const hits: Hit[] = [];
+        if (ARBITRARY_COLOUR.test(text)) hits.push({ line, rule: 'DS-COL-01', what: 'arbitrary colour value' });
+        const tokens = text.split(/\s+/).filter(Boolean);
+        const parsed = tokens.flatMap((token) => {
+            const m = COLOUR.exec(token);
+            if (!m || NOT_A_COLOUR.has(m[3]!) || /^\d/.test(m[3]!)) return [];
+            const [, prefix = '', property = '', family = '', shade] = m;
+            if (shade === undefined && !fixed.has(family)) return [];
+            return [{ token, prefix, property: property.replace(/-.*$/, ''), family, shade: Number(shade ?? -1) }];
+        });
+        for (const colour of parsed) {
+            if (!fixed.has(colour.family) && !families.has(colour.family)) {
+                hits.push({ line, rule: 'DS-COL-02', what: `${colour.token}: family outside the colour roles` });
+            }
+            if (colour.prefix.includes('dark:')) continue;
+            const light =
+                (colour.property === 'bg' &&
+                    (colour.family === 'white' || (colour.shade >= 0 && colour.shade <= LIGHT_UP_TO))) ||
+                (colour.property === 'border' && colour.shade >= 0 && colour.shade <= LIGHT_BORDER_UP_TO) ||
+                (colour.property === 'text' && (colour.family === 'black' || colour.shade >= DARK_INK_FROM));
+            const paired = parsed.some(
+                (other) => other.prefix === `dark:${colour.prefix}` && other.property === colour.property,
+            );
+            if (light && !paired) {
+                hits.push({
+                    line,
+                    rule: 'DS-COL-03',
+                    what: `${colour.token} has no dark: counterpart in the same class list`,
+                });
+            }
+        }
+        return hits;
+    });
+}
+
+/** DS-TXT-01: visible text and accessible names come from t(), never from a literal in JSX. */
+export function literalTextHits(source: string): Hit[] {
+    const lines = code(source).split('\n');
+    const letters = /[A-Za-zÄÖÜäöüß]{2,}/;
+    return lines.flatMap((text, index) => {
+        const hits: Hit[] = [];
+        for (const match of text.matchAll(/>([^<>{}=():;]+)</g)) {
+            if (letters.test(match[1]!))
+                hits.push({ line: index + 1, rule: 'DS-TXT-01', what: `literal text "${match[1]!.trim()}"` });
+        }
+        const attribute = /\b(title|aria-label|placeholder|alt|label)="([^"]*)"/.exec(text);
+        if (attribute && letters.test(attribute[2]!)) {
+            hits.push({ line: index + 1, rule: 'DS-TXT-01', what: `literal ${attribute[1]}` });
+        }
+        // Text on a line of its own between tags.
+        const previous =
+            lines
+                .slice(0, index)
+                .reverse()
+                .find((line) => line.trim() !== '') ?? '';
+        if (/^\s*[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9 ,.!?–-]*$/.test(text) && /[^=]>\s*$/.test(previous)) {
+            hits.push({ line: index + 1, rule: 'DS-TXT-01', what: `literal text "${text.trim()}"` });
+        }
+        return hits;
+    });
+}
+
+/** DS-LAY-02: a page in the shell uses <Page> (title + one h1); a page without it sets both itself. */
+export function pageHits(source: string): Hit[] {
+    const text = code(source);
+    const inShell = /\.layout\s*=\s*\([^)]*\)\s*=>\s*<Shell>/.test(text);
+    if (inShell)
+        return /<Page\b/.test(text) ? [] : [{ line: 1, rule: 'DS-LAY-02', what: 'shell page without <Page title>' }];
+    const hits: Hit[] = [];
+    if (!/<Head\s+title=/.test(text)) hits.push({ line: 1, rule: 'DS-LAY-02', what: 'page without <Head title>' });
+    if (!/<h1\b/.test(text)) hits.push({ line: 1, rule: 'DS-LAY-02', what: 'page without <h1>' });
+    return hits;
+}
+
+/** DS-CMP-04: a dialog is a native <dialog> with a name; no ARIA-only dialog. */
+export function dialogHits(source: string): Hit[] {
+    const lines = code(source).split('\n');
+    return lines.flatMap((text, index) => {
+        if (/role=["'](dialog|alertdialog)["']/.test(text)) {
+            return [{ line: index + 1, rule: 'DS-CMP-04', what: 'ARIA dialog role; use <dialog>' }];
+        }
+        if (/<dialog\b/.test(text)) {
+            const tag = lines.slice(index, index + 8).join(' ');
+            const head = /^[\s\S]*?[^=]>/.exec(tag)?.[0] ?? tag;
+            if (!/aria-labelledby=|aria-label=/.test(head)) {
+                return [{ line: index + 1, rule: 'DS-CMP-04', what: '<dialog> without a name' }];
+            }
+        }
+        return [];
+    });
+}
+
+function leaves(node: object): string[] {
+    return Object.values(node).flatMap((value) => (typeof value === 'string' ? [value] : leaves(value as object)));
+}
+
+/** DS-TXT-03 and DS-TXT-04: the formal address and German typography in the text table. */
+export function textTableHits(texts: string[]): string[] {
+    return texts.flatMap((text) => {
+        const hits: string[] = [];
+        if (/\b(du|dich|dir|dein\w*|euch|euer\w*)\b/i.test(text)) hits.push(`DS-TXT-03 informal address: ${text}`);
+        if (text.includes('...')) hits.push(`DS-TXT-04 three dots instead of …: ${text}`);
+        if (/"/.test(text)) hits.push(`DS-TXT-04 straight quotes instead of „…“: ${text}`);
+        return hits;
+    });
+}
+
+const DESIGN = join(ROOT, '../../okf/design/components.md');
+
+/** DS-DOC-01: every component file and every exported control is described in okf/design/components.md. */
+export function undocumented(doc: string, componentFiles: string[], controls: string): string[] {
+    const names = [
+        ...componentFiles.map((path) =>
+            path
+                .split('/')
+                .pop()!
+                .replace(/\.tsx$/, ''),
+        ),
+        ...[...controls.matchAll(/^export function (\w+)/gm)].map((match) => match[1]!),
+    ];
+    return [...new Set(names)].filter((name) => !doc.includes(`\`${name}\``));
+}
+
+function report(check: (source: string) => Hit[], files: string[]): string[] {
+    return files.flatMap((path) =>
+        check(readFileSync(path, 'utf8')).map(
+            (hit) => `resources/js/${relative(ROOT, path)}:${hit.line}: ${hit.rule} ${hit.what} (okf/design/)`,
+        ),
+    );
+}
+
+describe('design rules: the checks themselves', () => {
+    it('DS-COL-01 finds arbitrary colour values', () => {
+        expect(colourHits("'bg-[#1b1b18] px-2'").map((hit) => hit.rule)).toContain('DS-COL-01');
+        expect(colourHits("'border-[#1b1b18]/20'").map((hit) => hit.rule)).toContain('DS-COL-01');
+        expect(colourHits("'w-[3rem] grid-cols-[16rem_1fr]'")).toEqual([]);
+    });
+
+    it('DS-COL-02 allows only the colour roles', () => {
+        expect(colourHits("'bg-emerald-600 dark:bg-emerald-600'").map((hit) => hit.rule)).toEqual([
+            'DS-COL-02',
+            'DS-COL-02',
+        ]);
+        expect(colourHits("'bg-sky-700 text-white text-sm text-center border-r'")).toEqual([]);
+    });
+
+    it('DS-COL-03 wants a dark counterpart for light surfaces, light borders and dark ink', () => {
+        expect(colourHits("'bg-white'").map((hit) => hit.rule)).toEqual(['DS-COL-03']);
+        expect(colourHits("'hover:bg-zinc-100 dark:bg-zinc-800'").map((hit) => hit.rule)).toEqual(['DS-COL-03']);
+        expect(colourHits("'hover:bg-zinc-100 dark:hover:bg-zinc-800'")).toEqual([]);
+        expect(colourHits("'text-red-700 dark:text-red-300 border-zinc-300 dark:border-zinc-600'")).toEqual([]);
+        expect(colourHits("'bg-red-800 text-white'")).toEqual([]);
+        expect(colourHits("`rounded ${open ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`")).toEqual([]);
+    });
+
+    it('DS-TXT-01 finds literal text and literal accessible names', () => {
+        expect(literalTextHits('<p>Hallo Welt</p>').map((hit) => hit.rule)).toEqual(['DS-TXT-01']);
+        expect(literalTextHits('<img alt="Logo" />').map((hit) => hit.rule)).toEqual(['DS-TXT-01']);
+        expect(literalTextHits('<p>\n    Hallo Welt\n</p>').map((hit) => hit.rule)).toEqual(['DS-TXT-01']);
+        expect(literalTextHits("<p>{t('home.welcome')}</p>")).toEqual([]);
+        expect(literalTextHits('<span>{a} · </span>')).toEqual([]);
+        expect(literalTextHits('const x = useState<Theme>(() => a);')).toEqual([]);
+        expect(literalTextHits('<p aria-labelledby="raeume">')).toEqual([]);
+    });
+
+    it('DS-LAY-02 wants a title and one h1 per page', () => {
+        expect(pageHits('X.layout = (page: ReactNode) => <Shell>{page}</Shell>; <Page title={a}>')).toEqual([]);
+        expect(pageHits('X.layout = (page: ReactNode) => <Shell>{page}</Shell>;')).toHaveLength(1);
+        expect(pageHits('<Head title={a} /><h1>{a}</h1>')).toEqual([]);
+        expect(pageHits('<main />')).toHaveLength(2);
+    });
+});
+
+describe('design rules: more checks', () => {
+    it('DS-CMP-04 wants a named native dialog', () => {
+        expect(dialogHits('<div role="dialog">').map((hit) => hit.rule)).toEqual(['DS-CMP-04']);
+        expect(dialogHits('<dialog\n    ref={d}\n    className="m-auto"\n>')).toHaveLength(1);
+        expect(dialogHits('<dialog\n    ref={d}\n    aria-labelledby="x"\n>')).toEqual([]);
+        expect(dialogHits('<dialog\n    onClose={() => x()}\n    aria-labelledby="x"\n>')).toEqual([]);
+    });
+
+    it('DS-TXT-03 and DS-TXT-04 find informal address and plain typography', () => {
+        expect(textTableHits(['Hast du Zeit?', 'Laden...', 'Ein "Test"'])).toHaveLength(3);
+        expect(textTableHits(['Suchen …', 'Keine Treffer für „{query}“.', 'Durchsuchen'])).toEqual([]);
+    });
+
+    it('DS-DOC-01 finds components missing from the design pages', () => {
+        expect(
+            undocumented('`Shell` and `ActionButton`', ['a/Shell.tsx', 'a/Badge.tsx'], 'export function ActionButton'),
+        ).toEqual(['Badge']);
+    });
+});
+
+describe('design rules: the web client', () => {
+    const files = tsxFiles(ROOT);
+
+    it('DS-COL-01..03 colours come from the roles and work in light and dark', () => {
+        expect(report(colourHits, files)).toEqual([]);
+    });
+
+    it('DS-TXT-01 no literal text in components', () => {
+        expect(report(literalTextHits, files)).toEqual([]);
+    });
+
+    it('DS-CMP-04 dialogs are native and named', () => {
+        expect(report(dialogHits, files)).toEqual([]);
+    });
+
+    it('DS-TXT-03 and DS-TXT-04 the text table uses "Sie" and German typography', () => {
+        expect(textTableHits(leaves(de))).toEqual([]);
+    });
+
+    it('DS-DOC-01 every component is on the design pages', () => {
+        const components = ['ui', 'shell', 'references'].flatMap((dir) => tsxFiles(join(ROOT, dir)));
+        const controls = readFileSync(join(ROOT, 'ui/controls.tsx'), 'utf8');
+        expect(undocumented(readFileSync(DESIGN, 'utf8'), components, controls)).toEqual([]);
+    });
+
+    it('DS-LAY-02 every page has a German tab title and one h1', () => {
+        expect(report(pageHits, tsxFiles(join(ROOT, 'pages')))).toEqual([]);
+    });
+});

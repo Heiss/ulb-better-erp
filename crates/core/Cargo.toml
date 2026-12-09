@@ -11,6 +11,7 @@ license.workspace = true
 # Second factor of zone V3 (RFC 6238); the versions Laravel already builds.
 hmac = "0.13"
 sha1 = "0.11"
+sha2 = "0.11"
 serde_json.workspace = true
 thiserror.workspace = true
 

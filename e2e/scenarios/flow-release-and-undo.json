@@ -1,0 +1,52 @@
+{
+    "name": "flow-release-and-undo",
+    "goal": "A flow admin sees why a changed flow cannot run yet, follows the release, and undoes a faulty run.",
+    "goals": [
+        "Open the flow in the designer",
+        "See the disabled release with its reason",
+        "Open the last run and undo it"
+    ],
+    "requirements": ["AUT-05", "AUT-08", "AUT-09", "AUT-12"],
+    "status": "pending",
+    "pendingOn": [82, 83, 84],
+    "persona": "flow-admin",
+    "optimalSteps": 3,
+    "pagesNeeded": 2,
+    "steps": [
+        {
+            "navigate": "/automation/flows/ticket-triage"
+        },
+        {
+            "expect": {
+                "page": "automation/Flow",
+                "action": {
+                    "id": "automation.release",
+                    "enabled": false
+                }
+            }
+        },
+        {
+            "press": "automation.runs"
+        },
+        {
+            "expect": {
+                "page": "automation/Runs",
+                "action": {
+                    "id": "automation.undo:run-7",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "automation.undo:run-7"
+        },
+        {
+            "expect": {
+                "message": {
+                    "kind": "status",
+                    "text": "Lauf rückgängig gemacht."
+                }
+            }
+        }
+    ]
+}

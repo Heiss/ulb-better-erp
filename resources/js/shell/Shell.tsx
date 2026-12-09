@@ -138,15 +138,18 @@ function Navigation() {
                     defaultValue={query}
                     placeholder={t('shell.searchPlaceholder')}
                     maxLength={200}
-                    className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 placeholder:text-zinc-600 dark:border-zinc-600 dark:bg-zinc-900 dark:placeholder:text-zinc-400"
+                    className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 placeholder:text-zinc-600 dark:border-zinc-600 dark:bg-zinc-900 dark:placeholder:text-zinc-400"
                 />
-                {/* Enter submits; the button gives screen readers and the AI bridge a named action. */}
+                {/* Visible, not screen-reader-only: a pointer must be able to start the search too
+                    (UX scenario "search" found the hidden button covered, 2026-12-09). */}
                 <ActionButton
                     uiId="shell.search-submit"
                     label={t('shell.searchSubmit')}
                     type="submit"
-                    className="sr-only"
-                />
+                    className="ml-1 shrink-0 rounded-md border border-zinc-300 px-2 hover:bg-zinc-200 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                >
+                    <span aria-hidden="true">⌕</span>
+                </ActionButton>
             </form>
             {navigation.map((entry) => {
                 const current = path === entry.href;
@@ -245,7 +248,7 @@ function ThemeSwitch() {
                 className={`relative h-5 w-9 rounded-full transition ${dark ? 'bg-sky-600' : 'bg-zinc-400'}`}
             >
                 <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${dark ? 'left-4.5' : 'left-0.5'}`}
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition dark:bg-white ${dark ? 'left-4.5' : 'left-0.5'}`}
                 />
             </span>
         </ActionButton>

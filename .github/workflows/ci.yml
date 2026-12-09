@@ -126,6 +126,8 @@ jobs:
               run: |
                   git ls-files > tracked.txt
                   cargo xtask conflict-markers tracked.txt
+            - name: Every npm dependency and override is used
+              run: cargo xtask npm-deps tracked.txt
             - name: Labels of the pull request, read live
               id: labels
               if: github.event_name != 'push'
@@ -270,7 +272,15 @@ jobs:
             - run: npm test
             - run: npm run check
             - run: npm run build
+            - name: No UI bridge in the release build (okf/ai-control/ui-bridge.md)
+              run: |
+                  if grep -rl '__ulbUi' public/build; then
+                    echo "::error::The release bundle contains the test-env UI bridge; it must only be built with VITE_TEST_ENV=1."; exit 1
+                  fi
             - run: npm audit --audit-level=high
+            # Licences of the npm production dependencies against the allow list of deny.toml (#183).
+            - run: rustup show active-toolchain || rustup toolchain install
+            - run: cargo xtask npm-licenses
 
     e2e:
         name: E2E (Playwright)
@@ -303,7 +313,8 @@ jobs:
                       e2e/package-lock.json
             - name: Build the application
               run: |
-                  npm ci && npm run build
+                  # The test-env build carries the UI bridge (okf/ai-control/ui-bridge.md).
+                  npm ci && VITE_TEST_ENV=1 npm run build
                   cargo build --locked
             - name: Start the application on a fresh database
               run: |
@@ -320,12 +331,34 @@ jobs:
                   npm ci
                   npx playwright install --with-deps --only-shell chromium
                   npx playwright test --trace off
+            - name: UX scenarios and budgets (okf/ai-control/ux-metrics.md)
+              working-directory: e2e
+              run: |
+                  # Budgets only tighten: compare with the base's file (absent before #192 lands).
+                  base="${GITHUB_BASE_REF:-main}"
+                  git fetch --quiet --depth=1 origin "$base" || true
+                  if git show "FETCH_HEAD:e2e/ux-budgets.json" > "$RUNNER_TEMP/base-budgets.json" 2>/dev/null; then
+                    node driver/scenarios.ts --check-budgets "$RUNNER_TEMP/base-budgets.json"
+                  fi
+                  node driver/scenarios.ts --parallel 4 --repeat 2
+                  cat runs/scenarios-*/report.md >> "$GITHUB_STEP_SUMMARY"
+            - if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: ux-report
+                  path: |
+                      e2e/runs/scenarios-*/report.md
+                      e2e/runs/scenarios-*/report.json
+                      e2e/runs/scenarios-*/result.json
+                  retention-days: 14
+                  if-no-files-found: ignore
             # The V3 build (#122, okf/architecture/zones.md): the band on every kind of page,
             # behind the second factor. Same database, rebuilt fresh; only `*.v3.ts`.
             - name: Start the V3 build on a fresh database
               env:
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: |
                   # Stop the N build and wait until it is gone, so /up answers from V3.
                   pkill -f target/debug/ulb-better-erp || true
@@ -341,6 +374,7 @@ jobs:
                   ZONE: v3
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: npx playwright test --trace off
             - if: failure()
               run: cat server.log server-v3.log 2> /dev/null || true
@@ -409,11 +443,11 @@ jobs:
                   done
             - name: No shell in the images, the CLI answers
               run: |
-                  # Each zone starts only with its own settings: none in N, the networks and N's address in V3.
+                  # Each zone starts only with its own settings: none in N; in V3 the networks, N's address and N's token (#159).
                   for image in ulb-better-erp:ci ulb-better-erp-v3:ci; do
                     zone_env=()
                     if [ "$image" = ulb-better-erp-v3:ci ]; then
-                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000)
+                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000 -e ZONE_N_API_TOKEN_FILE=/run/secrets/n_api_token -v "$PWD/tests/fixtures/zone-n-api-token:/run/secrets/n_api_token:ro")
                     fi
                     if docker run --rm --entrypoint /bin/sh "$image" -c true; then
                       echo "::error::$image contains /bin/sh"; exit 1
@@ -540,7 +574,7 @@ jobs:
             - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
               with:
                   tool: cargo-deny
-            - run: cargo deny check advisories bans sources
+            - run: cargo deny check advisories bans sources licenses
 
     conflicts:
         name: Merge conflicts

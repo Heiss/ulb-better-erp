@@ -12,6 +12,7 @@ okf_version: "0.2"
 * [Requirements map](/requirements/map.md) - every module of the requirements file mapped to a bundle, with its status
 * [Scope of 2026-12-08](/requirements/scope-2026-12-08.md) - what the owner added: Rust, Jira/Confluence/SAP alternative, GitLab as development platform, mail ticketing like Stalwart, MCP, test environment, thousands of users
 * [ERP scope](/requirements/erp-scope.md) - owner decisions on the ERP scope: PostgreSQL, GitLab as store of work items, own Exchange and SMTP, new bundles, organisation units
+* [Flexible Kanban boards](/requirements/flexible-boards.md) - owner requirement of 2026-12-09: columns and lanes from any field or DocType field, automatic and manual columns, rule columns, drag runs Jira-like transitions
 * [Conflicts and gaps](/requirements/conflicts.md) - where the requirements file and the new scope disagree, and what is missing
 
 # Architecture
@@ -35,6 +36,10 @@ okf_version: "0.2"
 * [Spaces](/architecture/spaces.md) - one space per team, services as sections, class of a space, slots that bundles fill, navigation
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 * [Changelog with reasons](/architecture/changelog.md) - in-app view "Änderungen", fragment schema with the mandatory reason "warum", REST and MCP
+
+# Design system
+
+* [Design system](/design/index.md) - UI and UX rules element by element, each with its deterministic check, UX metrics and scenarios
 
 # AI control
 
