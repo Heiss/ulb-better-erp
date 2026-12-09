@@ -5,6 +5,9 @@ import { parseArgs } from 'node:util';
 import { Driver } from './actors.ts';
 import { SCENARIOS, loadScenarios, runAll, runnable, writeResults } from './run.ts';
 import { type Budgets, loosened, markdown, scenarioReport } from './metrics.ts';
+import { fileFindings } from './file-findings.ts';
+import { findings } from './findings.ts';
+import type { RunResult } from './run.ts';
 import { fromJournal } from './scenario.ts';
 
 // `npm --prefix e2e run scenarios -- [--parallel N] [--repeat K] [filter]`
@@ -20,6 +23,8 @@ const { values, positionals } = parseArgs({
         goal: { type: 'string' },
         budgets: { type: 'string', default: new URL('../ux-budgets.json', import.meta.url).pathname },
         'check-budgets': { type: 'string' },
+        findings: { type: 'string' },
+        file: { type: 'boolean', default: false },
     },
 });
 
@@ -30,6 +35,15 @@ if (values['check-budgets'] !== undefined) {
     const worse = loosened(JSON.parse(readFileSync(values['check-budgets'], 'utf8')) as Budgets, budgets);
     for (const line of worse) console.log(`::error::ux-budgets.json loosened ${line}; loosening needs the owner`);
     process.exitCode = worse.length === 0 ? 0 : 1;
+} else if (values.findings !== undefined) {
+    // `--findings runs/<run>`: the findings of a finished run; `--file` creates or updates issues.
+    const dir = values.findings;
+    const results = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')) as RunResult[];
+    const reports = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as Parameters<typeof findings>[0];
+    const found = findings(reports, results);
+    for (const finding of found) console.log(`${finding.fingerprint} ${finding.title}`);
+    if (values.file) for (const line of fileFindings(found, dir.split('/').filter(Boolean).at(-1)!)) console.log(line);
+    else console.log(`${found.length} findings; --file creates or updates the issues`);
 } else if (values['from-journal'] !== undefined) {
     if (values.name === undefined || values.goal === undefined)
         throw new Error('--from-journal needs --name and --goal');

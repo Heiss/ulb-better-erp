@@ -87,7 +87,15 @@ says so instead of guessing; KLM is a model, not a measurement of people.
 
 # How conclusions become work (AIC-07)
 
-A broken budget or failed scenario becomes a finding with a stable
-fingerprint (scenario + metric + step); `#193` files it as a sanitised
-issue labelled `ai-finding` (AC-Q5). Claude reads the report, decides the
-fix and writes the issue's user story; the queue orders it.
+A failed run, a broken budget or a serious/critical axe rule becomes a
+finding with a stable fingerprint (failed run: scenario + step + code;
+budget: scenario + metric; axe: page + rule), `e2e/driver/findings.ts`.
+`npm --prefix e2e run scenarios -- --findings runs/<run> [--file]` lists
+them; `--file` creates an issue labelled `ai-finding`, `follow-up`,
+`domain:ui` per new fingerprint and comments on an open one that
+reproduces again. **[D]** The tool never closes an issue; it prints "no
+longer reproduced" and Claude closes after checking. Issue bodies hold
+IDs, codes and numbers only, never app text (AC-Q5; test
+`e2e/tests/findings.spec.ts` "no app text ever enters an issue body").
+Claude then reads the report, adds the cause and the user story, and the
+queue orders the issue.
