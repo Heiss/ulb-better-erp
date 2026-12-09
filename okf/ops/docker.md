@@ -78,7 +78,7 @@ sources:
   subnet (`ULB_N_PROXY_IP`, default `172.30.230.10` in `ULB_N_SUBNET`
   `172.30.230.0/24`), and the app services get exactly that address as
   `TRUSTED_PROXIES` from the same variable (Z11 in
-  [zones](/architecture/zones.md)). Caddy replaces any `X-Forwarded-For` of
+  [zone network](/architecture/zones-network.md)). Caddy replaces any `X-Forwarded-For` of
   its clients with the address it sees, so a forged header is dropped
   twice: by the proxy, and by the app for every peer that is not the proxy.
   Docker hands out container addresses only from `ip_range`

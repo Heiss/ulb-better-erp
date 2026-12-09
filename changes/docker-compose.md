@@ -1,9 +1,9 @@
 ---
 art: neu
-warum: Die Plattform soll sich mit einem Befehl starten lassen, auch auf einem Rechner mit höchstens 16 GB Arbeitsspeicher; der geschützte Bereich V3 braucht ein eigenes, abgeschottetes Netz.
+warum: Die Plattform soll sich mit einem Befehl starten lassen, auch auf einem Rechner mit höchstens 16 GB Arbeitsspeicher.
 ---
 
-`docker compose up` startet die Plattform vollständig, Geheimnisse
-entstehen beim ersten Start. `--env-file demo.env` startet eine Demo mit
-Demodaten, `--profile v3` zusätzlich den geschützten Bereich V3 mit eigener
-Datenbank und eigenem Netz.
+Die Plattform startet mit `docker compose up` vollständig: Datenbank,
+Anwendung und Hintergrundaufgaben, Geheimnisse werden beim ersten Start
+erzeugt. Mit `docker compose --env-file demo.env up` startet eine Demo-Instanz mit
+Demodaten.
