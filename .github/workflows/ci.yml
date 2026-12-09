@@ -275,7 +275,10 @@ jobs:
                   ./target/debug/ulb-better-erp migrate:safe > migrate-2.log 2>&1
                   wait $!
                   cat migrate-1.log migrate-2.log
-                  ./target/debug/ulb-better-erp migrate:safe | grep -q "No pending migrations found."
+                  # Captured first: grep -q closing the pipe early would end the command with SIGPIPE.
+                  again=$(./target/debug/ulb-better-erp migrate:safe)
+                  echo "$again"
+                  echo "$again" | grep -q "No pending migrations found."
                   ./target/debug/ulb-better-erp > server.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
                   cat server.log; exit 1
