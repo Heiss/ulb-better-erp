@@ -332,6 +332,31 @@ jobs:
                   if docker run --rm ulb-better-erp:ci healthcheck; then
                     echo "::error::healthcheck passed without a server"; exit 1
                   fi
+            - name: Every Compose service has a memory limit, within the budget
+              run: |
+                  docker compose --profile demo config --format json > compose.json
+                  cargo xtask compose-limits compose.json budgets.json
+            - name: Compose smoke, minimal then demo twice (seed runs again)
+              env:
+                  ULB_IMAGE: ulb-better-erp:ci
+              run: |
+                  for env_file in "" demo.env demo.env; do
+                    args=${env_file:+--env-file $env_file}
+                    echo "::group::docker compose $args up"
+                    docker compose $args up -d --no-build
+                    for _ in $(seq 1 60); do
+                      docker compose $args ps -a --format json > ps.json
+                      cargo xtask compose-state ps.json 2> /dev/null && break
+                      sleep 2
+                    done
+                    cargo xtask compose-state ps.json
+                    curl -fsS http://127.0.0.1:8000/up
+                    docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+                    docker compose $args down
+                    echo "::endgroup::"
+                  done
+            - if: failure()
+              run: docker compose --env-file demo.env logs --no-color
 
     security:
         name: Secrets and dependencies

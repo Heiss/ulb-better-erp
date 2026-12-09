@@ -1,0 +1,117 @@
+# ULB-BETTER-ERP, single host (okf/ops/docker.md).
+#   docker compose up -d                  minimal setup, ready to use
+#   docker compose --env-file demo.env up -d   demo instance: demo data, local accounts
+# Settings come from environment variables or a `.env` file next to this
+# file; secrets are files in the volume `secrets`, written once by
+# `ulb secrets:init` and never printed.
+
+name: ulb
+
+x-app: &app
+    image: ${ULB_IMAGE:-ulb-better-erp:local}
+    build: .
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+        APP_ENV: ${APP_ENV:-production}
+        APP_URL: ${APP_URL:-http://localhost:8000}
+        # Local passwords only in the demo (demo.env); the app refuses them in production.
+        AUTH_LOCAL_ACCOUNTS: ${AUTH_LOCAL_ACCOUNTS:-false}
+        # Single sign-on: passed through only when set (all three URLs or none).
+        OIDC_AUTHORIZE_URL:
+        OIDC_TOKEN_URL:
+        OIDC_USERINFO_URL:
+        OIDC_CLIENT_ID:
+        APP_KEY_FILE: /run/ulb-secrets/app_key
+        DATABASE_URL_FILE: /run/ulb-secrets/database_url
+        DB_CONNECTION: postgres
+        LOG_LEVEL: ${LOG_LEVEL:-info}
+        SESSION_DRIVER: database
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+        MAIL_MAILER: ${MAIL_MAILER:-log}
+    volumes:
+        - secrets:/run/ulb-secrets:ro
+    tmpfs:
+        - /app/storage/framework:uid=65532,gid=65532
+        - /app/storage/logs:uid=65532,gid=65532
+
+services:
+    secrets:
+        <<: *app
+        command: [secrets:init, --dir, /run/ulb-secrets, --db-host, db, --db-name, ulb]
+        volumes:
+            - secrets:/run/ulb-secrets
+        environment: {}
+        network_mode: none
+        healthcheck: { disable: true }
+        restart: 'no'
+        deploy: { resources: { limits: { memory: 64m } } }
+
+    db:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_USER: ulb
+            POSTGRES_DB: ulb
+            POSTGRES_PASSWORD_FILE: /run/ulb-secrets/db_password
+        volumes:
+            - secrets:/run/ulb-secrets:ro
+            - db:/var/lib/postgresql
+        healthcheck:
+            test: [CMD, pg_isready, -U, ulb, -d, ulb]
+            interval: 2s
+            timeout: 5s
+            retries: 30
+        depends_on:
+            secrets: { condition: service_completed_successfully }
+        restart: unless-stopped
+        shm_size: 128m
+        deploy: { resources: { limits: { memory: 1g } } }
+
+    migrate:
+        <<: *app
+        command: [migrate, --force]
+        healthcheck: { disable: true }
+        restart: 'no'
+        depends_on:
+            db: { condition: service_healthy }
+        deploy: { resources: { limits: { memory: 128m } } }
+
+    app:
+        <<: *app
+        ports:
+            - ${ULB_PORT:-8000}:8000
+        depends_on:
+            migrate: { condition: service_completed_successfully }
+        restart: unless-stopped
+        deploy: { resources: { limits: { memory: 512m } } }
+
+    worker:
+        <<: *app
+        command: [queue:work]
+        # The image's health check asks the HTTP server, which the worker does not run.
+        healthcheck: { disable: true }
+        depends_on:
+            migrate: { condition: service_completed_successfully }
+        restart: unless-stopped
+        deploy: { resources: { limits: { memory: 256m } } }
+
+    seed:
+        <<: *app
+        profiles: [demo]
+        command: [db:seed, --force]
+        healthcheck: { disable: true }
+        restart: 'no'
+        depends_on:
+            migrate: { condition: service_completed_successfully }
+        deploy: { resources: { limits: { memory: 128m } } }
+
+volumes:
+    secrets:
+    db:
+
+networks:
+    # Zone N (okf/architecture/zones.md); zone V3 gets its own network and database.
+    default:
+        name: ulb-zone-n
