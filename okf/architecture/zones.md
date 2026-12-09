@@ -72,6 +72,46 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   lower, and lowering to V1 is the reviewer's audited decision. Every step returns an `AuditEvent` that the caller stores with
   the framework's time. Storage, the button and the Playwright test follow
   once an artifact bundle and roles exist (follow-up issue).
+* **Built (#116) [D]** (decided by Claude under the owner's delegation,
+  overridable): the flag is stored per artifact ID in `v4_flags` (one row
+  while flagged or deleted; lowering removes it), application module
+  `src/v4_flags/`. Every step is kept with its actor and Laravel's clock
+  in the append-only `v4_flag_audits` (no command reads it; the review list does not name the flagger either, so flagging stays anonymous) and
+  appended to the artifact's event log (`v4.flagged`, `v4.lowered`,
+  `v4.deleted`); the history names the reviewer's decisions but logs a
+  flag as the platform's step, so viewers of the artifact do not learn
+  who flagged. Enforcement is central: `references::resolve` drops
+  hidden numbers before a type's resolver runs, so badges, the references
+  page, links and histories of every type hide a flagged artifact; list
+  and detail queries of a type call `v4_flags::hidden`. Org units: a
+  flag hides the unit and its whole subtree (`org::hidden_by_flag`) in
+  badges, `org.units.index`, every `/api/org/units/{id}` command, as a
+  new parent (404) and as the team name of a space (`null`).
+  * Review role = permission key `core.v4.review`, root-only; a reviewer
+    holds it on the root unit (`roles:bootstrap` gives it to the
+    administration).
+  * Flagging needs sight of the artifact (else 404, the same as hidden);
+    a second flag: 404 for non-reviewers (they no longer see it), 409 for
+    the reviewer. The root unit cannot be flagged (422): it would hide
+    the whole organisation.
+  * Lowering offers only classes the zone admits and not above the
+    type's class (`FlagState::lower_choices`); the chosen class is
+    recorded in the event. A per-artifact class column is the type's
+    part, once a type stores one [U].
+  * "Delete" keeps a tombstone row: hidden for everyone, reviewer
+    included. Removing the artifact's own data is the type's part (hook
+    per artifact type, follow-up) [U].
+  * The review list shows the badge only if the reviewer sees the
+    artifact under its normal rules; else the ID and "Inhalt für Sie
+    nicht sichtbar" [D] (narrow variant, decided by Claude under
+    delegation 2026-12-09; the owner may widen it).
+  * Web: button "möglicherweise V4" (`resources/js/v4/FlagButton.tsx`,
+    two clicks, no browser dialog, UI registry controls) appears on every
+    page that passes `v4Reference` to `shell/Page`: the references page
+    now, each bundle's artifact pages later. The
+    review page is `/v4-flags` (no navigation entry yet).
+  * REST and MCP: `v4.flags.index`, `v4.flags.store`, `v4.flags.delete`,
+    `v4.flags.lower` (`/api/v4-flags`).
 
 # Design [D]
 

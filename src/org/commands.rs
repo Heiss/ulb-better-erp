@@ -29,8 +29,22 @@ fn unit() -> Value {
     schema(json!({ "org_unit": id() }), &["org_unit"])
 }
 
+/// The unit of the call; `404` also for a unit hidden by a flag
+/// "möglicherweise V4" (#116).
 async fn load_unit(call: &Call) -> laravel::Result<OrgUnit> {
-    OrgUnit::find_or_fail(call.id("org_unit")?).await
+    let id = call.id("org_unit")?;
+    refuse_hidden(call, Some(id)).await?;
+    OrgUnit::find_or_fail(id).await
+}
+
+/// `404` when `unit` is hidden from the caller by a flag (#116), so a
+/// hidden unit can neither be read nor used as a new parent.
+async fn refuse_hidden(call: &Call, unit: Option<u64>) -> laravel::Result<()> {
+    let Some(unit) = unit else { return Ok(()) };
+    if super::hidden_by_flag(call.user.id).await?.contains(&unit) {
+        return Err(laravel::abort_with(404, "no organisation unit with this id"));
+    }
+    Ok(())
 }
 
 inventory::submit! {
@@ -71,8 +85,18 @@ inventory::submit! {
         input_schema: none, run: units_index,
     }
 }
-fn units_index(_call: Call) -> CommandFuture {
-    Box::pin(async move { to_json(handlers::units_index().await?) })
+fn units_index(call: Call) -> CommandFuture {
+    Box::pin(async move {
+        let units = handlers::units_index().await?;
+        // Units flagged "möglicherweise V4" and their subtrees are hidden (#116).
+        let hidden = super::hidden_by_flag(call.user.id).await?;
+        to_json(
+            units
+                .into_iter()
+                .filter(|unit| !hidden.contains(&unit.id))
+                .collect::<Vec<_>>(),
+        )
+    })
 }
 
 inventory::submit! {
@@ -88,6 +112,7 @@ inventory::submit! {
 fn units_store(call: Call) -> CommandFuture {
     Box::pin(async move {
         let input: NewUnit = call.valid().await?;
+        refuse_hidden(&call, Some(input.parent_id)).await?;
         to_json(handlers::units_store(call.user, input).await?)
     })
 }
@@ -116,6 +141,7 @@ inventory::submit! {
 fn units_update(call: Call) -> CommandFuture {
     Box::pin(async move {
         let org_unit = load_unit(&call).await?;
+        refuse_hidden(&call, call.input.get("parent_id").and_then(Value::as_u64)).await?;
         let input: EditUnit = call.valid().await?;
         to_json(handlers::units_update(call.user, org_unit, input).await?)
     })

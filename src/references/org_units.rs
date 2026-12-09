@@ -21,10 +21,10 @@ inventory::submit! {
 
 fn resolve(lookup: Lookup) -> ResolveFuture {
     Box::pin(async move {
-        let units = OrgUnit::query()
-            .filter(OrgUnit::id.is_in(&lookup.numbers))
-            .get()
-            .await?;
+        // A unit below one flagged "möglicherweise V4" is hidden with it (#116).
+        let hidden = crate::org::hidden_by_flag(lookup.user_id).await?;
+        let numbers: Vec<u64> = lookup.numbers.into_iter().filter(|n| !hidden.contains(n)).collect();
+        let units = OrgUnit::query().filter(OrgUnit::id.is_in(&numbers)).get().await?;
         let kinds = OrgUnitKind::all().await?;
         Ok(units
             .into_iter()
