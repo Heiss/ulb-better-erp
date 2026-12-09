@@ -144,6 +144,76 @@ impl FlagState {
     }
 }
 
+/// Stored value of [`FlagState::Flagged`]; [`FlagState::Clear`] has no row.
+const STORED_FLAGGED: &str = "flagged";
+/// Stored value of [`FlagState::Deleted`].
+const STORED_DELETED: &str = "deleted";
+
+impl FlagState {
+    /// The stored value of the state; `None` for [`FlagState::Clear`],
+    /// which keeps no row.
+    #[must_use]
+    pub const fn stored(self) -> Option<&'static str> {
+        match self {
+            Self::Clear => None,
+            Self::Flagged { .. } => Some(STORED_FLAGGED),
+            Self::Deleted => Some(STORED_DELETED),
+        }
+    }
+
+    /// The state of a stored row; an unknown value counts as
+    /// [`FlagState::Deleted`], so a damaged row hides the artifact rather
+    /// than showing it.
+    #[must_use]
+    pub fn from_stored(state: &str, flagged_by: ActorId) -> Self {
+        if state == STORED_FLAGGED {
+            Self::Flagged { by: flagged_by }
+        } else {
+            Self::Deleted
+        }
+    }
+
+    /// The classes a reviewer may lower an artifact of a type whose
+    /// highest class is `type_class` to, in `zone`: admitted by the zone
+    /// and not above the type's class, from open to shielded.
+    #[must_use]
+    pub fn lower_choices(type_class: InformationClass, zone: Zone) -> Vec<InformationClass> {
+        InformationClass::ALL
+            .into_iter()
+            .filter(|class| *class <= type_class && zone.admits(*class))
+            .collect()
+    }
+}
+
+impl AuditEvent {
+    /// The action key of the event log (`ulb_core::events`).
+    #[must_use]
+    pub const fn action(self) -> &'static str {
+        match self {
+            Self::Flagged { .. } => "v4.flagged",
+            Self::Deleted { .. } => "v4.deleted",
+            Self::Lowered { .. } => "v4.lowered",
+        }
+    }
+
+    /// The account that acted.
+    #[must_use]
+    pub const fn actor(self) -> ActorId {
+        match self {
+            Self::Flagged { by } | Self::Deleted { by } | Self::Lowered { by, .. } => by,
+        }
+    }
+
+    /// The class the reviewer lowered to, if this is a lowering.
+    #[must_use]
+    pub const fn lowered_to(self) -> Option<InformationClass> {
+        match self {
+            Self::Lowered { to, .. } => Some(to),
+            Self::Flagged { .. } | Self::Deleted { .. } => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AuditEvent, FlagError, FlagState, Viewer};
@@ -237,5 +307,49 @@ mod tests {
                 Err(FlagError::NotFlagged)
             );
         }
+    }
+
+    #[test]
+    fn each_state_is_stored_and_read_back() {
+        assert_eq!(FlagState::Clear.stored(), None);
+        let flagged = FlagState::Flagged { by: 7 };
+        assert_eq!(flagged.stored(), Some("flagged"));
+        assert_eq!(FlagState::from_stored("flagged", 7), flagged);
+        assert_eq!(FlagState::Deleted.stored(), Some("deleted"));
+        assert_eq!(FlagState::from_stored("deleted", 7), FlagState::Deleted);
+        assert_eq!(
+            FlagState::from_stored("damaged", 7),
+            FlagState::Deleted,
+            "an unknown value hides the artifact"
+        );
+    }
+
+    #[test]
+    fn the_reviewer_lowers_only_to_classes_of_the_type_and_the_zone() {
+        use InformationClass::{V1, V2, V3, V4};
+        assert_eq!(FlagState::lower_choices(V2, Zone::N), vec![V1, V2]);
+        assert_eq!(FlagState::lower_choices(V1, Zone::N), vec![V1]);
+        assert_eq!(FlagState::lower_choices(V3, Zone::N), vec![V1, V2]);
+        assert_eq!(FlagState::lower_choices(V3, Zone::V3), vec![V1, V2, V3]);
+        assert_eq!(FlagState::lower_choices(V4, Zone::V3), vec![V1, V2, V3]);
+    }
+
+    #[test]
+    fn each_audit_event_names_its_action_actor_and_class() {
+        let flagged = AuditEvent::Flagged { by: 7 };
+        let deleted = AuditEvent::Deleted { by: 8 };
+        let lowered = AuditEvent::Lowered {
+            by: 9,
+            to: InformationClass::V1,
+        };
+        assert_eq!(
+            [flagged.action(), deleted.action(), lowered.action()],
+            ["v4.flagged", "v4.deleted", "v4.lowered"]
+        );
+        assert_eq!([flagged.actor(), deleted.actor(), lowered.actor()], [7, 8, 9]);
+        assert_eq!(
+            [flagged.lowered_to(), deleted.lowered_to(), lowered.lowered_to()],
+            [None, None, Some(InformationClass::V1)]
+        );
     }
 }

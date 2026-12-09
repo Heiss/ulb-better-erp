@@ -810,6 +810,10 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ),
     ("spaces.index", "spaces with team name and class, no members"),
     ("spaces.show", "a space with sections and slots, no members"),
+    (
+        "v4.flags.index",
+        "flagged artifact IDs and times; who flagged stays in the audit (#116)",
+    ),
 ];
 
 #[test]

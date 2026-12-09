@@ -143,6 +143,12 @@ pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeVi
         if !bundle_is_on(kind.bundle).await? {
             continue;
         }
+        // A flag "möglicherweise V4" hides the artifact before its resolver runs (#116).
+        let hidden = crate::v4_flags::hidden(user_id, prefix, &numbers).await?;
+        let numbers: Vec<u64> = numbers.into_iter().filter(|number| !hidden.contains(number)).collect();
+        if numbers.is_empty() {
+            continue;
+        }
         for (number, badge) in (kind.resolve)(Lookup {
             user_id,
             numbers: numbers.clone(),

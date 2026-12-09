@@ -73,8 +73,9 @@ export const de = {
         intro: 'Der geschützte Bereich fragt einmal je Anmeldung nach dem Code aus Ihrer Authenticator-App.',
         code: 'Sechsstelliger Code',
         submit: 'Bestätigen',
-        notEnrolled:
-            'Für Ihr Konto ist kein zweiter Faktor eingerichtet. Die Administration richtet ihn ein und schaltet Sie damit für den geschützten Bereich frei.',
+        notEnrolled: 'Für Ihr Konto ist kein zweiter Faktor eingerichtet. Die Administration richtet ihn für Sie ein.',
+        notAdmitted:
+            'Ihr Konto ist für den geschützten Bereich nicht freigeschaltet. Die Administration vergibt dafür eine Rolle mit dem Recht „zones.v3.enter“.',
         logout: 'Abmelden',
     },
     spaces: {
@@ -106,5 +107,18 @@ export const de = {
         title: 'Suche',
         prompt: 'Geben Sie links einen Suchbegriff ein.',
         noHits: 'Keine Treffer für „{query}“.',
+    },
+    v4: {
+        flag: 'möglicherweise V4',
+        flagHint:
+            'Enthält dieser Eintrag Daten, die wir nicht verarbeiten dürfen (V4)? Dann markieren Sie ihn. Er wird sofort ausgeblendet, auch für Sie, bis die Prüfung entscheidet.',
+        confirm: 'Markieren und ausblenden',
+        cancel: 'Abbrechen',
+        title: 'Prüfung „möglicherweise V4“',
+        empty: 'Kein Eintrag ist markiert.',
+        flaggedAt: 'Markiert am {at}',
+        hiddenForReviewer: 'Inhalt für Sie nicht sichtbar',
+        delete: '{ref} löschen',
+        lower: '{ref} auf {class} senken',
     },
 } as const;

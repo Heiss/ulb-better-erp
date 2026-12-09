@@ -183,9 +183,22 @@ fn summary(space: &Space, teams: &[OrgUnit]) -> Value {
     })
 }
 
-/// The space with its sections and visible slots.
-async fn detail(space: &Space) -> laravel::Result<Value> {
-    let teams: Vec<OrgUnit> = OrgUnit::find(space.team_id).await?.into_iter().collect();
+/// The teams among `ids` whose names `user_id` may read: a team flagged
+/// "möglicherweise V4" (or below one) is left out, so its name shows as `null` (#116).
+async fn teams_shown_to(user_id: u64, ids: Vec<u64>) -> laravel::Result<Vec<OrgUnit>> {
+    let hidden = crate::org::hidden_by_flag(user_id).await?;
+    Ok(OrgUnit::query()
+        .filter(OrgUnit::id.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .filter(|team| !hidden.contains(&team.id))
+        .collect())
+}
+
+/// The space with its sections and visible slots, as `user_id` sees it.
+async fn detail(user_id: u64, space: &Space) -> laravel::Result<Value> {
+    let teams = teams_shown_to(user_id, vec![space.team_id]).await?;
     let sections = SpaceSection::query()
         .filter(SpaceSection::space_id.eq(space.id))
         .order_by(SpaceSection::id)

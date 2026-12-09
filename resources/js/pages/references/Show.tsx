@@ -23,7 +23,7 @@ export default function Show({ badge, links }: Props) {
         form.post(`/references/${badge.id}/links`, { preserveScroll: true, onSuccess: () => form.reset() });
     };
     return (
-        <Page title={`${badge.id} ${badge.title}`}>
+        <Page title={`${badge.id} ${badge.title}`} v4Reference={badge.id}>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 {badge.kind} · {t('references.class', { class: badge.class })}
             </p>

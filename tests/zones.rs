@@ -1,8 +1,10 @@
 //! Zone N of the two zones (#16, okf/architecture/zones.md): no V3 setting,
-//! no second factor, the menu entry to zone V3 for staff. Zone V3 is
-//! tested in `tests/zones_v3.rs`, which only the V3 build compiles.
+//! no second factor, the menu entry to zone V3 for holders of
+//! `zones.v3.enter` (#158). Zone V3 is tested in `tests/zones_v3.rs`, which
+//! only the V3 build compiles.
 #![cfg(not(feature = "zone-v3"))]
 
+mod admission;
 mod pages;
 
 use app::identity::account::AccountKind;
@@ -58,12 +60,35 @@ async fn no_page_shows_the_band(app: Application) {
 }
 
 #[laravel::test(app = with_v3_link)]
-async fn staff_see_the_menu_entry_to_zone_v3(app: Application) {
+async fn holders_of_the_key_see_the_menu_entry_to_zone_v3(app: Application) {
+    let holder = admission::admitted().await;
+    app.get("/")
+        .acting_as(&holder)
+        .await
+        .assert_inertia()
+        .equals("zoneLink", V3);
+    admission::revoke_all(&holder).await;
+    app.get("/")
+        .acting_as(&holder)
+        .await
+        .assert_inertia()
+        .equals("zoneLink", Value::Null);
+}
+
+#[laravel::test(app = with_v3_link)]
+async fn the_account_kind_alone_shows_no_entry(app: Application) {
+    // Staff without the key: the interim rule of #16 is gone [D].
     app.get("/")
         .acting_as(&account(AccountKind::Staff).await)
         .await
         .assert_inertia()
-        .equals("zoneLink", V3);
+        .equals("zoneLink", Value::Null);
+    // A lead of a unit holds every key but the root-only ones.
+    app.get("/")
+        .acting_as(&admission::lead().await)
+        .await
+        .assert_inertia()
+        .equals("zoneLink", Value::Null);
 }
 
 #[laravel::test(app = with_v3_link)]
@@ -74,6 +99,15 @@ async fn stakeholders_and_guests_do_not_see_it(app: Application) {
         .assert_inertia()
         .equals("zoneLink", Value::Null);
     app.get("/login").await.assert_inertia().equals("zoneLink", Value::Null);
+}
+
+#[test]
+fn the_key_is_declared_root_only() {
+    let entry = app::roles::permissions()
+        .into_iter()
+        .find(|entry| entry.key == ulb_core::zone::ENTER_V3)
+        .expect("zones.v3.enter is declared");
+    assert!(entry.root_only, "only roles of the whole organisation may carry it");
 }
 
 #[laravel::test]
