@@ -1,0 +1,9 @@
+{
+    "mcpServers": {
+        "ulb-ui": {
+            "command": "node",
+            "args": ["e2e/driver/main.ts"],
+            "env": { "BASE_URL": "http://127.0.0.1:8000" }
+        }
+    }
+}

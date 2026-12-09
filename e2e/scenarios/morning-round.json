@@ -1,0 +1,87 @@
+{
+    "name": "morning-round",
+    "goal": "A team member starts the day: assigned items, a linked ticket, the wiki page behind it and a colleague's item found by search, jumping between them.",
+    "goals": [
+        "See what is assigned",
+        "Check the ticket behind the first item",
+        "Read the wiki page linked to it",
+        "Find a colleague's item by search",
+        "Return to the assigned list"
+    ],
+    "requirements": ["UX-03", "UX-05", "WI-01", "WI-03", "WI-06", "CHT-06", "TKT-02"],
+    "status": "pending",
+    "pendingOn": [22, 36, 49],
+    "persona": "staff",
+    "optimalSteps": 9,
+    "pagesNeeded": 5,
+    "steps": [
+        {
+            "press": "shell.nav:assigned"
+        },
+        {
+            "expect": {
+                "page": "Assigned",
+                "action": {
+                    "id": "references.badge:WI-12"
+                }
+            }
+        },
+        {
+            "press": "references.badge:WI-12"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "references.badge:T-1001"
+                }
+            }
+        },
+        {
+            "press": "references.badge:T-1001"
+        },
+        {
+            "press": "references.open-full:T-1001"
+        },
+        {
+            "expect": {
+                "page": "tickets/Show"
+            }
+        },
+        {
+            "press": "references.badge:WIKI-3"
+        },
+        {
+            "press": "references.open-full:WIKI-3"
+        },
+        {
+            "expect": {
+                "page": "wiki/Show"
+            }
+        },
+        {
+            "fill": {
+                "field": "shell.search",
+                "value": "WI-405"
+            }
+        },
+        {
+            "press": "shell.search-submit"
+        },
+        {
+            "expect": {
+                "page": "Search",
+                "action": {
+                    "id": "references.badge:WI-405"
+                }
+            }
+        },
+        {
+            "press": "shell.nav:assigned"
+        },
+        {
+            "expect": {
+                "page": "Assigned"
+            }
+        }
+    ]
+}

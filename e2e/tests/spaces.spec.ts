@@ -50,7 +50,8 @@ test('a space shows the services of its team as sections', async ({ page }) => {
     const id = Number(new URL(page.url()).pathname.split('/').pop());
 
     // The managing member adds a service through the same command the MCP tool uses.
-    const service = `Katalog ${test.info().testId} ${test.info().project.name}`;
+    // Unique per run too: a second run against the same database must not hit "already exists".
+    const service = `Katalog ${test.info().testId.slice(0, 12)} ${test.info().project.name} ${Date.now().toString(36)}`;
     const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '';
     const response = await page.request.post(`/api/spaces/${id}/sections`, {
         data: { name: service },

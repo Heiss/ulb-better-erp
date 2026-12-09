@@ -1,0 +1,78 @@
+{
+    "name": "team-capacity-commit",
+    "goal": "A department head commits the team's capacity for the next period after checking part-time and absences.",
+    "goals": [
+        "Open the team capacity in the protected zone",
+        "See part-time days and absences",
+        "Read the forecast",
+        "Commit or decline capacity"
+    ],
+    "requirements": ["KAP-01", "KAP-02", "KAP-04", "KAP-05", "KAP-06", "KAP-07"],
+    "status": "pending",
+    "pendingOn": [60, 61, 62, 58, 16],
+    "persona": "department-head",
+    "zone": "v3",
+    "optimalSteps": 6,
+    "pagesNeeded": 3,
+    "steps": [
+        {
+            "press": "shell.zone-switch"
+        },
+        {
+            "expect": {
+                "zone": "v3",
+                "page": "zones/SecondFactor"
+            }
+        },
+        {
+            "fill": {
+                "field": "second-factor.code",
+                "value": "{{totp}}"
+            }
+        },
+        {
+            "press": "second-factor.submit"
+        },
+        {
+            "expect": {
+                "zone": "v3",
+                "page": "Home"
+            }
+        },
+        {
+            "press": "shell.nav:capacity"
+        },
+        {
+            "expect": {
+                "page": "capacity/Team",
+                "action": {
+                    "id": "capacity.forecast",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "capacity.forecast"
+        },
+        {
+            "expect": {
+                "action": {
+                    "id": "capacity.commit",
+                    "enabled": true
+                }
+            }
+        },
+        {
+            "press": "capacity.commit"
+        },
+        {
+            "expect": {
+                "page": "capacity/Team",
+                "message": {
+                    "kind": "status",
+                    "text": "Kapazität zugesagt."
+                }
+            }
+        }
+    ]
+}
