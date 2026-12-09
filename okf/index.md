@@ -36,6 +36,10 @@ okf_version: "0.2"
 * [Application shell](/architecture/shell.md) - layout, navigation, chat column, light/dark, translation layer, V3 band
 * [Changelog with reasons](/architecture/changelog.md) - in-app view "Änderungen", fragment schema with the mandatory reason "warum", REST and MCP
 
+# Design system
+
+* [Design system](/design/index.md) - UI and UX rules element by element, each with its deterministic check, UX metrics and scenarios
+
 # AI control
 
 * [AI control of the web client](/ai-control/index.md) - how an AI drives and evaluates the web client in test environments

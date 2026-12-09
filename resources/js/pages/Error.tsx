@@ -1,4 +1,8 @@
+import { Head } from '@inertiajs/react';
+
+import { t, type TextKey } from '../i18n';
 import ZoneBand from '../shell/ZoneBand';
+import { ActionAnchor } from '../ui/controls';
 
 interface Props {
     error: {
@@ -7,16 +11,36 @@ interface Props {
     };
 }
 
+/** German text per status (UX-06); the framework's own message is English and stays out (DS-TXT-01). */
+const byStatus: Record<number, TextKey> = {
+    403: 'error.forbidden',
+    404: 'error.notFound',
+    419: 'error.expired',
+    429: 'error.tooMany',
+    503: 'error.unavailable',
+};
+
+export function errorText(status: number): TextKey {
+    return byStatus[status] ?? 'error.other';
+}
+
 export default function Error({ error }: Props) {
+    const title = t('error.title', { status: String(error.status) });
     return (
         <>
+            <Head title={title} />
             <ZoneBand />
-            <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-                <main className="flex items-center gap-4 text-[#706f6c]">
-                    <span className="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
-                        {error.status}
-                    </span>
-                    <p className="text-sm">{error.message}</p>
+            <div className="flex min-h-screen items-center justify-center px-6">
+                <main className="w-full max-w-sm space-y-4">
+                    <h1 className="text-2xl font-semibold">{title}</h1>
+                    <p className="text-zinc-700 dark:text-zinc-300">{t(errorText(error.status))}</p>
+                    {/* A full page load: the error page has no shell and no client state worth keeping. */}
+                    <ActionAnchor
+                        uiId="error.home"
+                        label={t('error.home')}
+                        href="/"
+                        className="inline-block rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800"
+                    />
                 </main>
             </div>
         </>
