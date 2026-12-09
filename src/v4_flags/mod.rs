@@ -1,2 +1,339 @@
-//! Flag "möglicherweise V4" stored and shown (#116, SEC-06); declared ahead
-//! of its slice (`okf/architecture/patterns/central-lists.md`).
+//! Flag "möglicherweise V4" stored and shown (#116, SEC-06;
+//! `okf/architecture/zones.md`, `okf/architecture/v4-flag.md`).
+//!
+//! Any signed-in user flags an artifact they see; from that moment it is
+//! hidden for every account without the review key `core.v4.review`,
+//! including the user who flagged it. The review role lists the flagged
+//! artifacts and deletes them or lowers their class. The rules are the
+//! state machine `ulb_core::FlagState`; this module stores the state per
+//! artifact ID, writes every step into the artifact's event log with
+//! Laravel's clock and the actor, and answers which numbers a viewer may
+//! not see ([`hidden`]). `crate::references::resolve` calls it, so badges,
+//! the references page, links and histories hide flagged artifacts for
+//! every type; list queries of a type call [`hidden`] themselves (org
+//! units: `crate::org`).
+
+mod classes;
+mod commands;
+mod models;
+mod page;
+
+use std::collections::BTreeSet;
+
+use laravel::db;
+use laravel::model::{create, update};
+use serde::Serialize;
+use serde_json::json;
+use ulb_core::events::{Actor as EventActor, NewEvent, PLATFORM};
+use ulb_core::reference::RefId;
+use ulb_core::{AuditEvent, FlagError, FlagState, InformationClass, Viewer};
+
+pub use models::V4Flag;
+
+use crate::models::User;
+use crate::org::load_tree;
+use crate::references::{self, BadgeView};
+use crate::roles::PermissionEntry;
+
+/// The review key: see flagged artifacts, delete them, lower their class.
+pub const REVIEW: &str = "core.v4.review";
+
+inventory::submit! {
+    PermissionEntry {
+        key: REVIEW,
+        root_only: true,
+        description: "Review artifacts flagged as possibly V4: see them, delete them or lower their class \
+            (only on roles of the root unit).",
+    }
+}
+
+/// Transaction lock of every flag change (other keys: org 7, spaces 10).
+const V4_FLAGS_LOCK: i64 = 116;
+
+/// Why a flag step is refused; each maps to one HTTP status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// The ID is malformed, unknown or hidden from the caller (404).
+    NotFound,
+    /// The caller lacks the review key (403).
+    NotReviewer,
+    /// The artifact is flagged already (409).
+    AlreadyFlagged,
+    /// The root unit of the organisation cannot be flagged: it would hide
+    /// the whole organisation (422).
+    Root,
+    /// The class is not one the reviewer may lower to (422).
+    Class(String),
+}
+
+impl Refusal {
+    /// The HTTP error of the refusal, the same for REST, MCP and the forms.
+    pub fn into_error(self) -> laravel::Error {
+        match self {
+            Self::NotFound => references::not_found(),
+            Self::NotReviewer => laravel::abort_with(403, "only the review role decides on a V4 flag"),
+            Self::AlreadyFlagged => laravel::abort_with(409, "the artifact is flagged already"),
+            Self::Root => laravel::abort_with(422, "the root unit of the organisation cannot be flagged"),
+            Self::Class(class) => laravel::abort_with(422, format!("the artifact cannot be lowered to `{class}`")),
+        }
+    }
+}
+
+/// Whether `user_id` holds the review key on the root unit.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn is_reviewer(user_id: u64) -> laravel::Result<bool> {
+    let tree = load_tree().await?;
+    let Some(root) = tree.root() else { return Ok(false) };
+    Ok(crate::roles::actor(user_id).await?.holds(&tree, REVIEW, root))
+}
+
+/// The numbers among `numbers` of type `prefix` that `user_id` may not see
+/// because of a flag: flagged ones for everyone but the review role,
+/// deleted ones for everyone. Without a flag among them it reads no rights.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn hidden(user_id: u64, prefix: &str, numbers: &[u64]) -> laravel::Result<BTreeSet<u64>> {
+    if numbers.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let rows = V4Flag::query()
+        .filter(V4Flag::artifact_prefix.eq(prefix) & V4Flag::artifact_number.is_in(numbers))
+        .get()
+        .await?;
+    if rows.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let viewer = Viewer {
+        id: user_id,
+        is_reviewer: is_reviewer(user_id).await?,
+    };
+    Ok(rows
+        .into_iter()
+        .filter(|row| !state_of(row).visible_to(viewer))
+        .map(|row| row.artifact_number)
+        .collect())
+}
+
+fn state_of(row: &V4Flag) -> FlagState {
+    FlagState::from_stored(&row.state, row.flagged_by)
+}
+
+/// One flagged artifact as the review list shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FlagView {
+    /// The artifact's ID, such as `ORG-3`.
+    pub reference: String,
+    /// Its badge, if the reviewer may see the artifact under its own
+    /// rules; `None` when it lies outside the reviewer's sight.
+    pub badge: Option<BadgeView>,
+    /// Who flagged it.
+    pub flagged_by: String,
+    /// When, as RFC 3339.
+    pub flagged_at: String,
+    /// The classes the reviewer may lower it to.
+    pub lower_to: Vec<&'static str>,
+}
+
+/// Every flagged artifact, oldest flag first, for the review role.
+///
+/// # Errors
+///
+/// `Ok(Err(NotReviewer))` without the review key; a database error.
+pub async fn flagged(user_id: u64) -> laravel::Result<Result<Vec<FlagView>, Refusal>> {
+    if !is_reviewer(user_id).await? {
+        return Ok(Err(Refusal::NotReviewer));
+    }
+    let rows = V4Flag::query()
+        .filter(V4Flag::state.eq(FlagState::Flagged { by: 0 }.stored().unwrap_or_default()))
+        .order_by(V4Flag::id)
+        .get()
+        .await?;
+    let ids: Vec<u64> = rows.iter().map(|row| row.flagged_by).collect();
+    let users = User::query().filter(User::id.is_in(&ids)).get().await?;
+    let mut views = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Ok(id) = RefId::new(&row.artifact_prefix, row.artifact_number) else {
+            continue;
+        };
+        let badge = references::resolve_one(user_id, &id).await?;
+        let flagged_by = users
+            .iter()
+            .find(|user| user.id == row.flagged_by)
+            .map_or_else(|| format!("Konto {}", row.flagged_by), |user| user.name.clone());
+        views.push(FlagView {
+            reference: id.to_string(),
+            badge,
+            flagged_by,
+            flagged_at: row.created_at.to_string(),
+            lower_to: lower_choices(&id).into_iter().map(InformationClass::label).collect(),
+        });
+    }
+    Ok(Ok(views))
+}
+
+/// The classes an artifact of the type of `id` may be lowered to in this
+/// zone; none for a type that is no longer registered.
+fn lower_choices(id: &RefId) -> Vec<InformationClass> {
+    references::type_of(id.prefix())
+        .map(|kind| FlagState::lower_choices(kind.class, crate::zones::ZONE))
+        .unwrap_or_default()
+}
+
+/// `user_id` flags the artifact `reference` as possibly V4. They must see
+/// it; it is hidden at once, for them too.
+///
+/// # Errors
+///
+/// `Ok(Err(..))` for a refused flag; a database error.
+pub async fn flag(user_id: u64, reference: &str) -> laravel::Result<Result<String, Refusal>> {
+    let Ok(id) = reference.trim().parse::<RefId>() else {
+        return Ok(Err(Refusal::NotFound));
+    };
+    if references::resolve_one(user_id, &id).await?.is_none() {
+        return Ok(Err(Refusal::NotFound));
+    }
+    if id.prefix() == "ORG" && load_tree().await?.root() == Some(id.number()) {
+        return Ok(Err(Refusal::Root));
+    }
+    locked(async || {
+        let row = row_of(&id).await?;
+        let state = row.as_ref().map_or(FlagState::Clear, state_of);
+        let (next, event) = match state.flag(user_id) {
+            Ok(step) => step,
+            Err(_) => return Ok(Err(Refusal::AlreadyFlagged)),
+        };
+        create!(V4Flag {
+            artifact_prefix: id.prefix().to_owned(),
+            artifact_number: id.number(),
+            state: next.stored().unwrap_or_default().to_owned(),
+            flagged_by: user_id,
+            decided_by: None
+        })
+        .await?;
+        record(&id, event).await?;
+        Ok(Ok(id.to_string()))
+    })
+    .await
+}
+
+/// The reviewer `user_id` deletes the flagged artifact: it stays hidden
+/// for everyone. Removing the artifact's own data is the type's part
+/// (follow-up), the flag keeps it out of sight until then.
+///
+/// # Errors
+///
+/// `Ok(Err(..))` for a refused step; a database error.
+pub async fn delete(user_id: u64, reference: &str) -> laravel::Result<Result<String, Refusal>> {
+    review(user_id, reference, None).await
+}
+
+/// The reviewer `user_id` lowers the flagged artifact to `class`: the flag
+/// is gone and the artifact is visible again under its normal rules.
+///
+/// # Errors
+///
+/// `Ok(Err(..))` for a refused step; a database error.
+pub async fn lower(user_id: u64, reference: &str, class: &str) -> laravel::Result<Result<String, Refusal>> {
+    review(user_id, reference, Some(class)).await
+}
+
+async fn review(user_id: u64, reference: &str, lower_to: Option<&str>) -> laravel::Result<Result<String, Refusal>> {
+    let viewer = Viewer {
+        id: user_id,
+        is_reviewer: is_reviewer(user_id).await?,
+    };
+    if !viewer.is_reviewer {
+        return Ok(Err(Refusal::NotReviewer));
+    }
+    let Ok(id) = reference.trim().parse::<RefId>() else {
+        return Ok(Err(Refusal::NotFound));
+    };
+    let class = match lower_to {
+        None => None,
+        Some(text) => match text.parse::<InformationClass>() {
+            Ok(class) if lower_choices(&id).contains(&class) => Some(class),
+            _ => return Ok(Err(Refusal::Class(text.to_owned()))),
+        },
+    };
+    locked(async || {
+        let Some(mut row) = row_of(&id).await? else {
+            return Ok(Err(Refusal::NotFound));
+        };
+        let state = state_of(&row);
+        let step = match class {
+            None => state.delete(viewer),
+            Some(class) => state.lower(viewer, class, crate::zones::ZONE),
+        };
+        let (next, event) = match step {
+            Ok(step) => step,
+            Err(FlagError::ClassRefused(class)) => return Ok(Err(Refusal::Class(class.label().to_owned()))),
+            Err(_) => return Ok(Err(Refusal::NotFound)),
+        };
+        match next.stored() {
+            Some(stored) => {
+                update!(row {
+                    state: stored,
+                    decided_by: Some(user_id)
+                })
+                .await?;
+            }
+            None => {
+                row.delete().await?;
+            }
+        }
+        record(&id, event).await?;
+        Ok(Ok(id.to_string()))
+    })
+    .await
+}
+
+async fn row_of(id: &RefId) -> laravel::Result<Option<V4Flag>> {
+    V4Flag::query()
+        .filter(V4Flag::artifact_prefix.eq(id.prefix()) & V4Flag::artifact_number.eq(id.number()))
+        .first()
+        .await
+}
+
+/// Writes the step into the artifact's event log, with Laravel's clock
+/// (`events::log::append`) and the acting account.
+async fn record(id: &RefId, event: AuditEvent) -> laravel::Result<()> {
+    let (before, after) = match event {
+        AuditEvent::Flagged { .. } => (json!({ "v4_flag": "clear" }), json!({ "v4_flag": "flagged" })),
+        AuditEvent::Deleted { .. } => (json!({ "v4_flag": "flagged" }), json!({ "v4_flag": "deleted" })),
+        AuditEvent::Lowered { to, .. } => (
+            json!({ "v4_flag": "flagged" }),
+            json!({ "v4_flag": "clear", "class": to.label() }),
+        ),
+    };
+    crate::events::log::append(NewEvent {
+        artifact: id.clone(),
+        actor: EventActor::Account(event.actor()),
+        action: event.action().to_owned(),
+        source: PLATFORM.to_owned(),
+        occurred_at_ms: None,
+        external_id: None,
+        before: Some(before),
+        after: Some(after),
+    })
+    .await?
+    .map_err(|error| laravel::abort_with(500, error.to_string()))?;
+    Ok(())
+}
+
+/// Runs a change under one transaction-level lock, so two flags of the
+/// same artifact or a flag and a review cannot interleave.
+async fn locked<T: Send>(change: impl AsyncFnOnce() -> laravel::Result<T> + Send) -> laravel::Result<T> {
+    let key = V4_FLAGS_LOCK;
+    db::transaction(async |tx| {
+        db::query!(tx, "SELECT pg_advisory_xact_lock({key})")
+            .statement()
+            .await?;
+        change().await
+    })
+    .await
+}

@@ -72,6 +72,19 @@ export const de = {
         files: 'Dateien',
         chat: 'Chat',
     },
+    v4: {
+        flag: 'möglicherweise V4',
+        flagHint:
+            'Enthält dieser Eintrag Daten, die wir nicht verarbeiten dürfen (V4)? Dann markieren Sie ihn. Er wird sofort ausgeblendet, auch für Sie, bis die Prüfung entscheidet.',
+        confirm: 'Markieren und ausblenden',
+        cancel: 'Abbrechen',
+        title: 'Prüfung „möglicherweise V4“',
+        empty: 'Kein Eintrag ist markiert.',
+        flaggedBy: 'Markiert von {name} am {at}',
+        hiddenForReviewer: 'Inhalt für Sie nicht sichtbar',
+        delete: '{ref} löschen',
+        lower: '{ref} auf {class} senken',
+    },
     search: {
         title: 'Suche',
         prompt: 'Geben Sie links einen Suchbegriff ein.',

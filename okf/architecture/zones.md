@@ -72,6 +72,40 @@ Source of every **[E]**: [owner], 2026-12-08 16:58 UTC.
   lower, and lowering to V1 is the reviewer's audited decision. Every step returns an `AuditEvent` that the caller stores with
   the framework's time. Storage, the button and the Playwright test follow
   once an artifact bundle and roles exist (follow-up issue).
+* **Built (#116) [D]** (decided by Claude under the owner's delegation,
+  overridable): the flag is stored per artifact ID in `v4_flags` (one row
+  while flagged or deleted; lowering removes it), application module
+  `src/v4_flags/`. Every step is appended to the artifact's event log
+  (`v4.flagged`, `v4.lowered`, `v4.deleted`) with Laravel's clock and the
+  acting account. Enforcement is central: `references::resolve` drops
+  hidden numbers before a type's resolver runs, so badges, the references
+  page, links and histories of every type hide a flagged artifact; list
+  and detail queries of a type call `v4_flags::hidden` (org units:
+  `org.units.index` and every `/api/org/units/{id}` command).
+  * Review role = permission key `core.v4.review`, root-only; a reviewer
+    holds it on the root unit (`roles:bootstrap` gives it to the
+    administration).
+  * Flagging needs sight of the artifact (else 404, the same as hidden);
+    a second flag: 404 for non-reviewers (they no longer see it), 409 for
+    the reviewer. The root unit cannot be flagged (422): it would hide
+    the whole organisation.
+  * Lowering offers only classes the zone admits and not above the
+    type's class (`FlagState::lower_choices`); the chosen class is
+    recorded in the event. A per-artifact class column is the type's
+    part, once a type stores one [U].
+  * "Delete" keeps a tombstone row: hidden for everyone, reviewer
+    included. Removing the artifact's own data is the type's part (hook
+    per artifact type, follow-up) [U].
+  * The review list shows the badge only if the reviewer sees the
+    artifact under its normal rules; else the ID and "Inhalt für Sie
+    nicht sichtbar". Whether the review role must see every content is
+    open [U].
+  * Web: button "möglicherweise V4" (`resources/js/v4/FlagButton.tsx`,
+    two clicks, no browser dialog) on the references page, the page of
+    every type without its own; bundles put it on their own pages. The
+    review page is `/v4-flags` (no navigation entry yet).
+  * REST and MCP: `v4.flags.index`, `v4.flags.store`, `v4.flags.delete`,
+    `v4.flags.lower` (`/api/v4-flags`).
 
 # Design [D]
 

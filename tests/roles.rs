@@ -765,7 +765,13 @@ const PERSON_VIEWS: &[(&str, &str)] = &[
 /// artifact the viewer may see, each with the issue that decides RCH-02 for
 /// it. Not proven by the RCH-02 test yet: the issue must move the command
 /// to [`PERSON_VIEWS`] or record an owner exemption.
-const ATTRIBUTION_VIEWS: &[(&str, &str)] = &[("events.history", "#163, no bundle appends events yet")];
+const ATTRIBUTION_VIEWS: &[(&str, &str)] = &[
+    ("events.history", "#163, no bundle appends events yet"),
+    (
+        "v4.flags.index",
+        "#163, names who flagged an artifact; only the root review role (core.v4.review) reads it",
+    ),
+];
 
 /// Read commands that show no persons, each with the reason.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[

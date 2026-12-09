@@ -28,8 +28,14 @@ fn unit() -> Value {
     schema(json!({ "org_unit": id() }), &["org_unit"])
 }
 
+/// The unit of the call; `404` also for a unit flagged "möglicherweise V4"
+/// that the caller may not see (#116).
 async fn load_unit(call: &Call) -> laravel::Result<OrgUnit> {
-    OrgUnit::find_or_fail(call.id("org_unit")?).await
+    let id = call.id("org_unit")?;
+    if crate::v4_flags::hidden(call.user.id, "ORG", &[id]).await?.contains(&id) {
+        return Err(laravel::abort_with(404, "no organisation unit with this id"));
+    }
+    OrgUnit::find_or_fail(id).await
 }
 
 inventory::submit! {
@@ -70,8 +76,19 @@ inventory::submit! {
         input_schema: none, run: units_index,
     }
 }
-fn units_index(_call: Call) -> CommandFuture {
-    Box::pin(async move { to_json(handlers::units_index().await?) })
+fn units_index(call: Call) -> CommandFuture {
+    Box::pin(async move {
+        let units = handlers::units_index().await?;
+        let numbers: Vec<u64> = units.iter().map(|unit| unit.id).collect();
+        // Units flagged "möglicherweise V4" are hidden like in badges (#116).
+        let hidden = crate::v4_flags::hidden(call.user.id, "ORG", &numbers).await?;
+        to_json(
+            units
+                .into_iter()
+                .filter(|unit| !hidden.contains(&unit.id))
+                .collect::<Vec<_>>(),
+        )
+    })
 }
 
 inventory::submit! {
