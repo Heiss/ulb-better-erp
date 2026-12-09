@@ -4,12 +4,14 @@
 //! MCP alike, and red-team privilege escalation across units and
 //! institutes (`okf/architecture/roles.md`).
 
+use app::events::log;
 use app::models::User;
-use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
+use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare};
 use app::roles::{Role, RoleAssignment, RolePermission};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use ulb_core::events::{Actor, NewEvent};
 
 mod doors;
 
@@ -752,20 +754,41 @@ async fn the_console_needs_an_organisation(app: Application) -> laravel::Result<
 
 // RCH-02: the level above sees no persons of the teams below -----------------
 
-/// Every read command that shows persons, with the input that asks for the
-/// persons of a unit (`{unit}` is replaced by the unit id). A new GET
-/// command must be listed here or in [`WITHOUT_PERSONS`], so nobody adds a
-/// view of persons without the RCH-02 test.
-const PERSON_VIEWS: &[(&str, &str)] = &[
-    ("org.members.index", r#"{"org_unit": {unit}}"#),
-    ("core.roles.assignments.index", r#"{"org_unit_id": {unit}}"#),
+/// Every read command that shows persons: the input that asks for the
+/// persons of a unit (`{unit}` is replaced by the unit id) and the account
+/// IDs the answer names. A new GET command must be listed here or in
+/// [`WITHOUT_PERSONS`], so nobody adds a view of persons without the
+/// RCH-02 test.
+const PERSON_VIEWS: &[(&str, &str, Persons)] = &[
+    ("org.members.index", r#"{"org_unit": {unit}}"#, |body| {
+        ids(body, &[], "id")
+    }),
+    ("core.roles.assignments.index", r#"{"org_unit_id": {unit}}"#, |body| {
+        ids(body, &[], "user_id")
+    }),
+    // The history of the unit itself (`ORG-<id>`, visible to everyone
+    // signed in): the worker changed it (#163).
+    ("events.history", r#"{"reference": "ORG-{unit}"}"#, |body| {
+        ids(body, &["events"], "actor")
+    }),
 ];
 
-/// Read commands that name persons only as the actor of a change to an
-/// artifact the viewer may see, each with the issue that decides RCH-02 for
-/// it. Not proven by the RCH-02 test yet: the issue must move the command
-/// to [`PERSON_VIEWS`] or record an owner exemption.
-const ATTRIBUTION_VIEWS: &[(&str, &str)] = &[("events.history", "#163, no bundle appends events yet")];
+/// The account IDs an answer names.
+type Persons = fn(&Value) -> Vec<u64>;
+
+/// The IDs under `key` of every item of the list at `path`; an object
+/// under `key` gives its `id` (the actor of an event).
+fn ids(body: &Value, path: &[&str], key: &str) -> Vec<u64> {
+    let list = path.iter().fold(body, |value, step| &value[*step]);
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| match &item[key] {
+            Value::Object(object) => object.get("id").and_then(Value::as_u64),
+            other => other.as_u64(),
+        })
+        .collect()
+}
 
 /// Read commands that show no persons, each with the reason.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[
@@ -794,9 +817,8 @@ fn every_read_command_is_classified_for_persons() {
         .into_iter()
         .filter(|c| c.method == app::registry::Method::Get)
     {
-        let listed = PERSON_VIEWS.iter().any(|(name, _)| *name == command.name)
-            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name)
-            || ATTRIBUTION_VIEWS.iter().any(|(name, _)| *name == command.name);
+        let listed = PERSON_VIEWS.iter().any(|(name, _, _)| *name == command.name)
+            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name);
         assert!(
             listed,
             "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test) or in \
@@ -819,27 +841,119 @@ fn people_input(template: &str, unit: &OrgUnit) -> Value {
     serde_json::from_str(&template.replace("{unit}", &unit.id.to_string())).unwrap()
 }
 
+/// `person` renamed `unit`: an event in the history of `ORG-<unit>`.
+async fn worker_changed(person: &User, unit: &OrgUnit) {
+    let artifact = format!("ORG-{}", unit.id).parse().expect("valid ID");
+    let event = NewEvent::on_platform(
+        artifact,
+        Actor::Account(person.id),
+        "name.changed",
+        Some(json!({ "name": "Before" })),
+        Some(json!({ "name": unit.name })),
+    );
+    log::append(event).await.expect("database").expect("valid event");
+}
+
 #[laravel::test]
 async fn the_division_sees_no_persons_of_the_teams_below(app: Application) -> laravel::Result<()> {
     let org = org().await?;
     let division = division_head(&org).await?;
     let viewer_role = role(&org.root, "Viewer", &[]).await?;
     give(&viewer_role, &org.worker, &org.team).await?;
+    for unit in [&org.department, &org.team] {
+        worker_changed(&org.worker, unit).await;
+    }
     for door in DOORS {
-        for (name, template) in PERSON_VIEWS {
+        for (name, template, persons) in PERSON_VIEWS {
             for unit in [&org.department, &org.team] {
                 let (status, body) = call(&app, door, &division, name, people_input(template, unit)).await;
-                let empty = status == 404 || body == json!([]);
-                assert!(empty, "{door:?} {name} unit {}: {status} {body}", unit.name);
+                assert!(
+                    status == 404 || (status == 200 && persons(&body).is_empty()),
+                    "{door:?} {name} unit {}: {status} {body}",
+                    unit.name
+                );
             }
             // The responsible head of the department sees them.
             let (status, body) = call(&app, door, &org.head, name, people_input(template, &org.team)).await;
             assert_eq!(status, 200, "{door:?} {name}");
             assert!(
-                body.to_string().contains(&org.worker.id.to_string()),
+                persons(&body).contains(&org.worker.id),
                 "{door:?} {name}: the department head sees the team: {body}"
             );
         }
+    }
+    Ok(())
+}
+
+/// RCH-02 for the history (#163): an artifact everyone may read still
+/// names its actors only to who sees them as persons; the others see that
+/// a person acted. The platform itself and the viewer's own changes stay
+/// named.
+#[laravel::test]
+async fn the_history_names_actors_only_to_who_sees_them(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let division = division_head(&org).await?;
+    let colleague = member(&org.team).await?;
+    let department_member = member(&org.department).await?;
+    worker_changed(&org.worker, &org.team).await;
+    let artifact = format!("ORG-{}", org.team.id).parse().expect("valid ID");
+    log::append(NewEvent::on_platform(
+        artifact,
+        Actor::System,
+        "kind.changed",
+        None,
+        Some(json!(1)),
+    ))
+    .await?
+    .expect("valid event");
+    let input = json!({ "reference": format!("ORG-{}", org.team.id) });
+    for door in DOORS {
+        for (viewer, sees) in [
+            (&org.worker, true),
+            (&colleague, true),
+            (&org.head, true),
+            (&org.admin, true),
+            (&division, false),
+            (&department_member, false),
+            (&org.other, false),
+        ] {
+            let (status, body) = call(&app, door, viewer, "events.history", input.clone()).await;
+            assert_eq!(status, 200, "{door:?} {}: {body}", viewer.name);
+            let actors: Vec<&Value> = body["events"].as_array().unwrap().iter().map(|e| &e["actor"]).collect();
+            let expected = if sees {
+                json!({ "kind": "account", "id": org.worker.id })
+            } else {
+                json!({ "kind": "hidden" })
+            };
+            assert_eq!(
+                actors,
+                [&json!({ "kind": "system" }), &expected],
+                "{door:?} {}",
+                viewer.name
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A release shows the persons of the released unit to the receiving one,
+/// in the history as in the member list.
+#[laravel::test]
+async fn a_release_names_the_actors_to_the_receiving_unit(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    let reader = member(&org.institute_1_team).await?;
+    worker_changed(&org.worker, &org.team).await;
+    let input = json!({ "reference": format!("ORG-{}", org.team.id) });
+    let (_, body) = call(&app, Door::Rest, &reader, "events.history", input.clone()).await;
+    assert_eq!(body["events"][0]["actor"], json!({ "kind": "hidden" }));
+    create!(OrgUnitShare {
+        from_unit_id: org.department.id,
+        to_unit_id: org.institute_1.id
+    })
+    .await?;
+    for door in DOORS {
+        let (_, body) = call(&app, door, &reader, "events.history", input.clone()).await;
+        assert_eq!(body["events"][0]["actor"]["id"], json!(org.worker.id), "{door:?}");
     }
     Ok(())
 }
