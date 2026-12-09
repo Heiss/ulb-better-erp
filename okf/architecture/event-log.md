@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Event log per artifact
-description: Append-only history of every artifact - who, what, when (in its source and when recorded), before and after - refused by the database on change; read through REST and MCP by viewers of the artifact (issue 12).
+description: Append-only history of every artifact - who, what, when (in its source and when recorded), before and after - refused by the database on change; read through REST and MCP by viewers of the artifact, values only by viewers of the scope at event time (issues 12, 148).
 tags: [architecture, core, events, audit, history, gitlab, metrics]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-08T21:30:00Z }
@@ -11,6 +11,9 @@ sources:
   - id: issue-12
     resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/12
     title: "core: Event log per artifact"
+  - id: issue-148
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/148
+    title: "core: History shows values only within the rights at event time"
 ---
 
 # Requirements
@@ -95,10 +98,69 @@ sources:
 * Visible only to whoever sees the artifact, as its resolver decides; a
   hidden, unknown or malformed ID answers the same 404. Test:
   `a_hidden_artifact_keeps_its_history_hidden`.
-* [U] Visibility is the artifact's today, not at the time of the event:
-  when an artifact moves from a closed scope into an open one, its earlier
-  states become visible with it. To be decided with the first bundle that
-  moves artifacts between scopes: issue #148.
+* Values follow the scope at event time: see the next section (#148).
+# Scope at event time [D] (#148)
+
+Problem: when an artifact moves from a closed scope (a space, a unit, a
+class) into an open one, its earlier states would become visible with it.
+
+* **Scope**: a key the artifact's type defines, such as `space:12` or
+  `unit:4/v2`: 1 to 64 characters of `a-z`, `0-9` and `:-_./`, a letter
+  first. Whatever decides who sees the artifact (space, unit, class) is
+  part of the key; the core only compares keys.
+* A type with scopes registers `ScopedType { prefix, visible }` in its own
+  file (`inventory::submit!`, `app::events::log::scopes`). `visible`
+  answers which of the asked keys the viewer may see today. Every event of
+  such a type names the scope the artifact is in (`NewEvent::scope`);
+  every event of a type without scopes names none. Otherwise `append`
+  refuses (`ScopeMissing`, `NoScopes`).
+* **Move**: `scope.changed` with `before = {"scope": old}`,
+  `after = {"scope": new}` (more fields allowed, such as the class); the
+  event belongs to the old scope. Helper `app::events::log::moved`.
+* **No silent move**: `append` compares the new event's scope with the
+  scope the artifact is in after its last event (`scope_after`, the new
+  scope of a move); a different scope is refused (`MovedWithoutEvent`).
+  So a bundle that forgets the move event cannot store anything in the new
+  scope. A repeated GitLab sync is answered from the stored event before
+  this check, so it stays harmless after a move.
+* **Reading**: who sees the artifact sees every event's actor, action,
+  source, times and `fields` (the changed field names, as #148 asks);
+  `before`/`after` only if `visible` admits the event's scope, otherwise
+  both are `null` and `values_hidden` is `true`. The scope key itself is
+  not in the answer, so a hidden scope's ID does not leak. A move's values
+  (the old and new key) count as the old scope's.
+* **Rights of today on the scope of then** [D]: rights are not historised
+  (roles #9 keep no history), so "could see at event time" is read as "may
+  see today the scope the artifact had then". Whoever lost access to the
+  old scope loses its values (stricter); whoever gained access to it sees
+  them, as they would see that scope's artifacts anyway.
+* **Fail closed**: an event without scope of a scoped type (stored before
+  the type had scopes) and a scoped event of a type without scopes show
+  no values (`ulb_core::events::values_visible`).
+* **One writer per artifact** [D]: `append` takes
+  `pg_advisory_xact_lock(148, lock_key(id))` (FNV-1a of the ID) before the
+  continuity check and holds it until the caller's transaction ends, so a
+  move and an event in the old scope cannot both pass. Inside a bundle's
+  transaction `append` runs as a savepoint, so the bundle's own change and
+  the event are serialised together. Tests: `an_append_waits_for_the_lock_of_its_artifact`
+  (another session holds the lock, the append waits until it is free; it
+  fails when the lock is removed), `another_artifact_does_not_wait`,
+  `the_lock_key_is_fnv_1a_of_the_id`.
+* Field names stay visible on purpose (#148 acceptance); a bundle whose
+  field names are themselves confidential keeps them out of `before` and
+  `after` of a lower scope.
+* Tests: `crates/core/src/events_tests.rs` (move rules, continuity,
+  `values_visible`, scope keys), `tests/events.rs`
+  (`values_show_only_to_viewers_of_the_scope_at_event_time` with REST and
+  MCP parity, `a_move_nobody_recorded_is_refused`,
+  `a_scoped_type_needs_a_scope_and_other_types_take_none`,
+  `a_repeated_sync_after_a_move_still_returns_the_stored_change`,
+  `an_event_without_a_scope_of_a_scoped_type_shows_no_values`,
+  the lock tests above,
+  `every_scoped_type_names_one_registered_artifact_type`).
+
+# Class and place
+
 * Class: event rows are V2 like the artifacts of zone N; a V3 artifact's
   events live only in the database of zone V3 ([zones](/architecture/zones.md)).
 * No page yet: the history view comes with the first artifact page of a
@@ -113,5 +175,7 @@ sources:
 * Forged history: no write door; database refuses changes (owner DDL: [U]
   above). Spoofed names: invisible characters refused.
 * Double counting: unique external ID per source.
-* Leak through history: same visibility as the artifact, same 404.
+* Leak through history: same visibility as the artifact, same 404; values
+  only within the scope at event time; scope keys not shown.
+* Silent move into an open scope: refused by the continuity check.
 * Flooding: 64 KiB per side; the callers are bundle code, not users.

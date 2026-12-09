@@ -11,6 +11,7 @@ mod labels;
 mod model;
 mod order;
 mod packages;
+pub mod recurring;
 mod render;
 mod shell;
 #[cfg(test)]
