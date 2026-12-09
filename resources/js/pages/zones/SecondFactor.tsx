@@ -1,7 +1,8 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
+import { ActionButton, ActionLink, Field } from '../../ui/controls';
 
 interface Props {
     enrolled: boolean;
@@ -24,7 +25,11 @@ export default function SecondFactor({ enrolled }: Props) {
                                     <>
                                         <label className="block text-sm">
                                             {t('secondFactor.code')}
-                                            <input
+                                            <Field
+                                                uiId="second-factor.code"
+                                                label={t('secondFactor.code')}
+                                                labelled
+                                                error={errors.code ?? null}
                                                 name="code"
                                                 inputMode="numeric"
                                                 autoComplete="one-time-code"
@@ -40,13 +45,13 @@ export default function SecondFactor({ enrolled }: Props) {
                                                 {errors.code}
                                             </p>
                                         )}
-                                        <button
+                                        <ActionButton
+                                            uiId="second-factor.submit"
+                                            label={t('secondFactor.submit')}
                                             type="submit"
-                                            disabled={processing}
+                                            disabledReason={processing ? t('ui.busy') : null}
                                             className="w-full rounded border border-[#1b1b18] px-4 py-2 font-medium"
-                                        >
-                                            {t('secondFactor.submit')}
-                                        </button>
+                                        />
                                     </>
                                 )}
                             </Form>
@@ -56,9 +61,13 @@ export default function SecondFactor({ enrolled }: Props) {
                             {t('secondFactor.notEnrolled')}
                         </p>
                     )}
-                    <Link href="/logout" method="post" as="button" className="text-sm underline">
-                        {t('secondFactor.logout')}
-                    </Link>
+                    <ActionLink
+                        uiId="second-factor.logout"
+                        label={t('secondFactor.logout')}
+                        href="/logout"
+                        method="post"
+                        className="text-sm underline"
+                    />
                 </main>
             </div>
         </>
