@@ -1,0 +1,24 @@
+{
+    "name": "search",
+    "goal": "A member searches for a term from the navigation.",
+    "requirements": ["UX-03"],
+    "persona": "staff",
+    "optimalSteps": 2,
+    "pagesNeeded": 2,
+    "steps": [
+        {
+            "fill": {
+                "field": "shell.search",
+                "value": "Antrag"
+            }
+        },
+        {
+            "press": "shell.search-submit"
+        },
+        {
+            "expect": {
+                "page": "Search"
+            }
+        }
+    ]
+}

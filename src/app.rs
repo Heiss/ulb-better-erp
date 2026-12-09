@@ -53,6 +53,10 @@ pub fn configure() -> ApplicationBuilder {
                 panic!("{problem}");
             }
             middleware.prepend(zones::zone_networks);
+            // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).
+            if let Err(error) = middleware.try_trust_proxies(zones::trusted_proxies(config)) {
+                panic!("{error}");
+            }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware)
