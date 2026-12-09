@@ -199,9 +199,12 @@ fn package_at(index: usize, entries: &[Entry], cutting: &mut Cutting) -> Option<
     Some(new_package(entry, &partners))
 }
 
-/// At most `PACKAGE_LIMIT` packages: stage 1 first, then one due recurring
-/// task, then the own pull requests that need work, then the other entries in
-/// their order. Slices of one bundle
+/// Stage 1 first, then one due recurring task, then every own pull request
+/// that needs work, then new work in its order, at most `PACKAGE_LIMIT`
+/// packages besides the repairs. A pull request that needs work has its own
+/// thread already, so it never holds back new work (owner, 2026-12-09); a
+/// due recurring task comes before the repairs so they never hide it
+/// (okf/ops/recurring.md). Slices of one bundle
 /// may go into several packages; the merge-conflict check of the CI catches
 /// overlap (owner, 2026-12-08).
 #[must_use]
@@ -213,20 +216,20 @@ pub fn packages_of(entries: &[Entry], pulls: &[Pull]) -> Vec<Package> {
         used: BTreeSet::new(),
         recurring: 0,
     };
-    let mut packages = Vec::new();
-    let mut take = |wanted: fn(&Entry) -> bool, packages: &mut Vec<Package>| {
+    let mut new_work = Vec::new();
+    let mut take = |wanted: fn(&Entry) -> bool, new_work: &mut Vec<Package>| {
         for index in 0..entries.len() {
-            if packages.len() < PACKAGE_LIMIT && wanted(&entries[index]) {
-                packages.extend(package_at(index, entries, &mut cutting));
+            if new_work.len() < PACKAGE_LIMIT && wanted(&entries[index]) {
+                new_work.extend(package_at(index, entries, &mut cutting));
             }
         }
     };
-    take(|entry| entry.stage == 1, &mut packages);
-    // A due recurring task comes before the repairs of own pull requests, so
-    // a queue full of repairs never hides it (okf/ops/recurring.md).
-    take(|entry| entry.kind == EntryKind::Recurring, &mut packages);
-    let free = PACKAGE_LIMIT.saturating_sub(packages.len());
-    packages.extend(own_packages(pulls).into_iter().take(free));
-    take(|entry| entry.stage != 1, &mut packages);
+    take(|entry| entry.stage == 1, &mut new_work);
+    take(|entry| entry.kind == EntryKind::Recurring, &mut new_work);
+    let first = new_work.len();
+    take(|entry| entry.stage != 1, &mut new_work);
+    let mut packages: Vec<Package> = new_work.drain(..first).collect();
+    packages.extend(own_packages(pulls));
+    packages.extend(new_work);
     packages
 }
