@@ -106,7 +106,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("changes")).unwrap();
         fs::write(dir.join("changes/README.md"), "# Changelog fragments\n").unwrap();
-        fs::write(dir.join("changes/a.md"), "---\nart: neu\n---\n\nEtwas Neues.\n").unwrap();
+        fs::write(dir.join("changes/a.md"), "---\nart: neu\nwarum: Weil es gebraucht wurde.\n---\n\nEtwas Neues.\n").unwrap();
         fs::write(dir.join("tags.txt"), "26.12.1\n").unwrap();
         dir
     }
@@ -126,7 +126,8 @@ mod tests {
         assert_eq!(run(&args(&dir, &[])), Ok(()));
         assert_eq!(fs::read_to_string(dir.join("VERSION")).unwrap(), "26.12.2\n");
         let changelog = fs::read_to_string(dir.join("CHANGELOG.md")).unwrap();
-        assert_eq!(changelog, "# Änderungen\n\n## 26.12.2 (2026-12-08)\n\n### Neu\n\n- Etwas Neues.\n");
+        assert_eq!(changelog, "# Änderungen\n\n## 26.12.2 (2026-12-08)\n\n### Neu\n\n- Etwas Neues.\n  Warum: Weil es gebraucht wurde.\n");
+        assert_eq!(crate::changes::check_changelog(&changelog), Vec::<String>::new());
         assert!(!dir.join("changes/a.md").exists());
         assert!(dir.join("changes/README.md").exists());
         // Nothing left to release.

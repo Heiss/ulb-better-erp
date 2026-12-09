@@ -247,6 +247,7 @@ pub fn pack_text(work: &Package, snapshot: &Snapshot) -> String {
         bundle_lines(work, snapshot),
         list("Files", files.iter().map(|file| format!("`{file}`"))),
         list("Gate lines", gate_rows(&files, &snapshot.gates)),
+        super::recurring::pack_lines(work, snapshot),
     ];
     format!("{}\n", lines.concat().join("\n"))
 }

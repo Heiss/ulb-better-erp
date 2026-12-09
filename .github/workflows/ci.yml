@@ -86,6 +86,8 @@ jobs:
                   cargo xtask check-log
                   cargo xtask check-classes
             - name: Rulesets and a dry run of the release (okf/ops/release.md)
+              env:
+                  RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
               run: |
                   cargo xtask rulesets
                   git tag --list > "$RUNNER_TEMP/tags.txt"
@@ -146,6 +148,14 @@ jobs:
                     && [[ "$LABELS" != *",kein-changelog,"* ]]; then
                     echo "::error::Add a fragment in changes/ or the label kein-changelog (changes/README.md)."; exit 1
                   fi
+            - name: The branch of a recurring task adds its done record (okf/ops/recurring.md)
+              if: github.event_name == 'pull_request' && needs.changes.outputs.base != ''
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+                  BRANCH: ${{ github.head_ref }}
+              run: |
+                  git diff --name-only --diff-filter=A "$BASE" HEAD > added.txt
+                  cargo xtask recurring-done "$BRANCH" added.txt
 
     rust:
         name: Rust lint and tests
