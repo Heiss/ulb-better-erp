@@ -149,9 +149,8 @@ Decided by Claude under the owner's delegation; overridable.
 * **Zone from the build [D]:** the application's cargo feature `zone-v3`
   makes the V3 build; `app::zones::ZONE` is `Zone::V3` there and `Zone::N`
   otherwise. No setting chooses the zone, so a wrong environment cannot
-  turn an N build into V3 or back. Spaces (`spaces::zone()`) and references
-  (`references::ZONE`) still read their own constant `N` and move to
-  `zones::ZONE` with #160 [U].
+  turn an N build into V3 or back. Spaces and references read
+  `zones::ZONE` (#160).
 * **V3 crates [D]:** a V3-only bundle says `[package.metadata.ulb] zone =
   "v3"` in its manifest and is an optional dependency of the application
   that only `zone-v3` enables. `cargo xtask zone-deps` (CI job "Rust lint
@@ -168,6 +167,7 @@ Decided by Claude under the owner's delegation; overridable.
 | `ZONE_N_URL` | V3 | yes | address of zone N: the link back, and N's API |
 | `ZONE_N_API_TOKEN_FILE` | V3 | no [U] | file with V3's read-only token for N's API; required once API tokens exist (#89) |
 | `ZONE_V3_URL` | N | no | browser address of zone V3 for the menu entry |
+| `TRUSTED_PROXIES` | both | no | addresses of the reverse proxies whose `X-Forwarded-For` counts (#160); single addresses only |
 
   A variable of the other zone stops the start, so N holds no V3 network,
   credential or N-API token, and one environment file cannot serve both
@@ -209,10 +209,45 @@ Decided by Claude under the owner's delegation; overridable.
   build (`cargo test --features zone-v3 --test zones_v3`). Coverage merges
   both runs; mutation runs `src/zones/` in the V3 build ([CI](/ops/ci.md)).
 * **Open [U]:** the V3 role `zones.v3.enter` (#158, after #9); V3's
-  read-only account and token on N's API (#159, after #89); the V3 image,
-  compose and Helm layout with its own network, the smoke test "N cannot
-  reach V3" (Z5), trusted proxies (Z11) and spaces/references reading
-  `zones::ZONE` (#160); a Playwright run against a V3 build (#122).
+  read-only account and token on N's API (#159, after #89); the Helm
+  layout of both zones; a Playwright run against a V3 build (#122).
+
+# Built (#160): network, image, trusted proxies
+
+Decided by Claude under the owner's delegation; overridable.
+
+* **Trusted proxies [D]:** `TRUSTED_PROXIES` in both zones lists exactly
+  the reverse proxies, as single addresses (`ulb_core::zone::parse_proxies`):
+  a network, `*`, an unspecified address or `address:port` stops the
+  start, because every client in a trusted network could forge its
+  address. Not set means no proxy is trusted; the app then always sets the
+  framework's list, also empty, which also switches off the framework's
+  "trust every caller" on Laravel Cloud. The client is the nearest
+  `X-Forwarded-For` entry that is not a trusted proxy (the framework's
+  rule), so entries a client puts before the proxy's count for nothing.
+  The address serves the V3 network filter and the sign-in limits
+  (`login:ip:*`, I3).
+* **A proxy never lies in `ZONE_V3_ALLOWED_IPS` [D]:** a request without
+  `X-Forwarded-For` counts as the proxy's own, so a proxy that drops the
+  header would admit everyone if it were admitted. Such a setting stops
+  the start; the allowed networks name the clients, not the proxy.
+* **Compose [D]:** both zones run behind a Caddy proxy at a fixed address,
+  zone V3 as profile `v3` with its own image (`FEATURES=zone-v3`),
+  database, secrets volume and network; details and the checks
+  `cargo xtask compose-zones` and the V3 smoke in
+  [image and Compose](/ops/docker.md).
+* **Egress [U]:** zone V3's network is a normal bridge, so V3 containers
+  can reach the internet (the identity provider needs it); "egress only to
+  N's API and the zone's relay" (design point 4) needs a firewall or the
+  Helm network policies, not Compose.
+* **Tests:** `tests/proxies.rs` (zone N: a forged header from a client
+  does not escape the sign-in limit, behind the proxy each client has its
+  own counter, entries before the proxy's count for nothing, without
+  trusted proxies the header is ignored, `*` and networks stop the start);
+  `tests/zones_v3.rs` (a forged header from outside does not open the
+  networks, behind the proxy the client the proxy saw counts, a request
+  without the header is refused, a proxy inside the networks stops the
+  start); rules in `crates/core/src/zone_tests.rs`.
 
 # Red-team: "barely notice" against "no leak by operating error"
 
@@ -222,13 +257,13 @@ Decided by Claude under the owner's delegation; overridable.
 | Z2 | An N page renders V3 data because a link resolver fetches it | N has no route to V3; badges for V3 IDs do not exist in N |
 | Z3 | A misconfigured feature switch turns a V3 bundle on in N | The code is not in the N binary (build separation) |
 | Z4 | Shared database or backup | Separate servers and backups; restore tests per zone |
-| Z5 | Operator error in firewall rules | Default deny in both directions; a smoke test from N's network must fail to reach V3 |
+| Z5 | Operator error in firewall rules | Default deny in both directions; CI's zone V3 smoke probes V3 from N's network by name, address and host port and fails on any answer, with a control probe from inside V3; `cargo xtask compose-zones` refuses shared networks, volumes and images (#160) |
 | Z6 | The AI driver or an agent with N credentials | Test and agent credentials are per zone; V3 test data is synthetic |
 | Z7 | Small-team aggregates re-identify a person | Classified views aggregate only over groups of 5 or more [D]; checked when the view is saved and on every run (a group that shrinks below 5 is suppressed) |
 | Z9 | A classified view is defined carelessly and publishes personal fields | Deterministic check of the definition, four-eyes approval, versioned definitions, re-approval on change |
 | Z10 | Several V2 views combined re-identify a person (difference attack) | [U] not fully solvable; views over the same source must use the same groups, and the approval shows the other live views on that source |
 | Z8 | Screenshots, printing, photos | Out of reach of software; covered by policy, not by the platform |
-| Z11 | Behind a reverse proxy, every request carries the proxy's address; an operator lists the proxy in `ZONE_V3_ALLOWED_IPS` and so admits everyone | [U] the deployment must set Laravel's trusted proxies to exactly the proxy (promise of the sign-in work, I12) before V3 runs behind one; no check yet |
+| Z11 | Behind a reverse proxy, every request carries the proxy's address; an operator lists the proxy in `ZONE_V3_ALLOWED_IPS` and so admits everyone | `TRUSTED_PROXIES` holds exactly the proxy addresses, never a network or `*`; a proxy inside `ZONE_V3_ALLOWED_IPS` stops the start; forged-header tests in both zones and in the Compose smoke (#160) |
 | Z12 | A second-factor pass of one person carries over when another person signs in on the same browser session | The pass stores the person's ID and counts only for that ID; the session ID is renewed on pass and on sign-out (`the_pass_of_one_person_does_not_count_for_another`) |
 | Z13 | Guessing six digits | 5 failures a minute, 20 an hour per person; three accepted steps give about 6 in 10^5 per hour (`guessing_is_limited_to_five_codes_a_minute`) |
 | Z14 | A copied N environment file starts a V3 build open to all, or an N build holds V3 secrets | Each zone variable belongs to one zone; a foreign one, a missing required one or `/0` stops the start (`zone_n_holds_no_setting_of_zone_v3`, `zone_v3_does_not_start_open_to_every_address`) |

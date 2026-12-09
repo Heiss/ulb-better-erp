@@ -1,11 +1,34 @@
 # ULB-BETTER-ERP, single host (okf/ops/docker.md).
 #   docker compose up -d                  minimal setup, ready to use
 #   docker compose --env-file demo.env up -d   demo instance: demo data, local accounts
+#   docker compose --profile v3 up -d     adds zone V3: own image, database, secrets, network
 # Settings come from environment variables or a `.env` file next to this
-# file; secrets are files in the volume `secrets`, written once by
-# `ulb secrets:init` and never printed.
+# file; secrets are files in the volumes `secrets` and `secrets-v3`, written
+# once by `ulb secrets:init` and never printed.
+# Zones (okf/architecture/zones.md): every service, network and volume has
+# the label `ulb.zone`; `cargo xtask compose-zones` checks that no service
+# crosses a zone, that only the proxies publish ports, and that each zone
+# trusts exactly its proxy's address (TRUSTED_PROXIES).
 
 name: ulb
+
+x-env: &env
+    APP_ENV: ${APP_ENV:-production}
+    # Local passwords only in the demo (demo.env); the app refuses them in production.
+    AUTH_LOCAL_ACCOUNTS: ${AUTH_LOCAL_ACCOUNTS:-false}
+    # Single sign-on: passed through only when set (all three URLs or none).
+    OIDC_AUTHORIZE_URL:
+    OIDC_TOKEN_URL:
+    OIDC_USERINFO_URL:
+    OIDC_CLIENT_ID:
+    APP_KEY_FILE: /run/ulb-secrets/app_key
+    DATABASE_URL_FILE: /run/ulb-secrets/database_url
+    DB_CONNECTION: postgres
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: ${MAIL_MAILER:-log}
 
 x-app: &app
     image: ${ULB_IMAGE:-ulb-better-erp:local}
@@ -13,29 +36,63 @@ x-app: &app
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    labels: { ulb.zone: n }
     environment:
-        APP_ENV: ${APP_ENV:-production}
+        <<: *env
         APP_URL: ${APP_URL:-http://localhost:8000}
-        # Local passwords only in the demo (demo.env); the app refuses them in production.
-        AUTH_LOCAL_ACCOUNTS: ${AUTH_LOCAL_ACCOUNTS:-false}
-        # Single sign-on: passed through only when set (all three URLs or none).
-        OIDC_AUTHORIZE_URL:
-        OIDC_TOKEN_URL:
-        OIDC_USERINFO_URL:
-        OIDC_CLIENT_ID:
-        APP_KEY_FILE: /run/ulb-secrets/app_key
-        DATABASE_URL_FILE: /run/ulb-secrets/database_url
-        DB_CONNECTION: postgres
-        LOG_LEVEL: ${LOG_LEVEL:-info}
-        SESSION_DRIVER: database
-        CACHE_STORE: database
-        QUEUE_CONNECTION: database
-        MAIL_MAILER: ${MAIL_MAILER:-log}
+        # Exactly the address of `proxy` (Z11); a forged X-Forwarded-For from anyone else counts for nothing.
+        TRUSTED_PROXIES: ${ULB_N_PROXY_IP:-172.30.230.10}
+        # Browser link to zone V3 for staff; passed through only when set.
+        ZONE_V3_URL:
     volumes:
         - secrets:/run/ulb-secrets:ro
     tmpfs:
         - /app/storage/framework:uid=65532,gid=65532
         - /app/storage/logs:uid=65532,gid=65532
+
+x-proxy: &proxy
+    image: caddy:2.11-alpine
+    read_only: true
+    user: '65532:65532'
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+        XDG_CONFIG_HOME: /config
+        XDG_DATA_HOME: /data
+    tmpfs:
+        - /config:uid=65532,gid=65532
+        - /data:uid=65532,gid=65532
+    healthcheck:
+        test: [CMD, wget, -q, --spider, 'http://127.0.0.1:8080/up']
+        interval: 5s
+        timeout: 5s
+        retries: 20
+    restart: unless-stopped
+    deploy: { resources: { limits: { memory: 64m } } }
+
+# The V3 build does not start, not even a console command, without these.
+x-zone-v3-env: &zone-v3-env
+    # Clients admitted; by default the host itself, whose requests to the
+    # published port arrive from the gateway of the V3 network.
+    ZONE_V3_ALLOWED_IPS: ${ZONE_V3_ALLOWED_IPS:-172.30.231.1}
+    ZONE_N_URL: ${ZONE_N_URL:-http://localhost:8000}
+
+# Zone V3: the same services, built with `--features zone-v3`, in their own
+# network with their own database and secrets. Nothing of zone N is shared.
+x-app-v3: &app-v3
+    <<: *app
+    image: ${ULB_V3_IMAGE:-ulb-better-erp-v3:local}
+    build:
+        context: .
+        args: { FEATURES: zone-v3 }
+    profiles: [v3]
+    labels: { ulb.zone: v3 }
+    environment:
+        <<: [*env, *zone-v3-env]
+        APP_URL: ${ULB_V3_URL:-http://localhost:8003}
+        TRUSTED_PROXIES: ${ULB_V3_PROXY_IP:-172.30.231.10}
+    volumes:
+        - secrets-v3:/run/ulb-secrets:ro
 
 services:
     secrets:
@@ -58,6 +115,7 @@ services:
         volumes:
             - secrets:/run/ulb-secrets:ro
             - db:/var/lib/postgresql
+        labels: { ulb.zone: n }
         healthcheck:
             test: [CMD, pg_isready, -U, ulb, -d, ulb]
             interval: 2s
@@ -80,8 +138,6 @@ services:
 
     app:
         <<: *app
-        ports:
-            - ${ULB_PORT:-8000}:8000
         depends_on:
             migrate: { condition: service_completed_successfully }
         restart: unless-stopped
@@ -97,6 +153,21 @@ services:
         restart: unless-stopped
         deploy: { resources: { limits: { memory: 256m } } }
 
+    # The only way in: a reverse proxy at a fixed address, so the app can
+    # trust exactly that address. Caddy replaces any X-Forwarded-For of its
+    # clients with the address it sees.
+    proxy:
+        <<: *proxy
+        labels: { ulb.zone: n, ulb.role: proxy }
+        command: [caddy, reverse-proxy, --from, ':8080', --to, 'app:8000']
+        ports:
+            - ${ULB_PORT:-8000}:8080
+        networks:
+            default:
+                ipv4_address: ${ULB_N_PROXY_IP:-172.30.230.10}
+        depends_on:
+            app: { condition: service_healthy }
+
     seed:
         <<: *app
         profiles: [demo]
@@ -107,11 +178,103 @@ services:
             migrate: { condition: service_completed_successfully }
         deploy: { resources: { limits: { memory: 128m } } }
 
+    secrets-v3:
+        <<: *app-v3
+        command: [secrets:init, --dir, /run/ulb-secrets, --db-host, db-v3, --db-name, ulb]
+        volumes:
+            - secrets-v3:/run/ulb-secrets
+        environment: *zone-v3-env
+        network_mode: none
+        healthcheck: { disable: true }
+        restart: 'no'
+        deploy: { resources: { limits: { memory: 64m } } }
+
+    db-v3:
+        image: postgres:18-alpine
+        profiles: [v3]
+        labels: { ulb.zone: v3 }
+        environment:
+            POSTGRES_USER: ulb
+            POSTGRES_DB: ulb
+            POSTGRES_PASSWORD_FILE: /run/ulb-secrets/db_password
+        volumes:
+            - secrets-v3:/run/ulb-secrets:ro
+            - db-v3:/var/lib/postgresql
+        networks: [zone-v3]
+        healthcheck:
+            test: [CMD, pg_isready, -U, ulb, -d, ulb]
+            interval: 2s
+            timeout: 5s
+            retries: 30
+        depends_on:
+            secrets-v3: { condition: service_completed_successfully }
+        restart: unless-stopped
+        shm_size: 128m
+        deploy: { resources: { limits: { memory: 1g } } }
+
+    migrate-v3:
+        <<: *app-v3
+        networks: [zone-v3]
+        command: [migrate, --force]
+        healthcheck: { disable: true }
+        restart: 'no'
+        depends_on:
+            db-v3: { condition: service_healthy }
+        deploy: { resources: { limits: { memory: 128m } } }
+
+    app-v3:
+        <<: *app-v3
+        networks: [zone-v3]
+        depends_on:
+            migrate-v3: { condition: service_completed_successfully }
+        restart: unless-stopped
+        deploy: { resources: { limits: { memory: 512m } } }
+
+    worker-v3:
+        <<: *app-v3
+        networks: [zone-v3]
+        command: [queue:work]
+        healthcheck: { disable: true }
+        depends_on:
+            migrate-v3: { condition: service_completed_successfully }
+        restart: unless-stopped
+        deploy: { resources: { limits: { memory: 256m } } }
+
+    proxy-v3:
+        <<: *proxy
+        profiles: [v3]
+        labels: { ulb.zone: v3, ulb.role: proxy }
+        command: [caddy, reverse-proxy, --from, ':8080', --to, 'app-v3:8000']
+        # Bound to the host's loopback by default: no other machine, and no
+        # container of zone N through the host, reaches zone V3.
+        ports:
+            - ${ULB_V3_BIND:-127.0.0.1}:${ULB_V3_PORT:-8003}:8080
+        networks:
+            zone-v3:
+                ipv4_address: ${ULB_V3_PROXY_IP:-172.30.231.10}
+        depends_on:
+            app-v3: { condition: service_healthy }
+
 volumes:
-    secrets:
-    db:
+    secrets: { labels: { ulb.zone: n } }
+    db: { labels: { ulb.zone: n } }
+    secrets-v3: { labels: { ulb.zone: v3 } }
+    db-v3: { labels: { ulb.zone: v3 } }
 
 networks:
-    # Zone N (okf/architecture/zones.md); zone V3 gets its own network and database.
+    # Fixed subnets so that each proxy has a fixed address to trust; change
+    # ULB_*_SUBNET, ULB_*_GATEWAY and ULB_*_PROXY_IP together.
     default:
         name: ulb-zone-n
+        labels: { ulb.zone: n }
+        ipam:
+            config:
+                - subnet: ${ULB_N_SUBNET:-172.30.230.0/24}
+                  gateway: ${ULB_N_GATEWAY:-172.30.230.1}
+    zone-v3:
+        name: ulb-zone-v3
+        labels: { ulb.zone: v3 }
+        ipam:
+            config:
+                - subnet: ${ULB_V3_SUBNET:-172.30.231.0/24}
+                  gateway: ${ULB_V3_GATEWAY:-172.30.231.1}
