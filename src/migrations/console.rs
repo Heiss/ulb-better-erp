@@ -25,7 +25,14 @@ async fn migrate_safe(migrations: Inject<Migrations>, console: &mut Console) -> 
             .await?;
         super::check(&known).await?;
         // Blocking is fine: this command does nothing else meanwhile.
-        let status = std::process::Command::new(&exe)
+        // This process already resolved `NAME_FILE` into `NAME`; the child
+        // would see both and refuse to start.
+        let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+        let mut child = std::process::Command::new(&exe);
+        for key in ulb_core::env_files::resolved_file_vars(&env) {
+            child.env_remove(key);
+        }
+        let status = child
             .args(["migrate", "--force"])
             .status()
             .map_err(|error| laravel::abort_with(500, format!("migrate: {error}")))?;
