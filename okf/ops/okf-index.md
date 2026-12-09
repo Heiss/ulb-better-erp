@@ -45,3 +45,8 @@ cargo xtask okf-index okf-files.txt           # check (CI)
 The CI job "Fragments and OKF log" runs the check on every tracked file
 below `okf/`; it fails on a stale index, a page without title or
 description, and a top page or directory the root index does not link.
+
+A pull request that adds a log entry or a page also commits the regenerated
+index of that directory, most often `okf/log/index.md`. When the merge queue
+fails on "not generated from the pages", another pull request added a page
+first: merge `main`, run `--write`, push.
