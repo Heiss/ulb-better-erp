@@ -39,6 +39,10 @@ pub struct Zones {
     /// Zone N: browser address of zone V3 for the menu entry.
     #[env("ZONE_V3_URL")]
     pub v3_url: Option<String>,
+    /// Both zones: addresses of the reverse proxies whose
+    /// `X-Forwarded-For` counts, such as `172.30.230.10`.
+    #[env("TRUSTED_PROXIES")]
+    pub trusted_proxies: Option<String>,
 }
 
 impl Zones {
@@ -48,6 +52,7 @@ impl Zones {
             rules::N_URL => self.n_url.clone(),
             rules::N_API_TOKEN_FILE => self.n_api_token_file.clone(),
             rules::V3_URL => self.v3_url.clone(),
+            rules::TRUSTED_PROXIES => self.trusted_proxies.clone(),
             _ => None,
         }
     }
@@ -74,6 +79,20 @@ pub fn settings() -> laravel::Result<ZoneSettings> {
         .section::<Zones>()
         .check(ZONE)
         .map_err(|problems| laravel::abort_with(500, problems))
+}
+
+/// The addresses for the framework's trusted proxies: exactly
+/// `TRUSTED_PROXIES`, empty when not set. The app always passes this list,
+/// so an empty one also overrides the framework's "trust every caller" on
+/// Laravel Cloud (#160, Z11). Invalid settings already stopped the start in
+/// `src/app.rs`; here they give an empty list.
+#[must_use]
+pub fn trusted_proxies(config: &laravel::config::Config) -> Vec<String> {
+    config
+        .section::<Zones>()
+        .check(ZONE)
+        .map(|settings| settings.proxies.iter().map(ToString::to_string).collect())
+        .unwrap_or_default()
 }
 
 /// Who sees the menu entry to the other zone. Interim rule until roles
@@ -113,6 +132,7 @@ mod tests {
             n_url: Some("https://n.example.test".into()),
             n_api_token_file: Some("/run/secrets/n".into()),
             v3_url: None,
+            trusted_proxies: None,
         }
     }
 
@@ -126,11 +146,11 @@ mod tests {
             n_url: None,
             n_api_token_file: None,
             v3_url: Some("https://v3.example.test".into()),
+            trusted_proxies: Some("192.0.2.9".into()),
         };
-        assert_eq!(
-            n.check(Zone::N).ok().and_then(|s| s.v3_url).as_deref(),
-            Some("https://v3.example.test")
-        );
+        let n = n.check(Zone::N).unwrap_or_else(|problems| panic!("{problems}"));
+        assert_eq!(n.v3_url.as_deref(), Some("https://v3.example.test"));
+        assert_eq!(n.proxies, vec![std::net::IpAddr::from([192, 0, 2, 9])]);
         assert_eq!(
             zones().check(Zone::N).err().unwrap_or_default().lines().count(),
             3,
@@ -152,6 +172,7 @@ mod tests {
             n_url: None,
             n_api_token_file: None,
             v3_url: Some("https://v3.example.test".into()),
+            trusted_proxies: None,
         }
         .check(Zone::N)
         .unwrap_or_else(|problems| panic!("{problems}"));

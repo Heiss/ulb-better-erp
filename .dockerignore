@@ -7,6 +7,7 @@ public/hot
 mutants.out*
 storage/logs
 storage/app/*.sqlite
+storage/app/zone-n-api-token
 .env
 .env.*
 !.env.example

@@ -4,7 +4,8 @@
 //! * [`IpRanges`]: the networks zone V3 admits (SEC-03);
 //! * [`check_settings`]: which setting belongs to which zone; a setting of
 //!   the other zone, or a missing one, stops the start, so zone N holds no
-//!   V3 credential and zone V3 never runs open;
+//!   V3 credential and zone V3 never runs open; the trusted proxies of both
+//!   zones are single addresses, never networks (Z11);
 //! * [`Secret`], [`verify`]: the second factor, a time-based one-time
 //!   password (RFC 6238) asked once per session in zone V3;
 //! * [`access`]: what a request gets in a zone, from these facts;
@@ -183,6 +184,11 @@ pub const N_API_TOKEN_FILE: &str = "ZONE_N_API_TOKEN_FILE";
 /// Browser address of zone V3 for the menu entry in zone N; N never calls it.
 pub const V3_URL: &str = "ZONE_V3_URL";
 
+/// The reverse proxies whose `X-Forwarded-For` the application believes,
+/// in both zones: exactly their addresses, never a network or `*` (Z11).
+/// Not set: no proxy is trusted, the client is the connected peer.
+pub const TRUSTED_PROXIES: &str = "TRUSTED_PROXIES";
+
 /// Every zone setting, the zone it belongs to, and whether that zone needs it.
 pub const SETTINGS: [(&str, Zone, bool); 4] = [
     (ALLOWED_IPS, Zone::V3, true),
@@ -223,6 +229,16 @@ pub enum SettingError {
     /// or carries a user, a query or a fragment.
     #[error("`{0}` must be an https:// address (http:// only for localhost) without user, query or fragment")]
     Url(&'static str),
+    /// A trusted proxy is not one single address: a network, `*` or an
+    /// unspecified address would let any client in it forge its address.
+    #[error("`{TRUSTED_PROXIES}`: `{0}` is not one address; name exactly the proxy, no network and no `*`")]
+    Proxy(String),
+    /// A trusted proxy lies in the allowed networks of zone V3. A request
+    /// that reaches the application without `X-Forwarded-For` counts as
+    /// coming from the proxy, so a proxy that drops the header would admit
+    /// everyone; outside the networks it fails closed.
+    #[error("`{TRUSTED_PROXIES}`: the proxy `{0}` lies in `{ALLOWED_IPS}`; admit the clients' networks, not the proxy")]
+    ProxyAdmitted(IpAddr),
 }
 
 /// The checked settings of one zone.
@@ -238,6 +254,61 @@ pub struct ZoneSettings {
     pub n_api_token_file: Option<String>,
     /// Zone N: browser address of zone V3 for the menu entry.
     pub v3_url: Option<String>,
+    /// Both zones: the addresses of the trusted reverse proxies.
+    pub proxies: Vec<IpAddr>,
+}
+
+/// Reads [`TRUSTED_PROXIES`]: single addresses separated by commas or
+/// spaces. An IPv4 address written as IPv6 (`::ffff:192.0.2.1`) counts as
+/// IPv4, as the framework compares it.
+///
+/// # Errors
+///
+/// Every entry that is not one specified address.
+pub fn parse_proxies(text: &str) -> Result<Vec<IpAddr>, Vec<SettingError>> {
+    let mut proxies = Vec::new();
+    let mut errors = Vec::new();
+    for entry in text.split([',', ' ', '\t', '\n']).filter(|entry| !entry.is_empty()) {
+        match IpAddr::from_str(entry).map(|address| address.to_canonical()) {
+            Ok(address) if !address.is_unspecified() => proxies.push(address),
+            _ => errors.push(SettingError::Proxy(entry.to_owned())),
+        }
+    }
+    if errors.is_empty() { Ok(proxies) } else { Err(errors) }
+}
+
+/// The allowed networks of `text`, none when not set; problems go to `errors`.
+fn checked_ranges(text: Option<&str>, errors: &mut Vec<SettingError>) -> IpRanges {
+    match text.map(IpRanges::parse) {
+        None => IpRanges::default(),
+        Some(Err(refused)) => {
+            errors.extend(refused.into_iter().map(SettingError::Range));
+            IpRanges::default()
+        }
+        Some(Ok(ranges)) => {
+            if let Some(everything) = ranges.ranges().iter().find(|range| range.is_everything()) {
+                errors.push(SettingError::Everything(everything.to_string()));
+            }
+            ranges
+        }
+    }
+}
+
+/// The trusted proxies of `text`, none when not set; problems go to `errors`.
+fn checked_proxies(text: Option<&str>, allowed: &IpRanges, errors: &mut Vec<SettingError>) -> Vec<IpAddr> {
+    let proxies = text.map_or_else(Vec::new, |text| {
+        parse_proxies(text).unwrap_or_else(|refused| {
+            errors.extend(refused);
+            Vec::new()
+        })
+    });
+    errors.extend(
+        proxies
+            .iter()
+            .filter(|proxy| allowed.contains(**proxy))
+            .map(|proxy| SettingError::ProxyAdmitted(*proxy)),
+    );
+    proxies
 }
 
 /// Whether `url` is `https://` (or `http://` on localhost) without a user,
@@ -300,19 +371,8 @@ pub fn check_settings(zone: Zone, value: impl Fn(&str) -> Option<String>) -> Res
             errors.push(SettingError::Url(name));
         }
     }
-    let allowed = match allowed.as_deref().map(IpRanges::parse) {
-        None => IpRanges::default(),
-        Some(Err(refused)) => {
-            errors.extend(refused.into_iter().map(SettingError::Range));
-            IpRanges::default()
-        }
-        Some(Ok(ranges)) => {
-            if let Some(everything) = ranges.ranges().iter().find(|range| range.is_everything()) {
-                errors.push(SettingError::Everything(everything.to_string()));
-            }
-            ranges
-        }
-    };
+    let allowed = checked_ranges(allowed.as_deref(), &mut errors);
+    let proxies = checked_proxies(value(TRUSTED_PROXIES).as_deref(), &allowed, &mut errors);
     if errors.is_empty() {
         Ok(ZoneSettings {
             zone,
@@ -320,6 +380,7 @@ pub fn check_settings(zone: Zone, value: impl Fn(&str) -> Option<String>) -> Res
             n_url,
             n_api_token_file,
             v3_url,
+            proxies,
         })
     } else {
         Err(errors)
