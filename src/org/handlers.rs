@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use laravel::validation::Sometimes;
 use serde::Serialize;
 
-use super::permissions::{KINDS_MANAGE, MEMBERS_MANAGE, PEOPLE_VIEW, SHARES_MANAGE, UNITS_ISOLATE, UNITS_MANAGE};
+use super::permissions::{KINDS_MANAGE, MEMBERS_MANAGE, SHARES_MANAGE, UNITS_ISOLATE, UNITS_MANAGE};
 use super::{OrgUnit, OrgUnitKind, OrgUnitMember, OrgUnitShare, load_tree, locked, rejected, require_key, units_of};
 use crate::models::User;
 
@@ -161,14 +161,7 @@ pub struct NewMember {
 pub async fn members_index(user: User, org_unit: OrgUnit) -> laravel::Result<Vec<MemberView>> {
     let tree = load_tree().await?;
     let actor = crate::roles::actor(user.id).await?;
-    let released = OrgUnitShare::all().await?.iter().any(|share| {
-        tree.is_within(org_unit.id, share.from_unit_id)
-            && actor.units.iter().any(|own| tree.is_within(*own, share.to_unit_id))
-    });
-    laravel::abort_unless(
-        actor.units.contains(&org_unit.id) || released || actor.holds(&tree, PEOPLE_VIEW, org_unit.id),
-        404,
-    )?;
+    laravel::abort_unless(actor.sees_persons_of(&tree, org_unit.id), 404)?;
     let memberships = OrgUnitMember::query()
         .filter(OrgUnitMember::org_unit_id.eq(org_unit.id))
         .get()

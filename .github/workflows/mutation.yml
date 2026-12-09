@@ -97,7 +97,7 @@ jobs:
             - name: Mutate src/zones/ in the V3 build
               run: >-
                   cargo mutants --package ulb-better-erp --features zone-v3 --file 'src/zones/*.rs' --no-shuffle
-                  -- --lib --test zones_v3 || [ $? -eq 2 ]
+                  -- --lib --test zones_v3 --test proxies_v3 || [ $? -eq 2 ]
             - uses: actions/upload-artifact@v7
               with:
                   name: mutation-shard-v3

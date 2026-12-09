@@ -13,7 +13,6 @@ const INSTITUTE_1_TEAM: UnitId = 8;
 const INSTITUTE_2: UnitId = 9;
 
 const UNITS_MANAGE: &str = "org.units.manage";
-const PEOPLE_VIEW: &str = "org.people.view";
 const KINDS_MANAGE: &str = "org.kinds.manage";
 
 fn kind(key: &str, isolated: bool) -> Kind {
@@ -526,4 +525,87 @@ fn errors_read_well() {
             .contains("twice")
     );
     assert!(RoleError::InvalidPermissionKey("x".into()).to_string().contains("`x`"));
+}
+
+// RCH-02: who sees the persons of a unit (#163) -------------------------------
+
+#[test]
+fn members_see_the_persons_of_their_own_unit_only() {
+    let tree = tree();
+    let worker = actor(&[TEAM_A], Vec::new());
+    assert!(worker.sees_persons_of(&tree, TEAM_A));
+    assert!(!worker.sees_persons_of(&tree, TEAM_B));
+    assert!(!worker.sees_persons_of(&tree, DEPARTMENT));
+    let department = actor(&[DEPARTMENT], Vec::new());
+    assert!(
+        !department.sees_persons_of(&tree, TEAM_A),
+        "membership above is not enough"
+    );
+}
+
+#[test]
+fn the_level_above_sees_persons_only_with_the_key() {
+    let tree = tree();
+    let plain = actor(&[DIVISION], vec![grant(DIVISION, ROOT, &[ROLES_MANAGE, ROLES_ASSIGN])]);
+    assert!(!plain.sees_persons_of(&tree, TEAM_A));
+    let viewer = actor(&[DIVISION], vec![grant(DIVISION, ROOT, &[PEOPLE_VIEW])]);
+    assert!(viewer.sees_persons_of(&tree, TEAM_A));
+    assert!(
+        !viewer.sees_persons_of(&tree, INSTITUTE_1),
+        "the key holds only in its scope"
+    );
+}
+
+#[test]
+fn a_release_shows_persons_to_the_receiving_unit_and_below_only() {
+    let tree = tree_with(vec![Share {
+        from: INSTITUTE_1,
+        to: INSTITUTE_2,
+    }]);
+    let receiver = actor(&[INSTITUTE_2], Vec::new());
+    assert!(receiver.sees_persons_of(&tree, INSTITUTE_1));
+    assert!(
+        receiver.sees_persons_of(&tree, INSTITUTE_1_TEAM),
+        "a release covers the units below"
+    );
+    let giver = actor(&[INSTITUTE_1], Vec::new());
+    assert!(!giver.sees_persons_of(&tree, INSTITUTE_2), "a release has a direction");
+    let below_giver = actor(&[INSTITUTE_1_TEAM], Vec::new());
+    assert!(!below_giver.sees_persons_of(&tree, INSTITUTE_2));
+    let to_team = tree_with(vec![Share {
+        from: TEAM_A,
+        to: INSTITUTE_1,
+    }]);
+    let institute_team = actor(&[INSTITUTE_1_TEAM], Vec::new());
+    assert!(
+        institute_team.sees_persons_of(&to_team, TEAM_A),
+        "members below the receiver read too"
+    );
+    assert!(!institute_team.sees_persons_of(&to_team, TEAM_B));
+    let team_b = actor(&[TEAM_B], Vec::new());
+    assert!(!team_b.sees_persons_of(&to_team, TEAM_A), "only the receiver reads");
+    assert!(
+        !institute_team.sees_persons_of(&to_team, DEPARTMENT),
+        "the unit above the released one stays hidden"
+    );
+}
+
+#[test]
+fn a_person_is_visible_through_any_of_their_units() {
+    let tree = tree();
+    let worker = actor(&[TEAM_A], Vec::new());
+    assert!(worker.sees_person(&tree, &[TEAM_B, TEAM_A]));
+    assert!(!worker.sees_person(&tree, &[TEAM_B]));
+}
+
+#[test]
+fn a_person_without_a_unit_is_visible_only_with_the_key_at_the_root() {
+    let tree = tree();
+    let admin = actor(&[ROOT], vec![grant(ROOT, ROOT, &[PEOPLE_VIEW])]);
+    assert!(admin.sees_person(&tree, &[]));
+    let division = actor(&[DIVISION], vec![grant(DIVISION, ROOT, &[PEOPLE_VIEW])]);
+    assert!(!division.sees_person(&tree, &[]));
+    assert!(!actor(&[ROOT], Vec::new()).sees_person(&tree, &[]));
+    let empty = OrgTree::new(Vec::new(), Vec::new(), Vec::new()).unwrap();
+    assert!(!admin.sees_person(&empty, &[]), "no root, nobody");
 }
