@@ -51,13 +51,13 @@ jobs:
             - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
               with:
                   tool: cargo-mutants
-            # Missed mutants are judged by the gate job, not by the exit code.
+            # Missed and timed-out mutants are judged by the gate job, not by the exit code (#234).
             - name: Mutate shard ${{ matrix.shard }}
               env:
                   SHARD: ${{ matrix.shard }}
                   TOTAL: ${{ strategy.job-total }}
               # src/zones/ is mutated in the V3 build (job mutation-v3), where its tests run.
-              run: cargo mutants --workspace --exclude 'src/zones/*.rs' --shard "$SHARD/$TOTAL" --no-shuffle || [ $? -eq 2 ]
+              run: cargo mutants --workspace --exclude 'src/zones/*.rs' --shard "$SHARD/$TOTAL" --no-shuffle || cargo xtask mutants-exit $?
             - uses: actions/upload-artifact@v7
               with:
                   name: mutation-shard-${{ matrix.shard }}
@@ -97,7 +97,7 @@ jobs:
             - name: Mutate src/zones/ in the V3 build
               run: >-
                   cargo mutants --package ulb-better-erp --features zone-v3 --file 'src/zones/*.rs' --no-shuffle
-                  -- --lib --test zones_v3 --test proxies_v3 || [ $? -eq 2 ]
+                  -- --lib --test zones_v3 --test proxies_v3 || cargo xtask mutants-exit $?
             - uses: actions/upload-artifact@v7
               with:
                   name: mutation-shard-v3

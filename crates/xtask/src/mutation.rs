@@ -133,10 +133,40 @@ pub fn check(files: &BTreeMap<String, Tally>, floors: &BTreeMap<String, f64>) ->
         .collect()
 }
 
+/// Whether a cargo-mutants exit code lets a shard pass: the mutants it
+/// tested are judged by the gate on the merged report, not by the exit code.
+///
+/// Found 2026-12-09 (#234): cargo-mutants exits with 2 for missed mutants
+/// and with 3 for timeouts, and the shards accepted only 2, so a shard with
+/// one timeout failed the nightly run before the gate. Timeouts count
+/// against the floors in [`Tally`] like missed mutants.
+///
+/// # Errors
+/// 1 (usage), 4 (the unmutated tree fails its tests) and any other code:
+/// the run tested nothing a gate could judge.
+pub fn shard_exit(code: i32) -> Result<(), String> {
+    match code {
+        0 | 2 | 3 => Ok(()),
+        1 => Err("cargo-mutants exited with 1: bad arguments or configuration".to_owned()),
+        4 => Err("cargo-mutants exited with 4: the unmutated tree fails its tests".to_owned()),
+        other => Err(format!("cargo-mutants exited with {other}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn missed_and_timeouts_pass_a_shard_other_exits_fail_it() {
+        for code in [0, 2, 3] {
+            assert_eq!(shard_exit(code), Ok(()), "{code}");
+        }
+        assert!(shard_exit(1).unwrap_err().contains("arguments"));
+        assert!(shard_exit(4).unwrap_err().contains("unmutated"));
+        assert_eq!(shard_exit(70), Err("cargo-mutants exited with 70".to_owned()));
+    }
 
     fn outcome(file: &str, summary: &str) -> Value {
         json!({"scenario": {"Mutant": {"file": file}}, "summary": summary})
