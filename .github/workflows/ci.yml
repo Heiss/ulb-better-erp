@@ -426,7 +426,7 @@ jobs:
                   ULB_V3_IMAGE: ulb-better-erp-v3:ci
               run: |
                   # V3's token for N's API (#159): a random stand-in of the right form; N's API is not called here.
-                  head -c 300 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 48 > zone-n-api-token
+                  head -c 300 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 48 > storage/app/zone-n-api-token
                   docker compose --profile v3 up -d --no-build
                   for _ in $(seq 1 60); do
                     docker compose --profile v3 ps -a --format json > ps.json

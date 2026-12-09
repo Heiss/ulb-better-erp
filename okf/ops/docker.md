@@ -105,12 +105,13 @@ sources:
   Not in `demo.env` [D]: the V3 image doubles the build, so the demo adds
   zone V3 only with `COMPOSE_PROFILES=demo,v3`.
 * **[D] V3's token for N's API (#159):** a Compose secret `n_api_token`
-  from the host file `${ZONE_N_API_TOKEN_PATH:-./zone-n-api-token}`
-  (ignored by git), mounted into every V3 service, `secrets-v3` included,
+  from the host file
+  `${ZONE_N_API_TOKEN_PATH:-./storage/app/zone-n-api-token}` (ignored by git and
+  by the Docker build context), mounted into every V3 service, `secrets-v3` included,
   because the V3 binary checks it on every start;
   `ZONE_N_API_TOKEN_FILE=/run/secrets/n_api_token`. Zone N issues it:
   `docker compose run --rm -T app zone:reader-token <email> >
-  zone-n-api-token`. A host file, not a volume, because no volume may be
+  storage/app/zone-n-api-token`. A host file, not a volume, because no volume may be
   shared between the zones; `compose-zones` refuses a secret mounted in
   both zones. The CI smoke writes a random stand-in of the right form (N's
   API is not called there). Open [U]: in Compose V3 reaches N only through

@@ -77,7 +77,7 @@ x-zone-v3-env: &zone-v3-env
     ZONE_V3_ALLOWED_IPS: ${ZONE_V3_ALLOWED_IPS:-172.30.231.1}
     ZONE_N_URL: ${ZONE_N_URL:-http://localhost:8000}
     # V3's read-only token for N's API (#159): zone N prints it with
-    # `docker compose run --rm -T app zone:reader-token <email> > zone-n-api-token`.
+    # `docker compose run --rm -T app zone:reader-token <email> > storage/app/zone-n-api-token`.
     ZONE_N_API_TOKEN_FILE: /run/secrets/n_api_token
 
 # Zone V3: the same services, built with `--features zone-v3`, in their own
@@ -264,7 +264,7 @@ services:
 secrets:
     # A host file, mounted into zone V3 only (compose-zones refuses it in both zones).
     n_api_token:
-        file: ${ZONE_N_API_TOKEN_PATH:-./zone-n-api-token}
+        file: ${ZONE_N_API_TOKEN_PATH:-./storage/app/zone-n-api-token}
 
 volumes:
     secrets: { labels: { ulb.zone: n } }

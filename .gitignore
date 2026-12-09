@@ -22,4 +22,3 @@ mutants.out*/
 /e2e/playwright-report/
 /.loop/
 /e2e/.auth/
-/zone-n-api-token
