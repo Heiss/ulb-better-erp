@@ -357,13 +357,17 @@ jobs:
                   done
             - name: No shell in the images, the CLI answers
               run: |
+                  # Each zone starts only with its own settings: none in N, the networks and N's address in V3.
                   for image in ulb-better-erp:ci ulb-better-erp-v3:ci; do
+                    zone_env=()
+                    if [ "$image" = ulb-better-erp-v3:ci ]; then
+                      zone_env=(-e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000)
+                    fi
                     if docker run --rm --entrypoint /bin/sh "$image" -c true; then
                       echo "::error::$image contains /bin/sh"; exit 1
                     fi
-                    # The V3 build does not start without its zone settings.
-                    docker run --rm -e ZONE_V3_ALLOWED_IPS=127.0.0.1 -e ZONE_N_URL=http://localhost:8000 "$image" list | grep -q 'secrets:init'
-                    if docker run --rm "$image" healthcheck; then
+                    docker run --rm "${zone_env[@]}" "$image" list | grep -q 'secrets:init'
+                    if docker run --rm "${zone_env[@]}" "$image" healthcheck; then
                       echo "::error::healthcheck of $image passed without a server"; exit 1
                     fi
                   done
