@@ -126,3 +126,42 @@ fn a_plain_http_link_to_zone_v3_stops_the_start() {
         .with_env("ZONE_V3_URL", "http://v3.example.test")
         .create();
 }
+
+/// Every environment of a workflow that starts the V3 build sets every
+/// setting zone V3 requires; otherwise that job fails at the start (found
+/// when #159 made `ZONE_N_API_TOKEN_FILE` required after #122 added the V3
+/// E2E run).
+#[test]
+fn every_v3_environment_in_ci_sets_every_required_v3_setting() {
+    let required: Vec<&str> = ulb_core::zone::SETTINGS
+        .iter()
+        .filter(|(_, zone, required)| *zone == ulb_core::Zone::V3 && *required)
+        .map(|(name, ..)| *name)
+        .collect();
+    let mut checked = 0;
+    for entry in std::fs::read_dir(".github/workflows").expect("workflows") {
+        let path = entry.expect("entry").path();
+        let text = std::fs::read_to_string(&path).expect("workflow");
+        let lines: Vec<&str> = text.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if !line.trim_start().starts_with("ZONE_V3_ALLOWED_IPS:") {
+                continue;
+            }
+            let indent = line.len() - line.trim_start().len();
+            let same_block = |other: &&&str| other.len() - other.trim_start().len() == indent;
+            let before = lines[..index].iter().rev().take_while(same_block);
+            let after = lines[index..].iter().take_while(same_block);
+            let block: Vec<&str> = before.chain(after).map(|line| line.trim_start()).collect();
+            for name in &required {
+                assert!(
+                    block.iter().any(|line| line.starts_with(&format!("{name}:"))),
+                    "{}:{}: a V3 environment without `{name}`",
+                    path.display(),
+                    index + 1
+                );
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked >= 2, "the E2E job starts and drives the V3 build");
+}

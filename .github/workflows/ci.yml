@@ -315,6 +315,7 @@ jobs:
               env:
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: |
                   # Stop the N build and wait until it is gone, so /up answers from V3.
                   pkill -f target/debug/ulb-better-erp || true
@@ -330,6 +331,7 @@ jobs:
                   ZONE: v3
                   ZONE_V3_ALLOWED_IPS: 127.0.0.1/32, ::1/128
                   ZONE_N_URL: http://localhost:8001
+                  ZONE_N_API_TOKEN_FILE: ${{ github.workspace }}/tests/fixtures/zone-n-api-token
               run: npx playwright test --trace off
             - if: failure()
               run: cat server.log server-v3.log 2> /dev/null || true
