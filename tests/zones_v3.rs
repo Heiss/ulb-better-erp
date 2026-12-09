@@ -5,6 +5,7 @@
 #![cfg(feature = "zone-v3")]
 
 mod admission;
+mod pages;
 
 use app::models::User;
 use app::zones::{SESSION_KEY, ZoneSecondFactor, enrol};
@@ -79,6 +80,33 @@ async fn the_sign_in_page_shows_the_band_inside_the_networks(app: Application) {
         .assert_inertia()
         .equals("zone", "v3")
         .equals("zoneLink", serde_json::Value::Null);
+}
+
+/// Every page of the V3 build shows the band (#122, Z1): as guest (sign-in,
+/// error page), signed in before the second factor (its page) and after it
+/// (the shell pages). A new page route is checked without touching this test.
+#[laravel::test]
+async fn every_page_shows_the_band(app: Application) {
+    let user = staff().await;
+    let visitors = [
+        pages::Visitor::guest(),
+        pages::Visitor::signed_in(&user, json!({})),
+        pages::Visitor::signed_in(&user, session_with_pass(&user)),
+    ];
+    let zones = pages::zone_of_every_page(&app, &visitors).await;
+    pages::assert_every_page_in_zone(
+        &zones,
+        &[
+            "/login",
+            "/zone/second-factor",
+            "/",
+            "/assigned",
+            "/search",
+            "/spaces/1",
+            pages::MISSING,
+        ],
+        "v3",
+    );
 }
 
 #[laravel::test]

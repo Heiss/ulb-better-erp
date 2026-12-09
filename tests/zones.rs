@@ -5,6 +5,7 @@
 #![cfg(not(feature = "zone-v3"))]
 
 mod admission;
+mod pages;
 
 use app::identity::account::AccountKind;
 use app::models::User;
@@ -39,6 +40,23 @@ async fn pages_show_zone_n_without_band_or_link(app: Application) {
         .assert_inertia()
         .equals("zone", "n")
         .equals("zoneLink", Value::Null);
+}
+
+/// No page of the N build shows the band (#122): the counterpart of
+/// `every_page_shows_the_band` in `tests/zones_v3.rs`.
+#[laravel::test]
+async fn no_page_shows_the_band(app: Application) {
+    let user = account(AccountKind::Staff).await;
+    let visitors = [
+        pages::Visitor::guest(),
+        pages::Visitor::signed_in(&user, serde_json::json!({})),
+    ];
+    let zones = pages::zone_of_every_page(&app, &visitors).await;
+    pages::assert_every_page_in_zone(
+        &zones,
+        &["/login", "/", "/assigned", "/search", "/spaces/1", pages::MISSING],
+        "n",
+    );
 }
 
 #[laravel::test(app = with_v3_link)]
