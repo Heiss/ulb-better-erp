@@ -1,8 +1,9 @@
 //! The stored links between organisation units and GitLab groups (#18).
+//! Model only: the rules are in `ulb_bundle_gitlab_sync::structure`, the
+//! information class in `classes.rs`.
 
 use laravel::model::model;
 use laravel::time::Timestamp;
-use ulb_core::{Classified, InformationClass};
 
 /// Organisation unit `org_unit_id` is the GitLab group `group_id`: the
 /// department's unit the root group (`level` `department`), a unit below
@@ -16,10 +17,4 @@ pub struct GitLabGroupLink {
     pub level: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
-}
-
-/// Which unit works in which GitLab group: the organisation chart and
-/// GitLab's group names, intranet [D].
-impl Classified for GitLabGroupLink {
-    const CLASS: InformationClass = InformationClass::V2;
 }

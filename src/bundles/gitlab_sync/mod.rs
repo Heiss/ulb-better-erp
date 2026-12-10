@@ -5,6 +5,7 @@
 //! (GRD-01, GRD-03, GRD-10). Every action is a registry command, so REST
 //! and MCP reach it alike, under the bundle's switch.
 
+mod classes;
 mod commands;
 mod console;
 pub mod models;
