@@ -826,6 +826,14 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ("core.permissions.index", "permission keys only"),
     ("core.registry.show", "bundles, switches and commands"),
     ("core.roles.index", "role names and keys, no holders"),
+    (
+        "mail_gateway.mailboxes.index",
+        "function mailbox addresses and read state; root-only key (#41)",
+    ),
+    (
+        "mail_gateway.messages.index",
+        "senders of incoming mail, no account ids; root-only key (#41)",
+    ),
     ("org.kinds.index", "levels of the organisation"),
     ("org.units.index", "the chart: unit names, visible to all (RCH-02 [D])"),
     ("org.units.show", "one unit of the chart"),
