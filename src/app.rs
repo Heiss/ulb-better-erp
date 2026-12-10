@@ -79,6 +79,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(crate::http::handlers::csp_reports::csp_reports);
             // First of all, so every response carries the headers, refusals included (#267).
             middleware.prepend(security_headers);
+            // Every request counted for the metrics (#269), refusals included.
+            middleware.prepend(crate::http::metrics::count_requests);
             // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).
             if let Err(error) = middleware.try_trust_proxies(zones::trusted_proxies(config)) {
                 panic!("{error}");

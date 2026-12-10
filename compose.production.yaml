@@ -9,6 +9,8 @@
 x-production-env: &production-env
     APP_URL: https://${ULB_HOST:?set ULB_HOST, the public host name}
     OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+    # `json` writes one JSON object per line for a log collector (#269).
+    LOG_FORMAT: ${LOG_FORMAT:-json}
 
 services:
     migrate:
@@ -16,8 +18,11 @@ services:
         secrets: [oidc_client_secret]
 
     app:
-        environment: *production-env
-        secrets: [oidc_client_secret]
+        environment:
+            <<: *production-env
+            # Prometheus scrapes /metrics with this token (#269, okf/ops/monitoring.md).
+            METRICS_TOKEN_FILE: /run/secrets/metrics_token
+        secrets: [oidc_client_secret, metrics_token]
 
     worker:
         environment: *production-env
@@ -44,6 +49,8 @@ services:
             test: [CMD, wget, -q, --spider, 'http://127.0.0.1:8079/up']
 
 secrets:
+    metrics_token:
+        file: ${METRICS_TOKEN_PATH:?set METRICS_TOKEN_PATH, the file with the token Prometheus scrapes /metrics with}
     oidc_client_secret:
         file: ${OIDC_CLIENT_SECRET_PATH:?set OIDC_CLIENT_SECRET_PATH, the file with the identity provider's client secret}
 
