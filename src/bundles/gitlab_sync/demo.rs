@@ -4,8 +4,8 @@
 
 use laravel::model::create;
 
-use super::KEY;
-use super::models::GitLabGroupLink;
+use crate::bundles::gitlab_sync::KEY;
+use crate::bundles::gitlab_sync::models::GitLabGroupLink;
 use crate::org::unit_by_ref;
 use crate::registry::demo::{DemoContext, DemoFuture, DemoSet};
 

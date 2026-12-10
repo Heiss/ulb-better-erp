@@ -8,7 +8,6 @@
 mod classes;
 mod commands;
 mod console;
-mod demo;
 pub mod models;
 pub mod settings;
 pub mod transport;
