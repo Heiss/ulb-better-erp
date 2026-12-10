@@ -1,6 +1,6 @@
 ---
 art: geändert
-warum: Alle Seiten sollen dem gewählten hellen oder dunklen Design folgen und Fehler verständlich auf Deutsch erklären.
+warum: Alle Seiten sollen dem gewählten Design folgen, Fehler auf Deutsch erklären und die Einstellung „Bewegung reduzieren“ beachten.
 ---
 
-Anmeldung, zweiter Faktor und Fehlerseite folgen jetzt dem dunklen Design und nutzen dieselben Farben wie die übrigen Seiten. Die Fehlerseite erklärt den Fehler auf Deutsch, hat einen Seitentitel und führt mit „Zur Startseite“ zurück.
+Anmeldung, zweiter Faktor und Fehlerseite folgen dem dunklen Design; im dunklen Modus sind auch Eingabefelder und Bildlaufleisten dunkel. Die Fehlerseite erklärt den Fehler auf Deutsch und führt zur Startseite. Bei „Bewegung reduzieren“ entfallen Übergänge.

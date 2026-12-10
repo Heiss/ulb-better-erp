@@ -7,5 +7,7 @@
 * [Components and their states](/design/components.md) - Every component of the web client that exists today, its states and the checks per state; planned components and the rules they inherit.
 * [Layout and navigation](/design/layout.md) - Shell layout, left navigation, chat column, V3 band, page structure and the phone layout, with their checks, metrics and scenarios.
 * [Patterns - forms, tables, boards, feedback](/design/patterns.md) - Rules for forms, tables, boards, messages, errors, empty and busy states; what exists and what binds future bundles, with checks, metrics, scenarios.
+* [Standards behind the design system](/design/standards.md) - Which norms and specifications the design system follows, which it uses as reference only, which it rejects, and why; versions and dates checked 2026-12-10.
 * [Design system of the web client](/design/system.md) - UI and UX rules element by element, each with the deterministic check that enforces it, the UX metrics it moves and the scenarios that exercise it.
 * [Design tokens](/design/tokens.md) - Colour roles, light and dark theme, type, spacing, radius and motion of the web client, with their checks.
+* [WCAG 2.2 and EN 301 549 conformance matrix](/design/wcag.md) - Every WCAG 2.2 A/AA criterion and the EN 301 549 V4.1.1 clauses beyond WCAG that apply to the web client, with rules, check status and gaps; checked by DS-STD-01.
