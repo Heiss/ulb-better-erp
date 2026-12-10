@@ -2,7 +2,8 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
 use crate::config::identity::Identity;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, sign_out_refused_accounts};
+use crate::http::middleware::{HandleInertiaRequests, security_headers, sign_out_refused_accounts};
+use crate::identity::environments::check_sign_in_available;
 use crate::identity::{OIDC, Oidc, check_local_accounts};
 use crate::models::User;
 use crate::routes;
@@ -19,6 +20,15 @@ pub fn configure() -> ApplicationBuilder {
             app.social().extend(OIDC, |config| {
                 let identity = config.section::<Identity>();
                 if let Err(error) = check_local_accounts(identity.local_accounts, config.app.env.as_str()) {
+                    panic!("{error}");
+                }
+                // A public production start needs the identity provider (#270).
+                if let Err(error) = check_sign_in_available(
+                    config.app.env.as_str(),
+                    &config.app.url,
+                    identity.local_accounts,
+                    identity.oidc_enabled(),
+                ) {
                     panic!("{error}");
                 }
                 let endpoints = identity.oidc_endpoints();
@@ -60,14 +70,23 @@ pub fn configure() -> ApplicationBuilder {
             if let Err(problem) = ulb_core::secure_cookie::check(config.app.env.as_str(), secure, &config.app.url) {
                 panic!("{problem}");
             }
+            // APP_DEBUG renders backtraces and source paths: never outside development (#267).
+            if let Err(problem) = crate::config::production::check_debug(config.app.env.as_str(), config.app.debug) {
+                panic!("{problem}");
+            }
             middleware.prepend(zones::zone_networks);
+            // Policy violation reports, after the network check, before any session (#272).
+            middleware.append(crate::http::handlers::csp_reports::csp_reports);
+            // First of all, so every response carries the headers, refusals included (#267).
+            middleware.prepend(security_headers);
+            // Every request counted for the metrics (#269), refusals included.
+            middleware.prepend(crate::http::metrics::count_requests);
             // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).
             if let Err(error) = middleware.try_trust_proxies(zones::trusted_proxies(config)) {
                 panic!("{error}");
             }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware)
                     .append(sign_out_refused_accounts)
                     .append(zones::second_factor);
             });

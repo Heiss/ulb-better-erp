@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { send, storePath, textOf } from '../../tickets/api';
-import { ActionButton, ActionLink, Field, TextArea } from '../../ui/controls';
+import { ActionButton, ActionLink, Alert, Field, TextArea } from '../../ui/controls';
 
 interface Desk {
     id: number;
@@ -112,11 +112,7 @@ export default function Index({ desks, mine, limits }: Props) {
                                 className={input}
                             />
                         </label>
-                        {error !== null && (
-                            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                                {error}
-                            </p>
-                        )}
+                        {error !== null && <Alert>{error}</Alert>}
                         <ActionButton
                             uiId="tickets.send"
                             label={t('tickets.send')}

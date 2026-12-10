@@ -7,6 +7,7 @@
 
 mod commands;
 mod console;
+mod demo;
 mod handlers;
 mod models;
 pub mod permissions;

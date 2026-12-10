@@ -425,8 +425,13 @@ async fn the_switch_of_the_space_blocks_the_tickets(app: Application) -> laravel
         .assert_ok()
         .json();
     assert!(!badge.to_string().contains("Vorher"), "{badge}");
+    // A requester outside the team does not see the space: the refusal is the 404 of an unknown space (#276).
     app.get(format!("/api/tickets/{id}"))
         .acting_as(&f.requester)
+        .await
+        .assert_not_found();
+    app.get(format!("/api/tickets/{id}"))
+        .acting_as(&f.member)
         .await
         .assert_forbidden();
     app.get(format!("/tickets/{id}"))

@@ -13,6 +13,7 @@
 mod artifact;
 mod classes;
 mod commands;
+mod demo;
 mod models;
 mod page;
 
@@ -266,14 +267,15 @@ pub async fn space_page(space: &Space, limit: usize, before: Option<u64>) -> lar
     page_of(Ticket::space_id.eq(space.id), limit, before).await
 }
 
-/// The spaces where the bundle is switched off on its own (the instance
-/// switch refuses every call before this runs).
+/// The spaces where the bundle is off, by its own switch or one of a
+/// bundle it depends on (the instance switch refuses every call before
+/// this runs).
 ///
 /// # Errors
 ///
 /// A database error.
 pub async fn switched_off_spaces() -> laravel::Result<Vec<u64>> {
-    let switches = crate::registry::switches_of(KEY).await?;
+    let switches = crate::registry::all_switches().await?;
     let mut spaces: Vec<u64> = switches
         .iter()
         .map(|switch| switch.space)
@@ -283,7 +285,7 @@ pub async fn switched_off_spaces() -> laravel::Result<Vec<u64>> {
     spaces.dedup();
     Ok(spaces
         .into_iter()
-        .filter(|space| !ulb_core::registry::is_on(KEY, Some(*space), &switches))
+        .filter(|space| !ulb_core::registry::is_on(KEY, Some(*space), &switches, &crate::registry::depends_on))
         .collect())
 }
 
@@ -296,7 +298,8 @@ pub async fn is_on_in(space_id: u64) -> laravel::Result<bool> {
     Ok(ulb_core::registry::is_on(
         KEY,
         Some(space_id),
-        &crate::registry::switches_of(KEY).await?,
+        &crate::registry::all_switches().await?,
+        &crate::registry::depends_on,
     ))
 }
 
@@ -403,13 +406,13 @@ pub async fn add_entry(ticket: &Ticket, side: Side, author_id: u64, body: &str) 
 ///
 /// A database error.
 pub async fn open_desks() -> laravel::Result<Vec<TicketDesk>> {
-    let switches = crate::registry::switches_of(KEY).await?;
+    let switches = crate::registry::all_switches().await?;
     let mut desks: Vec<TicketDesk> = TicketDesk::query()
         .filter(TicketDesk::open.eq(true))
         .get()
         .await?
         .into_iter()
-        .filter(|desk| ulb_core::registry::is_on(KEY, Some(desk.space_id), &switches))
+        .filter(|desk| ulb_core::registry::is_on(KEY, Some(desk.space_id), &switches, &crate::registry::depends_on))
         .collect();
     desks.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
     Ok(desks)

@@ -28,6 +28,9 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
   through a port trait in `core` that the later bundle implements.
 * **[V]** Every bundle outside the core has an on/off switch per instance
   and per space (G7 of [Conflicts](/requirements/conflicts.md)).
+* **[V]** Every bundle stands on its own except for its hard dependencies;
+  a switched-off dependency switches its dependents off, and integrations
+  are optional uses: [bundle dependencies](/architecture/bundle-dependencies.md) (#268).
 
 # Core
 

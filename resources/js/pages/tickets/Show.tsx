@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { entryPath, send, textOf } from '../../tickets/api';
-import { ActionButton, TextArea } from '../../ui/controls';
+import { ActionButton, Alert, TextArea } from '../../ui/controls';
 
 interface Entry {
     id: number;
@@ -100,11 +100,7 @@ export default function Show({ ticket, limits }: Props) {
                         className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900"
                     />
                 </label>
-                {error !== null && (
-                    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                        {error}
-                    </p>
-                )}
+                {error !== null && <Alert>{error}</Alert>}
                 <ActionButton
                     uiId="tickets.send-reply"
                     label={t('tickets.sendReply')}

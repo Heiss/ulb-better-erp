@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { deskPath, send, textOf } from '../../tickets/api';
-import { ActionButton, ActionLink, Field } from '../../ui/controls';
+import { ActionButton, ActionLink, Alert, Field } from '../../ui/controls';
 
 interface QueueTicket {
     id: number;
@@ -82,11 +82,7 @@ export default function Queue({ space, desk, manages, page, limits }: Props) {
                             onPress={() => setOpen(!open)}
                             className="self-start rounded-md border border-zinc-400 px-3 py-1 aria-checked:bg-sky-100 dark:aria-checked:bg-sky-900"
                         />
-                        {error !== null && (
-                            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                                {error}
-                            </p>
-                        )}
+                        {error !== null && <Alert>{error}</Alert>}
                         <ActionButton
                             uiId="tickets.desk-save"
                             label={t('tickets.deskSave')}

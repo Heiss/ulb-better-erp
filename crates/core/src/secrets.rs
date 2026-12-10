@@ -130,6 +130,43 @@ pub fn missing_runtime(
     }
 }
 
+/// The live server's application id (#277), the same in the app and the
+/// server; not a secret.
+pub const LIVE_APP_ID: &str = "ulb";
+
+/// The missing files of the live server (#277): the key and secret the app
+/// and the Pusher-compatible server share, and the password of Redis,
+/// through which the server scales. Each stands alone: a file written anew
+/// counts for both sides at their next start; Redis holds no data to keep.
+#[must_use]
+pub fn missing_live(exists: impl Fn(&str) -> bool, random: [&[u8; 32]; 3]) -> Vec<SecretFile> {
+    let [key, secret, password] = random;
+    [
+        // The key is public (browsers send it); 16 bytes are enough to name the app.
+        ("live_app_key", hex(&key[..16])),
+        ("live_app_secret", hex(secret)),
+        ("redis_password", hex(password)),
+    ]
+    .into_iter()
+    .filter(|(name, _)| !exists(name))
+    .map(|(name, content)| SecretFile { name, content })
+    .collect()
+}
+
+/// Every file [`write_missing`] writes into a fresh directory, in order.
+/// `cargo xtask compose-secrets` checks that Compose reads no other file
+/// from the secrets volume.
+pub const FILES: &[&str] = &[
+    "app_key",
+    "database_url",
+    "db_password",
+    "runtime_database_url",
+    "runtime_db_password",
+    "live_app_key",
+    "live_app_secret",
+    "redis_password",
+];
+
 /// 32 bytes from the kernel's random source.
 ///
 /// # Errors
@@ -178,6 +215,10 @@ pub fn write_missing(
     let mut files =
         missing(|name| dir.join(name).exists(), &random()?, &random()?, database).ok_or(InitError::HalfDatabase)?;
     files.extend(missing_runtime(|name| dir.join(name).exists(), &random()?, database).ok_or(InitError::HalfDatabase)?);
+    files.extend(missing_live(
+        |name| dir.join(name).exists(),
+        [&random()?, &random()?, &random()?],
+    ));
     let mut written = Vec::new();
     for file in files {
         // 0o444: the PostgreSQL image reads its password file as another user.
@@ -216,16 +257,7 @@ mod tests {
     fn write_missing_creates_read_only_files_once() {
         let dir = fresh_dir("once");
         let written = write_missing(&dir, || Ok([7; 32]), &DB).unwrap();
-        assert_eq!(
-            written,
-            vec![
-                "app_key",
-                "database_url",
-                "db_password",
-                "runtime_database_url",
-                "runtime_db_password"
-            ]
-        );
+        assert_eq!(written, FILES);
         let key = std::fs::read_to_string(dir.join("app_key")).unwrap();
         assert_eq!(key, format!("base64:{}", base64(&[7; 32])));
         let mode = std::fs::metadata(dir.join("db_password")).unwrap().permissions().mode();
@@ -286,9 +318,36 @@ mod tests {
             std::fs::write(dir.join(name), "kept").unwrap();
         }
         let written = write_missing(&dir, random32, &DB).unwrap();
-        assert_eq!(written, vec!["runtime_database_url", "runtime_db_password"]);
+        assert_eq!(
+            written,
+            vec![
+                "runtime_database_url",
+                "runtime_db_password",
+                "live_app_key",
+                "live_app_secret",
+                "redis_password"
+            ]
+        );
         assert_eq!(std::fs::read_to_string(dir.join("db_password")).unwrap(), "kept");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_live_server_gets_its_key_secret_and_redis_password() {
+        let (key, secret, password) = (random32().unwrap(), random32().unwrap(), random32().unwrap());
+        let files = missing_live(|_| false, [&key, &secret, &password]);
+        let names: Vec<&str> = files.iter().map(|file| file.name).collect();
+        assert_eq!(names, ["live_app_key", "live_app_secret", "redis_password"]);
+        assert_eq!(files[0].content, hex(&key[..16]), "the public key is half as long");
+        assert_eq!(files[1].content, hex(&secret));
+        assert_eq!(files[2].content, hex(&password));
+        // Each stands alone: only the missing one is written.
+        let only = missing_live(|name| name != "redis_password", [&key, &secret, &password]);
+        assert_eq!(
+            only.iter().map(|file| file.name).collect::<Vec<_>>(),
+            ["redis_password"]
+        );
+        assert_eq!(missing_live(|_| true, [&key, &secret, &password]), Vec::new());
     }
 
     #[test]

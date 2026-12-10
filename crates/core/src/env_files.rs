@@ -11,7 +11,15 @@ pub const FILE_SUFFIX: &str = "_FILE";
 /// The settings that may come from a file. Only these: other `*_FILE`
 /// variables of the host or base image (`SSL_CERT_FILE`, `PIP_CONFIG_FILE`)
 /// are paths for other programs and stay untouched.
-pub const SECRET_NAMES: &[&str] = &["APP_KEY", "DATABASE_URL", "REDIS_URL", "OIDC_CLIENT_SECRET"];
+pub const SECRET_NAMES: &[&str] = &[
+    "APP_KEY",
+    "DATABASE_URL",
+    "REDIS_URL",
+    "OIDC_CLIENT_SECRET",
+    "REVERB_APP_KEY",
+    "REVERB_APP_SECRET",
+    "METRICS_TOKEN",
+];
 
 /// Why the secret files cannot be resolved; the start must fail.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

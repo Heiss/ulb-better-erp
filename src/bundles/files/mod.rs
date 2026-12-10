@@ -12,6 +12,7 @@
 //!   else `403`; the role "Leitung" holds it.
 
 mod commands;
+mod demo;
 mod models;
 mod page;
 pub mod store;
