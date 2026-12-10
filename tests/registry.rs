@@ -426,7 +426,9 @@ fn needs(key: &str) -> std::collections::BTreeSet<&'static str> {
 /// The pair walk calls every write command once per bundle: far more than
 /// one account may write in a minute (#237).
 fn with_the_highest_write_limit() -> Application {
-    app::testing::configure().with_env("WRITE_LIMIT_PER_MINUTE", "10000").create()
+    app::testing::configure()
+        .with_env("WRITE_LIMIT_PER_MINUTE", "10000")
+        .create()
 }
 
 #[laravel::test(app = with_the_highest_write_limit)]
