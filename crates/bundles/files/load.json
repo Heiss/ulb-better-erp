@@ -1,6 +1,5 @@
 {
     "area": "files",
-    "setup": [{ "name": "setup.spaces", "path": "/api/spaces", "capture": { "space_id": "/[name=Lasttest]/id" } }],
     "steps": [
         { "name": "page.files", "weight": 10, "path": "/files/spaces/{space_id}" },
         { "name": "api.files.index", "weight": 10, "path": "/api/spaces/{space_id}/files?sort=newest" },
