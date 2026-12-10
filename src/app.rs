@@ -65,6 +65,8 @@ pub fn configure() -> ApplicationBuilder {
                 panic!("{problem}");
             }
             middleware.prepend(zones::zone_networks);
+            // Policy violation reports, after the network check, before any session (#272).
+            middleware.append(crate::http::handlers::csp_reports::csp_reports);
             // First of all, so every response carries the headers, refusals included (#267).
             middleware.prepend(security_headers);
             // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).

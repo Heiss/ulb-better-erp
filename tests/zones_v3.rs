@@ -121,6 +121,17 @@ async fn a_signed_in_person_is_asked_for_the_second_factor(app: Application) {
     app.get("/api/org/units").acting_as(&user).await.assert_forbidden();
     app.post("/mcp").acting_as(&user).await.assert_forbidden();
     app.post("/logout").acting_as(&user).await.assert_redirect();
+    // Policy violation reports arrive before the factor, from guests too (#272).
+    let report = serde_json::json!({ "csp-report": { "blocked-uri": "inline" } });
+    assert_eq!(
+        app.post("/csp-reports")
+            .acting_as(&user)
+            .json(report.clone())
+            .await
+            .status(),
+        204
+    );
+    assert_eq!(app.post("/csp-reports").json(report).await.status(), 204);
 }
 
 #[laravel::test]

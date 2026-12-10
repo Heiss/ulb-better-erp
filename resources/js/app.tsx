@@ -15,8 +15,9 @@ if (import.meta.env.VITE_TEST_ENV === '1') installBridge(window, router, uiRegis
 
 void createInertiaApp({
     serverHead: true,
+    // The bar's rules are in app.css: an injected <style> breaks the strict CSP (#272).
     progress: {
-        color: '#0369a1',
+        includeCSS: false,
     },
 });
 

@@ -107,8 +107,35 @@ check, #118).
   `Content-Security-Policy` with `frame-ancestors 'self'; base-uri 'self';
   object-src 'none'`; `Strict-Transport-Security: max-age=31536000` only
   with an https `APP_URL` (no `includeSubDomains`: other hosts of the
-  domain are not ours). A header the response already set wins. A strict
-  `script-src` follows with #272.
+  domain are not ours). A header the response already set wins.
+* **[V]** Strict Content-Security-Policy (#272, `src/http/csp.rs`): built
+  assets (production, CI, E2E) get `default-src`, `script-src`,
+  `style-src`, `font-src`, `connect-src` and `form-action` `'self'`,
+  `img-src 'self' data:`, the three directives above and
+  `report-uri /csp-reports`; no `unsafe-inline` or `unsafe-eval`.
+  `connect-src 'self'` covers the live server: the browser opens its
+  socket on the page's own origin and the proxy hands `/app/…` to it
+  (#277); CSP level 3 lets `'self'` match `ws:`/`wss:` of that origin.
+  `form-action
+  'self'` keeps OIDC working: its sign-in is a link, not a form. While the
+  Vite dev server runs (`public/hot` exists and `APP_ENV=local`) only the three script-free
+  directives stay, for its scripts and React Refresh's inline preamble.
+  `POST /csp-reports` (global middleware after the zone network check,
+  ahead of session, request token and second factor, so no route file
+  changes) logs a report (target `csp`, one line, at most 2,000
+  characters), without a session token, 16 KiB at most, 120 per address and
+  minute (one NAT address serves a building); in zone V3 it is reached
+  before the second factor, like the sign-in assets. No `report-to`: Chromium then ignores `report-uri` and batches
+  through the Reporting API, which headless Chromium did not deliver. Inertia's
+  progress bar would inject an inline `<style>`: `includeCSS: false`,
+  its rules are in `resources/css/app.css`. Inertia's error dialog also
+  injects a `<style>` that cannot be turned off: its rules are in `app.css`
+  as well, and the blocked copy is reported.
+* **[V]** Every Playwright test fails on a CSP violation in the browser
+  console (auto fixture `cspGuard` in `e2e/tests/fixtures.ts`), so the page
+  walk, the keyboard walk and every later spec run under the production
+  policy; `e2e/tests/csp.spec.ts` shows that the guard sees a blocked
+  inline script.
 
 ## Checks
 
