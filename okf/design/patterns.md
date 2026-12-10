@@ -26,6 +26,7 @@ Exists: sign-in, second factor, search (navigation), link a reference
 | DS-FRM-03 | Submit is disabled while sending, with the reason `t('ui.busy')`; a second press cannot send twice | CI `registry.test.ts` (reason); double send [U] not asserted | DWF, ERR | sign-in |
 | DS-FRM-04 | Browser hints set: `autoComplete`, `inputMode`, `type` (`email`, `password`, `one-time-code`) | [U] review; KLM shows the cost of typing | KLM | sign-in |
 | DS-FRM-05 | A failed submit keeps what the user typed, except secrets (`resetOnError={['password']}`) | [U] not asserted yet (`references.spec.ts` asserts the opposite case: a linked field is emptied) | SE, KLM | sign-in-wrong-password |
+| DS-FRM-06 | E-mail, password and one-time-code fields carry their `autoComplete` token (`username`/`email`, `current-password`/`new-password`, `one-time-code`); no handler blocks paste, copy or cut (`onPaste`, `onCopy`, `onCut`), so password managers and pasting work (WCAG 1.3.5, 3.3.8) | CI `standards.test.ts` | KLM, ERR | sign-in |
 
 # Tables and lists (planned)
 

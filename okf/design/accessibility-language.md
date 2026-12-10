@@ -19,6 +19,9 @@ sources:
 
 # Accessibility [D]
 
+The criterion-by-criterion view is the [WCAG matrix](/design/wcag.md);
+the choice of standards is on [Standards](/design/standards.md).
+
 Target WCAG 2.2 AA: it contains 2.1 AA, which BITV NRW asks for ([req]
 section 19, [gaps] G2), and adds focus, dragging and target size, which
 the boards need.
@@ -31,6 +34,8 @@ the boards need.
 | DS-A11Y-04 | Reflow at 320 CSS px and text zoom 200 % without loss (1.4.4, 1.4.10) | #226 | AXE | phone-ticket-glance |
 | DS-A11Y-05 | Page language `de` on `<html>` | CI `tests/shell.rs`, `shell.spec.ts` | AXE | - |
 | DS-A11Y-06 | Landmarks: one `main`, `nav` "Hauptnavigation", `aside` "Chat", `search` form | CI axe default rules incl. `region` in `shell.spec.ts`; `spaces.spec.ts` (region "Räume") | L | all |
+| DS-A11Y-07 | Focus is never hidden: `outline-none`, `outline-hidden` or `outline-0` only with a `focus-visible:outline-*` partner in the same class list; focus is an outline, a `ring` (box shadow) only in addition, because forced-colours mode removes shadows (2.4.7) | CI `standards.test.ts`; forced colours in the browser: #239 | AXE, KLM | sign-in |
+| DS-A11Y-08 | Text spacing per WCAG 1.4.12 and both phone orientations (1.3.4) lose no content or function | #239 | AXE | phone-ticket-glance |
 
 Not measurable by tooling: whether screen-reader users understand a flow,
 cognitive load. Needs people; the report says so ([metrics] "Not
