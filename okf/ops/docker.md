@@ -226,6 +226,8 @@ sources:
   one builder recompiles only what the feature changes.
 * `cargo xtask compose-limits`: every service of the demo configuration
   with zone V3 has a memory limit, and the sum stays within the budget;
+  no read-only service gets a config or secret as inline `content` or
+  `environment`, which `config` accepts and `up` refuses (#277);
   `cargo xtask compose-zones` and `cargo xtask compose-secrets` on the
   same configuration (see Labels and Secrets as files).
 * Compose smoke on the built image: minimal `up`, then demo `up` twice on
