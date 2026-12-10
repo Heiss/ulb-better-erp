@@ -32,7 +32,7 @@ cell says CI, a `#N` row a rule whose check cell names #N. The statement
 on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 
 `CI` does not mean conformant: most checks cover the pages they visit.
-#226 extends axe to every page.
+`design-walk.spec.ts` (#226) runs axe on every page the server lists.
 
 # WCAG 2.2 (EN 301 549 clause 9)
 
@@ -52,9 +52,9 @@ on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 | 1.4.1 | A | Use of Color | CI | DS-FBK-01, DS-NAV-02, DS-BRD-01 | Text or role besides colour; current-page style by review |
 | 1.4.2 | A | Audio Control | n/a | | No audio |
 | 1.4.3 | AA | Contrast (Minimum) | CI | DS-COL-04 | axe light and dark |
-| 1.4.4 | AA | Resize Text | #226 | DS-A11Y-04 | |
+| 1.4.4 | AA | Resize Text | CI | DS-A11Y-04 | |
 | 1.4.5 | AA | Images of Text | [U] | DS-TYP-01 | No images at all today; review |
-| 1.4.10 | AA | Reflow | #226 | DS-LAY-04, DS-A11Y-04 | |
+| 1.4.10 | AA | Reflow | CI | DS-LAY-04, DS-A11Y-04 | |
 | 1.4.11 | AA | Non-text Contrast | CI | DS-COL-04 | Borders and switch; focus outline by #239 |
 | 1.4.12 | AA | Text Spacing | #239 | DS-A11Y-08 | |
 | 1.4.13 | AA | Content on Hover or Focus | [U] | DS-REF-02 | Short info opens on press, not on hover; a tooltip bundle adds a check |
