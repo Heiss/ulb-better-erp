@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { t } from '../i18n';
 import RefText from '../references/RefText';
-import { ActionButton, Field } from '../ui/controls';
+import { ActionButton, Alert, Field, FieldError } from '../ui/controls';
 import {
     addOlderToThread,
     addToThread,
@@ -66,7 +66,7 @@ function useLive(spaceId: number, reload: () => void, onMessage: (message: ChatM
 
 function Notice({ failure }: { failure: Failure }) {
     if (failure === 'off') return <p className="text-zinc-600 dark:text-zinc-300">{t('chat.off')}</p>;
-    if (failure === 'failed') return <p role="alert">{t('chat.loadFailed')}</p>;
+    if (failure === 'failed') return <Alert>{t('chat.loadFailed')}</Alert>;
     return null;
 }
 
@@ -313,6 +313,7 @@ function Composer({
                     uiId={thread === null ? 'chat.body' : `chat.body:${thread}`}
                     label={label}
                     error={error}
+                    errorId={thread === null ? 'chat.body-error' : `chat.body-error:${thread}`}
                     value={body}
                     onChange={(event) => setBody(event.currentTarget.value)}
                     required
@@ -326,11 +327,11 @@ function Composer({
                     className={`${primaryAction} px-3 py-1`}
                 />
             </div>
-            {error !== null && (
-                <p role="alert" className="text-xs text-red-700 dark:text-red-300">
-                    {error}
-                </p>
-            )}
+            <FieldError
+                id={thread === null ? 'chat.body-error' : `chat.body-error:${thread}`}
+                error={error}
+                className="text-xs"
+            />
         </form>
     );
 }

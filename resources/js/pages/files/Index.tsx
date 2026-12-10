@@ -5,7 +5,7 @@ import { size } from '../../files/size';
 import { t, type TextKey } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
-import { ActionAnchor, ActionButton, ActionLink, Field } from '../../ui/controls';
+import { ActionAnchor, ActionButton, ActionLink, Field, FieldError } from '../../ui/controls';
 import { primaryAction } from '../../ui/surfaces';
 
 type Origin = 'upload' | 'work-item' | 'wiki' | 'chat' | 'ticket';
@@ -120,6 +120,7 @@ export default function Index({ space, files, sort, sorts, can_upload, max_bytes
                                 label={t('files.choose', { max: size(max_bytes) })}
                                 labelled
                                 error={errors.file ?? null}
+                                errorId="files.file-error"
                                 name="file"
                                 type="file"
                                 required
@@ -134,11 +135,7 @@ export default function Index({ space, files, sort, sorts, can_upload, max_bytes
                             disabledReason={can_upload ? (processing ? t('ui.busy') : null) : t('files.noRight')}
                             className={`${primaryAction} px-4 py-2`}
                         />
-                        {errors.file && (
-                            <p role="alert" className="w-full text-sm text-red-700 dark:text-red-300">
-                                {errors.file}
-                            </p>
-                        )}
+                        <FieldError id="files.file-error" error={errors.file} className="w-full" />
                     </>
                 )}
             </Form>

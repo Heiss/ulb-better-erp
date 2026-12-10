@@ -1,0 +1,29 @@
+# Tables that may stay empty after `ulb demo:seed` (okf/ops/demo-and-maintenance.md),
+# checked by tests/demo.rs. A ratchet: a table listed here must still be empty
+# after the demo seed, so the line goes once a demo set fills it. A new table
+# is never added here to make the test pass: its bundle or core part gets a
+# demo set instead. One table per line, then `#` and the reason.
+
+# Framework tables, filled at run time only.
+cache                 # run-time cache
+cache_locks           # run-time locks
+failed_jobs           # run-time queue failures
+job_batch_jobs        # run-time queue batches
+job_batches           # run-time queue batches
+jobs                  # run-time queue
+migrations            # written by migrate, not by a demo set (never empty)
+refreshed_database    # marker of the test harness (refresh_database), tests only
+sessions              # run-time sign-in
+
+# Not filled yet (2026-12-10); each goes with its demo set.
+artifact_events       # event log: filled once demo sets act through commands
+bundle_switches       # every bundle on by default; a demo switch comes with a second bundle
+external_identities   # accounts of the identity provider; the demo signs in locally
+org_unit_shares       # shared services between units
+outbox_entries        # filled by bundles that send (mail-gateway)
+reference_links       # links between artifacts of bundles
+space_sections        # sections come with the service catalogue (#92)
+v4_flag_audits        # history of V4 flags
+v4_flags              # V4 flags on artifacts of bundles
+zone_reader_tokens    # zone V3 reader token, issued by the operator
+zone_second_factors   # second factor of zone V3, set up by the person

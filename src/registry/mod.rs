@@ -14,6 +14,7 @@
 
 mod commands;
 mod console;
+pub mod demo;
 pub mod limit;
 mod mcp;
 pub mod reader;
@@ -449,7 +450,7 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
             }
         };
         if !rules::is_on(command.bundle, space, &switches) {
-            return Err(switched_off(command.bundle));
+            return Err(space_switched_off(command.bundle, call.user.id, space).await);
         }
     }
     (command.run)(call).await
@@ -468,6 +469,19 @@ pub fn read_only(command: &Command) -> laravel::Error {
         403,
         format!("read-only account: `{}` is not a GET command", command.name),
     )
+}
+
+/// The refusal for a bundle switched off in `space`: `403` only to a caller
+/// who sees the space, else the `404` of an unknown space, so the switch
+/// tells nobody that a hidden space exists (#276). Asked only when the
+/// switch refuses, so a call that passes costs no extra query.
+async fn space_switched_off(bundle: &str, user_id: u64, space: Option<u64>) -> laravel::Error {
+    if let Some(space_id) = space
+        && let Err(hidden) = crate::spaces::require_visible(user_id, space_id).await
+    {
+        return hidden;
+    }
+    switched_off(bundle)
 }
 
 /// The refusal for a switched-off bundle; tests compare against its text.

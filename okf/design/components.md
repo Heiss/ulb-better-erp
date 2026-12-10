@@ -26,7 +26,9 @@ Each registers `{id, label, kind, disabledReason, on, href}` in
 | `ActionButton` | `<button>`; `checked` makes it a switch (`role="switch"`, `aria-checked`), `expanded` writes `aria-expanded` | enabled, disabled with reason, on/off, busy (disabled with `t('ui.busy')`) |
 | `ActionLink` | Inertia `<Link>` (no full load); `method` other than GET renders a button | enabled, disabled (plain text with `aria-disabled` and the reason as title, never a dead `href`), current (`aria-current="page"` in navigation) |
 | `ActionAnchor` | `<a>` with a full page load (other zone, identity provider, error page) | enabled, disabled as above |
-| `Field` | `<input>`; name from `<label>` (`labelled`) or `aria-label` | empty, filled, required, invalid (`aria-invalid`), message linked: #228 |
+| `Field` | `<input>`; name from `<label>` (`labelled`) or `aria-label` | empty, filled, required, invalid (`aria-invalid` + `aria-describedby` to its `FieldError`; an error without `errorId` throws) |
+| `FieldError` | `<p role="alert">` with the id its fields name; renders nothing without an error | shown, absent |
+| `Alert` | `<p role="alert">` for a message about the page, not one field (a failed load) | shown |
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|

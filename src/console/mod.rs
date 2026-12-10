@@ -1,3 +1,4 @@
+mod demo_seed;
 mod healthcheck;
 mod inspire;
 mod secrets_init;

@@ -7,7 +7,7 @@ import { type BadgeInfo, badgeStore } from '../../references/badges';
 import RefText from '../../references/RefText';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
-import { ActionButton, ActionLink, Field } from '../../ui/controls';
+import { ActionButton, ActionLink, Field, FieldError } from '../../ui/controls';
 import Icon from '../../ui/Icon';
 import { primaryAction } from '../../ui/surfaces';
 
@@ -63,11 +63,11 @@ export default function Show({ badge, links }: Props) {
                         label={t('references.linkTo')}
                         labelled
                         error={form.errors.to ?? null}
+                        errorId="link-error"
                         name="to"
                         value={form.data.to}
                         onChange={(event) => form.setData('to', event.target.value)}
                         maxLength={22}
-                        aria-describedby={form.errors.to !== undefined ? 'link-error' : undefined}
                         className="rounded-md border border-zinc-300 bg-white px-2 py-1 font-mono dark:border-zinc-700 dark:bg-zinc-900"
                     />
                 </label>
@@ -78,11 +78,7 @@ export default function Show({ badge, links }: Props) {
                     disabledReason={form.processing ? t('ui.busy') : null}
                     className={`${primaryAction} px-3 py-1.5`}
                 />
-                {form.errors.to !== undefined && (
-                    <p id="link-error" role="alert" className="w-full text-sm text-red-700 dark:text-red-400">
-                        {form.errors.to}
-                    </p>
-                )}
+                <FieldError id="link-error" error={form.errors.to} className="w-full" />
             </form>
         </Page>
     );
