@@ -12,3 +12,7 @@ storage/app/zone-n-api-token
 .env.*
 !.env.example
 okf
+production.env
+secrets
+deploy/tls
+*.pem

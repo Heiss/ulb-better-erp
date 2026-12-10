@@ -1,0 +1,51 @@
+# Production on one host (okf/ops/production.md, #270), on top of compose.yaml:
+#   docker compose -f compose.yaml -f compose.production.yaml --env-file production.env up -d
+# production.env starts as a copy of production.env.example. Secrets are
+# files on the host, never values in the env file: OIDC_CLIENT_SECRET_PATH
+# names the identity provider's client secret; ULB_TLS_DIR holds cert.pem
+# and key.pem when ULB_TLS_MODE=files. The app refuses to start on a public
+# APP_URL without the identity provider and with an http APP_URL.
+
+x-production-env: &production-env
+    APP_URL: https://${ULB_HOST:?set ULB_HOST, the public host name}
+    OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+
+services:
+    migrate:
+        environment: *production-env
+        secrets: [oidc_client_secret]
+
+    app:
+        environment: *production-env
+        secrets: [oidc_client_secret]
+
+    worker:
+        environment: *production-env
+        secrets: [oidc_client_secret]
+
+    proxy:
+        command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+        environment:
+            ULB_HOST: ${ULB_HOST:?set ULB_HOST, the public host name}
+            ULB_TLS_MODE: ${ULB_TLS_MODE:?set ULB_TLS_MODE to acme, files or internal}
+            ULB_ACME_EMAIL: ${ULB_ACME_EMAIL:-}
+            ULB_ACME_CA: ${ULB_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+        ports: !override
+            - ${ULB_HTTP_PORT:-80}:8080
+            - ${ULB_HTTPS_PORT:-443}:8443
+        volumes:
+            - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+            - ${ULB_TLS_DIR:-./deploy/tls}:/run/ulb-tls:ro
+            # Certificates and ACME account keys survive a restart.
+            - caddy-data:/data
+        tmpfs: !override
+            - /config:uid=65532,gid=65532
+        healthcheck:
+            test: [CMD, wget, -q, --spider, 'http://127.0.0.1:8079/up']
+
+secrets:
+    oidc_client_secret:
+        file: ${OIDC_CLIENT_SECRET_PATH:?set OIDC_CLIENT_SECRET_PATH, the file with the identity provider's client secret}
+
+volumes:
+    caddy-data: { labels: { ulb.zone: n } }

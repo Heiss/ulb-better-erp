@@ -23,3 +23,8 @@ mutants.out*/
 /.loop/
 /e2e/.auth/
 /e2e/runs/
+# Production secrets on the host (compose.production.yaml, #270).
+/production.env
+/secrets/
+*.pem
+*.key
