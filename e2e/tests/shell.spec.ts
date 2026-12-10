@@ -145,7 +145,8 @@ test('no accessibility violations in light and dark, menu and chat open', async 
     await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await axe('menu open, dark');
-    const toggle = page.getByRole('complementary', { name: 'Chat' }).getByRole('button');
+    // The chat column holds the space chat's buttons too (#30): the toggle by its ui id.
+    const toggle = page.getByRole('complementary', { name: 'Chat' }).locator('[data-ui-id="chat.toggle"]');
     await toggle.click();
     await axe('chat toggled, dark');
 });

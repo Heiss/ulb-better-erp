@@ -818,6 +818,14 @@ fn ids(body: &Value, path: &[&str], key: &str) -> Vec<u64> {
 
 /// Read commands that show no persons, each with the reason.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[
+    (
+        "chat.threads.show",
+        "authors only to who sees the team's persons (tests/chat.rs `authors_are_named_only_to_who_sees_the_team`)",
+    ),
+    (
+        "chat.timeline",
+        "authors only to who sees the team's persons (tests/chat.rs `authors_are_named_only_to_who_sees_the_team`)",
+    ),
     ("core.changelog.list", "release notes of the build, no persons"),
     (
         "core.outbox.failed",

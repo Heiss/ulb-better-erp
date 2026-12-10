@@ -326,7 +326,11 @@ async fn the_space_page_shows_sections_and_slots(app: Application) -> laravel::R
         .equals("space.sections.0.name", "Katalog")
         .equals(
             "space.slots",
-            json!([{ "slot": "board", "href": format!("/demo-board/spaces/{}", central.id) }]),
+            json!([
+                { "slot": "board", "href": format!("/demo-board/spaces/{}", central.id) },
+                // The real chat bundle fills its slot too (#30).
+                { "slot": "chat", "href": format!("/chat/spaces/{}", central.id) },
+            ]),
         );
     app.get(format!("/spaces/{}", central.id))
         .acting_as(&org.stranger)
@@ -343,9 +347,20 @@ async fn a_slot_of_a_switched_off_bundle_is_hidden(app: Application) -> laravel:
     let org = org().await?;
     let central = space(&org.team, "Discovery", "V2").await?;
     let other = space(&org.institute_team, "Institutsraum", "V2").await?;
+    // Only the fixture's slot; the real chat bundle fills its own (#30).
     let slots = |space: &Space, user: &User| {
         let request = app.get(format!("/api/spaces/{}", space.id)).acting_as(user);
-        async move { request.await.assert_ok().json()["slots"].clone() }
+        async move {
+            let all = request.await.assert_ok().json()["slots"].clone();
+            Value::Array(
+                all.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|slot| slot["slot"] == "board")
+                    .cloned()
+                    .collect(),
+            )
+        }
     };
     assert_eq!(slots(&central, &org.member).await.as_array().map(Vec::len), Some(1));
 
