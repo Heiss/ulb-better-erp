@@ -16,9 +16,16 @@ name = "app"
 
 [dependencies]
 inventory = "0.3"
-# SMTP out for the bundle mail-gateway (#41); Laravel ships no SMTP transport.
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "ring"] }
 laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
+# SMTP out for the bundle mail-gateway (#41); Laravel ships no SMTP transport.
+lettre = { version = "0.11", default-features = false, features = [
+    "builder",
+    "smtp-transport",
+    "tokio1",
+    "tokio1-rustls",
+    "rustls-platform-verifier",
+    "ring",
+] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
