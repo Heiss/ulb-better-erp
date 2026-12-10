@@ -21,7 +21,6 @@ sources:
 | `resources/js/ui/design-rules.test.ts` | `npm test`, job Frontend | DS-COL-01..03, DS-THM-02 (static), DS-TXT-01, -03, -04, DS-LAY-02, DS-CMP-04, DS-FBK-03, DS-DOC-01 |
 | `resources/js/ui/standards.test.ts` | `npm test`, job Frontend | DS-STD-01, DS-FRM-06, DS-MOT-02, DS-THM-03, DS-A11Y-07 |
 | `resources/js/ui/raw-controls.test.ts` | `npm test` | DS-CMP-01 |
-| `resources/js/ui/surfaces.test.ts` | `npm test`, job Frontend | DS-SUR-01..03, DS-ICO-01 |
 | `resources/js/ui/registry.test.ts` | `npm test` | DS-CMP-02, DS-FRM-03 |
 | `resources/js/i18n/index.test.ts` + `tsc` | `npm test`, `npm run types:check` | DS-TXT-01 (keys), DS-TXT-02 |
 | `resources/js/shell/*.test.ts` | `npm test` | DS-THM-01, DS-NAV-01, DS-CHT-01, DS-LAY-01, DS-V3-01 |
