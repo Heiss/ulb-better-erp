@@ -29,7 +29,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use ulb_core::registry::{self as rules, CommandSpec, SpaceSource};
 
-pub use switches::{BundleSwitch, all_switches, set_switch, switched_off_view, switches_of};
+pub use switches::{BundleSwitch, all_switches, set_switch, switched_off_view};
 
 use crate::models::User;
 
@@ -289,6 +289,17 @@ pub fn bundles() -> Vec<&'static BundleEntry> {
     all
 }
 
+/// The bundles `key` declares it depends on; none for an unknown key or
+/// the core. Passed to `ulb_core::registry::is_on`, so a switched-off
+/// dependency switches its dependents off (#268).
+#[must_use]
+pub fn depends_on(key: &str) -> &'static [&'static str] {
+    inventory::iter::<BundleEntry>
+        .into_iter()
+        .find(|bundle| bundle.key == key)
+        .map_or(&[], |bundle| bundle.depends_on)
+}
+
 /// Every views entry, sorted by prefix.
 #[must_use]
 pub fn views() -> Vec<&'static Views> {
@@ -429,12 +440,12 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
     }
     let call = Call { user, input };
     if command.bundle != rules::CORE {
-        let switches = switches_of(command.bundle).await?;
+        let switches = all_switches().await?;
         // Off for the instance: refused before the hook runs, so a
         // switched-off bundle touches no object and every object answers
         // alike (found with #18: an unknown object answered `404`).
-        if !rules::is_on(command.bundle, None, &switches) {
-            return Err(switched_off(command.bundle));
+        if let Some(off) = rules::first_off(command.bundle, None, &switches, &depends_on) {
+            return Err(switched_off_by(command.bundle, &off));
         }
         let space = match space_of(command.name) {
             Some(SpaceOf::Path) => rules::space_of(&call.input),
@@ -448,8 +459,8 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
                 ));
             }
         };
-        if !rules::is_on(command.bundle, space, &switches) {
-            return Err(switched_off(command.bundle));
+        if let Some(off) = rules::first_off(command.bundle, space, &switches, &depends_on) {
+            return Err(switched_off_by(command.bundle, &off));
         }
     }
     (command.run)(call).await
@@ -473,6 +484,15 @@ pub fn read_only(command: &Command) -> laravel::Error {
 /// The refusal for a switched-off bundle; tests compare against its text.
 pub fn switched_off(bundle: &str) -> laravel::Error {
     laravel::abort_with(403, format!("bundle `{bundle}` is switched off"))
+}
+
+/// The refusal for `bundle` while `off` keeps it off: itself, or a bundle
+/// it depends on (#268).
+pub fn switched_off_by(bundle: &str, off: &str) -> laravel::Error {
+    if bundle == off {
+        return switched_off(bundle);
+    }
+    laravel::abort_with(403, format!("bundle `{bundle}` is switched off: it needs `{off}`"))
 }
 
 #[cfg(test)]

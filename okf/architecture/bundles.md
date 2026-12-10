@@ -28,6 +28,20 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:00:00Z }
   through a port trait in `core` that the later bundle implements.
 * **[V]** Every bundle outside the core has an on/off switch per instance
   and per space (G7 of [Conflicts](/requirements/conflicts.md)).
+* **[V]** Every bundle stands on its own except for its hard dependencies
+  (owner, 2026-12-10: tickets and mail run without the Kanban board, the
+  board without tickets; work items need GitLab). A switched-off
+  dependency switches its dependents off ([registry](/architecture/registry.md),
+  #268). The column "Depends on" below is the build order the queue reads;
+  at run time a bundle's `BundleEntry::depends_on` lists only what it
+  cannot work without. An integration that adds a feature is an optional
+  use, checked with `is_on` at the call site and hidden while the other
+  bundle is off.
+* **[V]** Tickets has no run-time dependency: work items from a ticket
+  (#51, #53) need work-items, mail intake (#49) needs mail-gateway,
+  deadlines from flows need sla-workflows; each is an optional use, so the
+  ticket desk runs without GitLab, mail and SLA flows (to confirm with the
+  owner).
 
 # Core
 

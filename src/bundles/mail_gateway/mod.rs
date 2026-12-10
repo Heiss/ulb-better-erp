@@ -55,8 +55,13 @@ inventory::submit! {
 ///
 /// A database error.
 pub async fn is_on() -> laravel::Result<bool> {
-    let switches = crate::registry::switches_of(KEY).await?;
-    Ok(ulb_core::registry::is_on(KEY, None, &switches))
+    let switches = crate::registry::all_switches().await?;
+    Ok(ulb_core::registry::is_on(
+        KEY,
+        None,
+        &switches,
+        &crate::registry::depends_on,
+    ))
 }
 
 /// Problems of the bundle's registrations (inbound subscribers); empty

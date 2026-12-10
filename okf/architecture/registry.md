@@ -58,7 +58,16 @@ Decided by Claude under the owner's delegation; overridable.
   unique; also the MCP tool name (MCP allows `.`).
 * **Switches:** table `bundle_switches` (bundle, space_id, enabled), space
   0 = instance. No row = on. Instance off wins over every space; a space
-  can only switch off. The core (`core`) has no switch. Commands of a
+  can only switch off. **[V] Dependencies (#268):** a bundle is on only
+  when it and every bundle of its `depends_on` closure are on (instance
+  and the space); `ulb_core::registry::is_on` takes the dependency lookup
+  `registry::depends_on`, so no caller can forget it, and
+  `registry::switches_of` (one bundle's rows) is gone. The refusal names
+  the dependency: "bundle `work-items` is switched off: it needs
+  `gitlab-sync`"; `GET /api/registry` adds `off_by`, `bundle:list` shows
+  `off (needs gitlab-sync)`. A stored switch of the dependent stays as it
+  is. An optional integration is no dependency: the caller asks `is_on`
+  for the other bundle and hides only that feature. The core (`core`) has no switch. Commands of a
   switched-off bundle answer `403` "bundle `x` is switched off" on both
   doors, also for a call of the unlisted MCP tool (same refusal as REST
   instead of "unknown tool"). Every bundle command declares how its space
@@ -153,10 +162,11 @@ Decided by Claude under the owner's delegation; overridable.
 | R12 | A tool result breaks MCP clients: `structuredContent` must be an object | Only object values go into `structuredContent`, lists and empty results stay in the text block; the shared test helper asserts it for every call |
 | R13 | A command addresses an object by its own id (`/api/tickets/{ticket}`) and passes the switch of the object's space (security audit 2026-12-09, #205) | Every bundle command declares `Path`, `Object(hook)` or `Instance`; start check refuses a missing declaration and `Instance` with an object id; `execute` asks the hook; test `a_space_switch_blocks_commands_on_objects_of_that_space` (REST + MCP) |
 | R14 | The same gap for views: a view route with an object parameter but no `{space_id}` is checked only against the instance switch (#216) | Every view parameter declares `Object(hook)` or `Instance`; the middleware asks the hook and fails closed on an undeclared one; tests `a_space_switch_blocks_views_of_objects_of_that_space`, `every_view_parameter_of_a_bundle_declares_its_space`, `the_view_finds_one_object_or_fails_closed` |
+| R15 | A bundle stays on while a bundle it needs is off and calls into it (500, or writes through a switched-off bundle) (#268) | `is_on` walks the `depends_on` closure; generic test `a_switched_off_bundle_switches_off_exactly_the_bundles_that_need_it` switches off every registered bundle in turn and checks every command, tool and view of every bundle; `a_space_switch_of_a_dependency_holds_for_its_dependents_in_that_space`; unit tests in `crates/core/src/registry_tests.rs` |
 | R4 | Tool list leaks commands of switched-off bundles | Not listed; calling them returns the switch refusal |
 | R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
 | R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |
-| R7 | One switch query per command call under 2,000 users | One indexed query (`unique(bundle, space_id)`); cache when the load test shows a need |
+| R7 | One switch query per command call under 2,000 users | One query over the small `bundle_switches` table (all rows, since #268 the dependencies' rows count too); cache when the load test shows a need |
 | R8 | Inventory registration depends on linking: a bundle crate that nothing references registers nothing | Bundle glue is a module of the application crate (`crate::bundles::<key>`, [repository layout](/ops/bundles.md)), so it is always linked; the start check and `bundle:list` show what registered; with the first bundle (#18) a test fails when a crate under `crates/bundles/` has no registered `BundleEntry` |
 
 [^mcp-changelog]: MCP 2026-07-28 changelog.

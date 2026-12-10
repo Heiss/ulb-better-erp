@@ -168,7 +168,7 @@ pub async fn slots_of(space_id: u64) -> laravel::Result<Vec<(Slot, String)>> {
     }
     let switches = crate::registry::all_switches().await?;
     Ok(rules::visible_slots(&claims, space_id, |bundle| {
-        switch_rules::is_on(bundle, Some(space_id), &switches)
+        switch_rules::is_on(bundle, Some(space_id), &switches, &crate::registry::depends_on)
     }))
 }
 
