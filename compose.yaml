@@ -149,7 +149,14 @@ services:
     # backups: `docker compose run --rm migrate backup:create`.
     migrate:
         <<: *app
-        command: [migrate:safe, --runtime-login, ulb_app, --runtime-password-file, /run/ulb-secrets/runtime_db_password, --backup-dir, /app/storage/backups]
+        command:
+            - migrate:safe
+            - --runtime-login
+            - ulb_app
+            - --runtime-password-file
+            - /run/ulb-secrets/runtime_db_password
+            - --backup-dir
+            - /app/storage/backups
         volumes:
             - secrets:/run/ulb-secrets:ro
             - storage:/app/storage/app
@@ -241,7 +248,14 @@ services:
     migrate-v3:
         <<: *app-v3
         networks: [zone-v3]
-        command: [migrate:safe, --runtime-login, ulb_app, --runtime-password-file, /run/ulb-secrets/runtime_db_password, --backup-dir, /app/storage/backups]
+        command:
+            - migrate:safe
+            - --runtime-login
+            - ulb_app
+            - --runtime-password-file
+            - /run/ulb-secrets/runtime_db_password
+            - --backup-dir
+            - /app/storage/backups
         volumes:
             - secrets-v3:/run/ulb-secrets:ro
             - storage-v3:/app/storage/app
