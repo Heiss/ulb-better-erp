@@ -30,7 +30,7 @@ sources:
 | Scenarios + `e2e/ux-budgets.json` (PR 203) | job E2E, step "UX scenarios and budgets" | DS-FBK-02, metrics below |
 | `e2e/tests/design-walk.spec.ts` page walk (#226): every GET page route of `route:list`, signed out and in, light and dark, desktop and phone | job E2E | DS-COL-04, DS-THM-02, DS-A11Y-01, DS-A11Y-04, DS-LAY-04 |
 | `e2e/tests/keyboard-walk.spec.ts` keyboard and pointer walk (#227): every page, signed in and out, light and dark, desktop and phone | job E2E | DS-A11Y-02/03, DS-CMP-04 (Escape, focus return), DS-CMP-06 |
-| planned #228 field errors linked | `npm test`, job E2E | DS-FRM-02 |
+| `resources/js/ui/field-error.test.tsx`, `design-rules.test.ts` (alert only in `FieldError`), `e2e/tests/sign-in.spec.ts` (#228) | `npm test`, job E2E | DS-FRM-02 |
 | planned #229 JS and CSS size budget | job Frontend | DS-PERF-01 |
 | planned #239 preference walk (forced colours, reduced motion, text spacing, orientation) | job E2E | DS-A11Y-07, DS-A11Y-08, DS-MOT-02, DS-THM-03 |
 
