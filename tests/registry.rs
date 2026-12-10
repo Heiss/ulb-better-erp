@@ -685,19 +685,27 @@ async fn a_space_switch_blocks_commands_on_objects_of_that_space(app: Applicatio
 #[laravel::test]
 async fn an_off_bundle_refuses_before_its_object_hook_runs(app: Application) {
     let user = User::factory().create().await.unwrap();
-    registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, false).await.unwrap();
+    registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, false)
+        .await
+        .unwrap();
     let refusal = json!({ "status": 403, "message": format!("bundle `{BUNDLE}` is switched off") });
     let show = fixture("demo_notes.show");
     for note in [404, 701] {
         let input = json!({ "note": note });
         assert_eq!(rest(&app, &user, show, &input).await.0, 403, "REST note {note}");
-        assert_eq!(tool(&app, &user, show, &input).await, (403, refusal.clone()), "MCP note {note}");
+        assert_eq!(
+            tool(&app, &user, show, &input).await,
+            (403, refusal.clone()),
+            "MCP note {note}"
+        );
         assert!(
             switch_refuses_view(&app, &user, &format!("/demo-notes/notes/{note}")).await,
             "view note {note}"
         );
     }
-    registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, true).await.unwrap();
+    registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, true)
+        .await
+        .unwrap();
     assert_eq!(rest(&app, &user, show, &json!({ "note": 404 })).await.0, 404);
 }
 

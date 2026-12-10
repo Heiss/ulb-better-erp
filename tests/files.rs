@@ -497,3 +497,30 @@ async fn the_switch_of_a_space_hides_its_files(app: Application) -> laravel::Res
     assert!(!slots.to_string().contains("files"), "{slots}");
     Ok(())
 }
+
+#[test]
+fn the_schemas_tell_models_the_ids_the_orders_and_the_limit() {
+    let schema = |name: &str| (registry::command(name).map(|command| (command.input_schema)())).unwrap_or_default();
+    let index = schema("files.index");
+    assert_eq!(
+        index["properties"]["space_id"],
+        json!({ "type": "integer", "minimum": 1 })
+    );
+    assert_eq!(
+        index["properties"]["sort"]["enum"],
+        json!(["name", "newest", "largest"])
+    );
+    let show = schema("files.show");
+    assert_eq!(
+        show["properties"]["file_id"],
+        json!({ "type": "integer", "minimum": 1 })
+    );
+    let store = schema("files.store");
+    assert_eq!(store["properties"]["name"]["maxLength"], 255);
+    assert!(
+        store["properties"]["content"]["description"]
+            .as_str()
+            .is_some_and(|text| text.contains("1048576")),
+        "{store}"
+    );
+}
