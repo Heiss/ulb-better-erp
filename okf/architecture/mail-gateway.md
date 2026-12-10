@@ -71,6 +71,10 @@ sources:
   marks, moves or deletes, so staff who work in the same mailbox in Outlook
   see it unchanged, and a mail someone already read is still taken. A
   mailbox seen for the first time starts at "now"; old mail is not imported.
+* Fetched entries are paired with the found items by position only when
+  Exchange sent one per item in order; otherwise by item ID, and an item
+  without its entry waits for the next poll (a missing entry once shifted
+  every later mail onto the wrong item).
 * The watermark moves to the last item before the first one that failed for
   now (busy server); refused items (not a mail, too large, deleted) are
   logged and passed. Items found again are dropped by `(mailbox,
@@ -175,7 +179,7 @@ a real Exchange (or Stalwart's EWS) is not part of CI.
 | M7 | Huge or crafted incoming mail (memory, storage, path traversal in file names) | 25 MiB per mail, 20 attachments, 256 KiB of text and HTML kept, file names without paths | `the_limits_refuse_large_mails_and_many_attachments`, `bodies_are_cut_at_the_limit`, `file_names_lose_paths_and_control_characters` |
 | M8 | Passwords in clear text, or a fake Exchange over plain HTTP | SMTP login without TLS only to localhost; STARTTLS required, not opportunistic; EWS only over `https://` | `no_password_in_clear_text_to_another_host`, `ews_urls_need_tls_except_to_this_machine`, `a_server_without_starttls_is_not_used_in_clear_text`, `an_endpoint_without_tls_is_refused` |
 | M9 | XML injection into EWS requests, entity tricks in answers | every value escaped; answers read with `roxmltree`, which expands no external entities | `requests_escape_what_they_carry`, `answers_that_are_no_ews_answers_are_invalid` |
-| M10 | Mail lost or handed over twice | watermark holds before a temporary failure; unique `(mailbox, Message-ID)`; hand-over through the outbox with retries | `a_busy_item_holds_the_watermark_and_comes_again`, `new_mail_is_stored_once_and_handed_to_every_subscriber`, `a_failing_subscriber_gets_the_mail_again_later` |
+| M10 | Mail lost or handed over twice | watermark holds before a temporary failure; unique `(mailbox, Message-ID)`; hand-over through the outbox with retries | `a_busy_item_holds_the_watermark_and_comes_again`, `new_mail_is_stored_once_and_handed_to_every_subscriber`, `a_failing_subscriber_gets_the_mail_again_later`, `fetched_entries_never_go_to_the_wrong_mail`, `a_missing_fetch_answer_holds_the_watermark_and_misplaces_no_mail` |
 
 | M11 | Mass invitations through appointments | at most 50 attendees; only other bundles schedule, no command does | `an_appointment_is_checked_field_by_field` |
 | M12 | Reading staff calendars through the platform, or Outlook entries shown in the platform | no request lists a calendar; the only search is restricted to one platform key; the list shows only platform rows, root-only key | `no_request_reads_the_calendar_beyond_one_key`, `the_platform_calendar_shows_only_platform_appointments_on_both_doors`, `without_the_key_or_with_the_switch_off_the_calendar_is_refused` |

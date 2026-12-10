@@ -285,6 +285,38 @@ pub fn read_mime(xml: &str) -> Result<Vec<Fetched>, EwsError> {
     Ok(fetched)
 }
 
+/// The fetched entry of each requested ID, in the order of `ids`; `None`
+/// where Exchange sent no entry that surely belongs to the ID (the next
+/// poll asks again).
+///
+/// EWS answers one response message per requested ID, in request order,
+/// and an error message often carries no ID. So entries are paired by
+/// position only when their number matches and every entry that names an
+/// ID names the requested one. Otherwise they are paired by ID alone, so a
+/// missing, extra or reordered entry never gives one mail the result of
+/// another (which could skip a mail or store it under the wrong item).
+#[must_use]
+pub fn pair_fetched(ids: &[String], fetched: Vec<Fetched>) -> Vec<Option<Result<Vec<u8>, EwsError>>> {
+    let in_order = fetched.len() == ids.len()
+        && fetched
+            .iter()
+            .zip(ids)
+            .all(|((id, _), wanted)| id.is_empty() || id == wanted);
+    if in_order {
+        return fetched.into_iter().map(|(_, result)| Some(result)).collect();
+    }
+    let mut by_id: Vec<Option<Fetched>> = fetched.into_iter().filter(|(id, _)| !id.is_empty()).map(Some).collect();
+    ids.iter()
+        .map(|wanted| {
+            by_id
+                .iter_mut()
+                .find(|entry| entry.as_ref().is_some_and(|(id, _)| id == wanted))
+                .and_then(Option::take)
+                .map(|(_, result)| result)
+        })
+        .collect()
+}
+
 /// What became of one found item in a poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Taken {
