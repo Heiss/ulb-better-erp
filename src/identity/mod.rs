@@ -11,6 +11,6 @@ mod throttle;
 pub(crate) mod user_create;
 
 pub use endpoints::{OidcConfigError, OidcEndpoints, oidc_endpoints};
-pub use environments::{LOCAL_ACCOUNT_ENVIRONMENTS, check_local_accounts, check_sign_in_available};
+pub use environments::{LOCAL_ACCOUNT_ENVIRONMENTS, check_local_accounts};
 pub use oidc::{NoAccount, OIDC, Oidc, account_for};
 pub use throttle::{Throttle, Window, sign_in_throttles};

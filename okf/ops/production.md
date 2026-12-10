@@ -12,12 +12,13 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-10T17:10:00Z }
 * **[E]** Host name, certificate and identity provider come from
   environment variables and secrets files (owner, 2026-12-10).
 * **[V]** Start: `docker compose -f compose.yaml -f compose.production.yaml
-  --env-file production.env up -d`. `production.env` is a copy of
+  --env-file deploy/production.env up -d`. `deploy/production.env` is a copy of
   `production.env.example`; it holds settings only. Secrets are files on
   the host: `OIDC_CLIENT_SECRET_PATH` becomes the Docker secret
   `oidc_client_secret` (`OIDC_CLIENT_SECRET_FILE` in app, worker and
-  migrate); the certificate lies in `ULB_TLS_DIR`. `.gitignore` and
-  `.dockerignore` keep `production.env`, `secrets/` and `*.pem` out.
+  migrate); the certificate lies in `ULB_TLS_DIR`. `deploy/.gitignore` and
+  `.dockerignore` keep `deploy/production.env`, `deploy/secrets/` and the
+  certificate out.
 * **[V]** The proxy (Caddy, `deploy/Caddyfile`) serves
   `https://ULB_HOST` and redirects plain HTTP with `301`. `ULB_TLS_MODE`:
   `acme` (Let's Encrypt or `ULB_ACME_CA`, needs `ULB_ACME_EMAIL` and ports

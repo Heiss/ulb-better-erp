@@ -3,7 +3,8 @@ use laravel::{Application, inertia, model};
 
 use crate::config::identity::Identity;
 use crate::http::middleware::{HandleInertiaRequests, security_headers, sign_out_refused_accounts};
-use crate::identity::{OIDC, Oidc, check_local_accounts, check_sign_in_available};
+use crate::identity::environments::check_sign_in_available;
+use crate::identity::{OIDC, Oidc, check_local_accounts};
 use crate::models::User;
 use crate::routes;
 use crate::zones::{self, Zones};

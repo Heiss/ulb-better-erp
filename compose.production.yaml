@@ -1,6 +1,6 @@
 # Production on one host (okf/ops/production.md, #270), on top of compose.yaml:
-#   docker compose -f compose.yaml -f compose.production.yaml --env-file production.env up -d
-# production.env starts as a copy of production.env.example. Secrets are
+#   docker compose -f compose.yaml -f compose.production.yaml --env-file deploy/production.env up -d
+# deploy/production.env starts as a copy of production.env.example. Secrets are
 # files on the host, never values in the env file: OIDC_CLIENT_SECRET_PATH
 # names the identity provider's client secret; ULB_TLS_DIR holds cert.pem
 # and key.pem when ULB_TLS_MODE=files. The app refuses to start on a public
