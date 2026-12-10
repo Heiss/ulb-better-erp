@@ -16,6 +16,7 @@ mod commands;
 mod demo;
 mod models;
 mod page;
+pub mod routing;
 
 use laravel::model::create;
 use serde_json::{Value, json};
