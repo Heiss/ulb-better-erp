@@ -50,9 +50,11 @@ sources:
 * **[D]** `NAME` and `NAME_FILE` both set, or an unreadable file, stops
   the start with an error naming the variable, never the value.
 * **[D]** `ulb secrets:init --dir DIR` writes the missing secret files of a
-  single host (application key, database password, database URL), mode
-  0444 because the PostgreSQL image reads them as another user; it never
-  overwrites and refuses when only one of password and URL exists.
+  single host (application key, database password, database URL, and since
+  #147 the runtime login's `runtime_db_password` and `runtime_database_url`),
+  mode 0444 because the PostgreSQL image reads them as another user; it never
+  overwrites and refuses when only one of a password and its URL exists. An
+  installation from before #147 gets only the two runtime files.
 
 # Compose, single host (DEP-01, DEP-05, DEP-06, DEP-07)
 
@@ -65,8 +67,11 @@ sources:
   local, testing and demo (sign-in work). With `--env-file`, Compose does
   not read `.env`.
 * **[D]** Services, in start order: `secrets` (`ulb secrets:init`, no
-  network), `db` (PostgreSQL 18), `migrate` (`ulb migrate:safe`, MIG-06), `app`
-  (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`), and
+  network), `db` (PostgreSQL 18), `migrate` (`ulb migrate:safe
+  --runtime-login ulb_app ...`, MIG-06, as the owner; it then creates or
+  renews the runtime login, [database roles](/ops/database-roles.md)), `app`
+  (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`); app and
+  worker connect as `ulb_app` (`runtime_database_url`), and
   in the demo profile `seed` (`ulb db:seed --force`). One-shot jobs end
   with exit code 0; `app` and `worker` wait for `migrate`.
 * **[D]** Only what the code uses today runs. The mail stand-in of

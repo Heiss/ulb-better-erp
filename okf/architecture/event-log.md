@@ -61,10 +61,11 @@ sources:
   SQL) changes history. Tests: `tests/events.rs`
   (`the_database_refuses_*`, `the_model_cannot_delete_an_event_either`).
 * [U] DDL by the table's owner (`DROP TRIGGER`, `ALTER TABLE ... DISABLE
-  TRIGGER`, `DROP TABLE`) is not stopped: the application connects as the
-  owner (in tests and the demo even as superuser). Closing that needs a
-  runtime role without ownership and a separate migration role; this
-  belongs to the deployment and gets its check there: issue #147 (under #110).
+  TRIGGER`, `DROP TABLE`) is stopped by the roles since #147: the server
+  and the worker connect as a login of `ulb_runtime`, which owns nothing
+  and holds only `SELECT` and `INSERT` on `artifact_events`
+  ([database roles](/ops/database-roles.md)). Tests and the local
+  development server still connect as superuser.
 * `actor_id` has no foreign key: the log outlives a deleted account, and a
   cascade would be an UPDATE the trigger refuses.
 * Nobody appends through REST or MCP: bundles call `append` in their own
@@ -108,11 +109,12 @@ sources:
     actor name blanked, refusals change nothing, the flag alone does not
     open the table, runtime role gets "permission denied", maintenance
     role cannot UPDATE directly, DELETE still refused, console command).
-  * [U] Until #147, the application connects as the table's owner: it
-    could set the flag itself and blank values without a `redacted` event
-    (never write other values), and `events:redact` runs with the app's
-    own account. #147 adds the check that the runtime account gets
-    "permission denied".
+  * Since #147 the application connects as a login of `ulb_runtime`: it
+    can neither set the flag usefully (no `UPDATE`) nor run the function;
+    `events:redact` runs with an account that is a member of
+    `ulb_maintenance` (in Compose the owner, `docker compose run --rm
+    migrate events:redact ...`). Checks: `tests/runtime_role.rs`,
+    `tests/sql/runtime-role-check.sql` in the Compose smoke.
   * Reason: the bundles decide which fields hold personal data, so a key
     per data subject (crypto-shredding) would need encryption in every
     bundle, break JSON queries and metrics, and still leak through

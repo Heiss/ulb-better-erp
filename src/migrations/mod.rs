@@ -5,6 +5,7 @@
 //! at every boot.
 
 mod console;
+pub mod runtime_login;
 
 use std::collections::BTreeSet;
 
