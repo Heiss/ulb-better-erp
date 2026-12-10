@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
+import AccessibilityLink from '../../shell/AccessibilityLink';
 import { ActionAnchor, ActionButton, Field, FieldError } from '../../ui/controls';
 
 interface Props {
@@ -92,6 +93,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                     )}
 
                     {!oidc && !localAccounts && <p className="text-sm">{t('login.none')}</p>}
+                    <AccessibilityLink />
                 </main>
             </div>
         </>
