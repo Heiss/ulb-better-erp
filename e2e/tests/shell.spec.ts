@@ -21,27 +21,26 @@ function overlap(a: { x: number; y: number; width: number; height: number }, b: 
     return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-test('navigation shows search and "Mir zugewiesen" at the top', async ({ page }) => {
+test('the search is in the top bar on every page, "Mir zugewiesen" is the first entry', async ({ page }) => {
     await page.goto('/');
-    const nav = await openNavigation(page);
-    const search = nav.getByRole('searchbox', { name: 'Suche' });
-    const assigned = nav.getByRole('link', { name: 'Mir zugewiesen' });
+    // The search needs no open menu, on a phone neither (DS-NAV-01).
+    const search = page.getByRole('banner').getByRole('searchbox', { name: 'Suche' });
     await expect(search).toBeVisible();
-    await expect(assigned).toBeVisible();
+    const main = page.getByRole('main');
+    if (await main.isVisible()) expect((await box(search)).y).toBeLessThan((await box(main)).y);
 
-    // Search comes first, "Mir zugewiesen" right after it, before any other entry.
-    const items = nav.locator('input[type="search"], a');
-    await expect(items.nth(0)).toHaveAttribute('type', 'search');
-    await expect(items.nth(1)).toHaveText('Mir zugewiesen');
+    const nav = await openNavigation(page);
+    const assigned = nav.getByRole('link', { name: 'Mir zugewiesen' });
+    await expect(assigned).toBeVisible();
+    await expect(nav.locator('a').nth(0)).toHaveText('Mir zugewiesen');
     if (!isPhone(page)) expect((await box(nav)).x).toBeLessThan(50);
 
     await assigned.click();
     await expect(page).toHaveURL(/\/assigned$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mir zugewiesen');
 
-    const nav2 = await openNavigation(page);
-    await nav2.getByRole('searchbox', { name: 'Suche' }).fill('Antrag');
-    await nav2.getByRole('searchbox', { name: 'Suche' }).press('Enter');
+    await search.fill('Antrag');
+    await search.press('Enter');
     await expect(page).toHaveURL(/\/search\?q=Antrag$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Suche');
     await expect(page.getByText('Keine Treffer für „Antrag“.')).toBeVisible();
@@ -64,8 +63,7 @@ test('light by default, ignores the system mode, switch to dark persists', async
         });
     expect(await lightness()).toBeGreaterThan(0.9);
 
-    const nav = await openNavigation(page);
-    const toggle = nav.getByRole('switch', { name: 'Dunkles Design' });
+    const toggle = page.getByRole('banner').getByRole('switch', { name: 'Dunkles Design' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
     await expect(html).toHaveAttribute('data-theme', 'dark');
@@ -74,7 +72,7 @@ test('light by default, ignores the system mode, switch to dark persists', async
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'dark');
 
-    await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
+    await page.getByRole('switch', { name: 'Dunkles Design' }).click();
     await expect(html).toHaveAttribute('data-theme', 'light');
     expect(await lightness()).toBeGreaterThan(0.9);
     await context.close();
@@ -150,8 +148,9 @@ test('no accessibility violations in light and dark, menu and chat open', async 
         await axe(`${path} light`);
     }
     await page.goto('/');
-    await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
+    await page.getByRole('switch', { name: 'Dunkles Design' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await openNavigation(page);
     await axe('menu open, dark');
     // The chat column holds the space chat's buttons too (#30): the toggle by its ui id.
     const toggle = page.getByRole('complementary', { name: 'Chat' }).locator('[data-ui-id="chat.toggle"]');
@@ -159,13 +158,10 @@ test('no accessibility violations in light and dark, menu and chat open', async 
     await axe('chat toggled, dark');
 });
 
-test('the switch shows the applied theme after the menu reopens', async ({ page }) => {
+test('the switch shows the applied theme after a reload', async ({ page }) => {
     await page.goto('/');
-    await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
-    if (isPhone(page)) {
-        await page.getByRole('button', { name: 'Menü schließen' }).click();
-        await page.getByRole('button', { name: 'Menü' }).click();
-    }
+    await page.getByRole('switch', { name: 'Dunkles Design' }).click();
+    await page.reload();
     await expect(page.getByRole('switch', { name: 'Dunkles Design' })).toHaveAttribute('aria-checked', 'true');
 });
 

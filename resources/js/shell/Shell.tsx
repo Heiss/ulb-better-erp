@@ -16,7 +16,7 @@ import ZoneBand from './ZoneBand';
 const storage = () => window.localStorage;
 
 /** An entry of the navigation: icon, then text; the current one is tinted with the accent (DS-NAV-02). */
-const ROW = 'flex items-center gap-2.5 rounded-md px-3 py-2';
+const ROW = 'flex items-center gap-2.5 rounded-md px-3 py-1.5';
 const ENTRY = `${ROW} hover:bg-zinc-100 dark:hover:bg-zinc-800`;
 const CURRENT = `${ROW} bg-sky-100 font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-100`;
 
@@ -44,9 +44,12 @@ export default function Shell({ children }: { children: ReactNode }) {
                     className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[16rem_minmax(0,1fr)_20rem]' : 'grid-cols-[16rem_minmax(0,1fr)_3rem]'}`}
                 >
                     <Navigation />
-                    {/* Focusable, so a long page scrolls with the keyboard too (WCAG 2.1.1, found on "Änderungen"). */}
-                    <div className="min-w-0 overflow-y-auto" tabIndex={0}>
-                        <Main>{children}</Main>
+                    <div className="flex min-h-0 min-w-0 flex-col">
+                        <TopBar />
+                        {/* Focusable, so a long page scrolls with the keyboard too (WCAG 2.1.1, found on "Änderungen"). */}
+                        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" tabIndex={0}>
+                            <Main>{children}</Main>
+                        </div>
                     </div>
                     <ChatColumn open={chat} onToggle={toggleChat} />
                 </div>
@@ -73,13 +76,11 @@ function PhoneLayout({
 
     return (
         <>
-            <header
-                className={`flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700 ${panel}`}
-            >
+            <TopBar>
                 <ActionButton
                     uiId="shell.menu"
                     label={menuOpen ? t('shell.closeMenu') : t('shell.menu')}
-                    className="rounded px-3 py-2 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    className="rounded-md border border-zinc-300 px-3 py-1.5 font-semibold hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                     expanded={menuOpen}
                     aria-controls={menuOpen ? 'hauptnavigation' : undefined}
                     onPress={() => {
@@ -88,7 +89,7 @@ function PhoneLayout({
                         setMenuOpen(!menuOpen);
                     }}
                 />
-            </header>
+            </TopBar>
             <div
                 className={`grid min-h-0 flex-1 ${chat ? 'grid-cols-[minmax(0,1fr)_85%]' : 'grid-cols-[minmax(0,1fr)_3rem]'}`}
             >
@@ -119,25 +120,24 @@ function Main({ children }: { children: ReactNode }) {
     );
 }
 
-function Navigation() {
-    const { url, props } = usePage();
-    const user = userName(props);
-    const spaces = spacesOf(props);
-    const zoneLink = zoneLinkOf(props);
-    const [path, search = ''] = url.split('?');
-    const query = new URLSearchParams(search).get('q') ?? '';
+/**
+ * The bar above the work area, as in the owner's design study: the search, reachable from every page
+ * (DS-NAV-01), and the theme switch. On a phone the menu button comes first and the search takes its own row.
+ */
+function TopBar({ children }: { children?: ReactNode }) {
+    const { url } = usePage();
+    const query = new URLSearchParams(url.split('?')[1] ?? '').get('q') ?? '';
 
     return (
-        <nav
-            id="hauptnavigation"
-            aria-label={t('shell.navigation')}
-            className={`flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-zinc-200 p-3 max-md:border-r-0 max-md:border-b dark:border-zinc-700 ${panel}`}
+        <header
+            className={`flex flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-700 ${panel}`}
         >
+            {children}
             <form
                 action="/search"
                 method="get"
                 role="search"
-                className="mb-2 flex"
+                className="flex min-w-0 flex-1 gap-1 max-md:order-last max-md:basis-full md:max-w-md"
                 onSubmit={(event) => {
                     event.preventDefault();
                     const q = new FormData(event.currentTarget).get('q');
@@ -153,7 +153,7 @@ function Navigation() {
                     defaultValue={query}
                     placeholder={t('shell.searchPlaceholder')}
                     maxLength={200}
-                    className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-2 placeholder:text-zinc-600 dark:border-zinc-600 dark:bg-zinc-900 dark:placeholder:text-zinc-400"
+                    className="w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 py-1.5 placeholder:text-zinc-600 dark:border-zinc-600 dark:bg-zinc-900 dark:placeholder:text-zinc-400"
                 />
                 {/* Visible, not screen-reader-only: a pointer must be able to start the search too
                     (UX scenario "search" found the hidden button covered, 2026-12-09). */}
@@ -161,11 +161,31 @@ function Navigation() {
                     uiId="shell.search-submit"
                     label={t('shell.searchSubmit')}
                     type="submit"
-                    className="ml-1 flex shrink-0 items-center rounded-md border border-zinc-300 px-2.5 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                    className="flex shrink-0 items-center rounded-md border border-zinc-300 px-2.5 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                 >
                     <Icon name="search" />
                 </ActionButton>
             </form>
+            <div className="ml-auto">
+                <ThemeSwitch />
+            </div>
+        </header>
+    );
+}
+
+function Navigation() {
+    const { url, props } = usePage();
+    const user = userName(props);
+    const spaces = spacesOf(props);
+    const zoneLink = zoneLinkOf(props);
+    const [path] = url.split('?');
+
+    return (
+        <nav
+            id="hauptnavigation"
+            aria-label={t('shell.navigation')}
+            className={`flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-zinc-200 p-3 max-md:border-r-0 max-md:border-b dark:border-zinc-700 ${panel}`}
+        >
             {navigation.map((entry) => {
                 const current = path === entry.href;
                 return (
@@ -223,7 +243,6 @@ function Navigation() {
                     </ActionAnchor>
                 )}
                 <ChangelogLink current={path === CHANGELOG_PATH} newest={newestOf(props)} />
-                <ThemeSwitch />
                 {user && (
                     <>
                         <span className="px-3 text-sm">{t('shell.signedInAs', { name: user })}</span>
@@ -281,10 +300,10 @@ function ThemeSwitch() {
                 applyTheme(document.documentElement, next);
                 setTheme(next);
             }}
-            className={ENTRY}
+            className="flex items-center gap-2 rounded-md border border-zinc-300 px-3 py-1.5 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
         >
             <Icon name="moon" />
-            <span className="flex-1 text-left">{t('shell.darkMode')}</span>
+            <span>{t('shell.darkMode')}</span>
             <span
                 aria-hidden="true"
                 className={`relative h-5 w-9 rounded-full transition ${dark ? 'bg-sky-600' : 'bg-zinc-400'}`}

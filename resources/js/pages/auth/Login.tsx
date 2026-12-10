@@ -3,7 +3,7 @@ import { Form, Head } from '@inertiajs/react';
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
 import { ActionAnchor, ActionButton, Field } from '../../ui/controls';
-import { sheet } from '../../ui/surfaces';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 interface Props {
     localAccounts: boolean;
@@ -35,7 +35,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                             uiId="login.oidc"
                             label={t('login.oidc')}
                             href="/auth/oidc/redirect"
-                            className="block text-center rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} block text-center px-4 py-2`}
                         >
                             {t('login.oidc')}
                         </ActionAnchor>
@@ -87,7 +87,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                         label={t('login.submit')}
                                         type="submit"
                                         disabledReason={processing ? t('ui.busy') : null}
-                                        className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                        className={`${primaryAction} w-full px-4 py-2`}
                                     />
                                 </>
                             )}

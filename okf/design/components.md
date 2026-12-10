@@ -34,7 +34,7 @@ Each registers `{id, label, kind, disabledReason, on, href}` in
 | DS-CMP-02 | A disabled control always says why (`disabledReason`; no `disabled` prop, an empty reason throws) | CI `registry.test.ts` (type + runtime) | DWF, DE | sign-in (busy) |
 | DS-CMP-03 | Every control has a German accessible name (`label`, from `t()`); the visible text equals it or is shorter | CI types (`label` required), DS-TXT-01; axe `button-name`, `link-name` | AXE, KLM | all |
 | DS-CMP-04 | A dialog is a native `<dialog>` opened with `showModal()` and named by `aria-labelledby`/`aria-label`; no `role="dialog"` on other elements | CI `design-rules.test.ts`; Escape and focus return: CI `keyboard-walk.spec.ts` | DE, ERR | board-wip-limit (short info), work-item-wiki-chat |
-| DS-CMP-05 | One primary action (accent filled) per form or dialog; others neutral | [U] review: "primary" is not visible to a static rule | SE, KLM | sign-in, team-capacity-commit |
+| DS-CMP-05 | One primary action per form or dialog, filled with the ink colour (`primaryAction` in `surfaces.ts`: black on light, white on dark) **[E]** (owner, 2026-12-10: as in the prototype); others neutral with a border; no page fills a control itself | CI `surfaces.test.ts` (filled controls only through `primaryAction`); "one per form" [U] review | SE, KLM | sign-in, team-capacity-commit |
 | DS-CMP-06 | Pointer targets ≥ 24 × 24 CSS px, except links in running text (WCAG 2.5.8); nothing visually hidden that a pointer must reach | CI `keyboard-walk.spec.ts` (bridge actions; inline = `display: inline*` in a parent with more text); first finding fixed in #192 (search button) | INP, AXE | search, phone-ticket-glance |
 
 # Icons and surfaces (`resources/js/ui/`)
@@ -44,7 +44,7 @@ Taken from the owner's earlier design study (2026-12-10, [Tokens](/design/tokens
 | Component | Role |
 |---|---|
 | `Icon` | one stroked icon by name (`icons` in `Icon.tsx`), 16 px, colour of its text, always `aria-hidden` |
-| `surfaces.ts` | the class lists `canvas`, `panel`, `sheet` (DS-SUR-01) |
+| `surfaces.ts` | the class lists `canvas`, `panel`, `sheet` (DS-SUR-01) and `primaryAction` (DS-CMP-05) |
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|

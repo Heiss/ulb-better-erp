@@ -3,7 +3,7 @@ import { Head } from '@inertiajs/react';
 import { t, type TextKey } from '../i18n';
 import ZoneBand from '../shell/ZoneBand';
 import { ActionAnchor } from '../ui/controls';
-import { sheet } from '../ui/surfaces';
+import { primaryAction, sheet } from '../ui/surfaces';
 
 interface Props {
     error: {
@@ -40,7 +40,7 @@ export default function Error({ error }: Props) {
                         uiId="error.home"
                         label={t('error.home')}
                         href="/"
-                        className="inline-block rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800"
+                        className={`${primaryAction} inline-block px-4 py-2`}
                     />
                 </main>
             </div>

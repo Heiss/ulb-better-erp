@@ -9,6 +9,7 @@ import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { ActionButton, ActionLink, Field } from '../../ui/controls';
 import Icon from '../../ui/Icon';
+import { primaryAction } from '../../ui/surfaces';
 
 interface Props {
     badge: BadgeInfo;
@@ -75,7 +76,7 @@ export default function Show({ badge, links }: Props) {
                     label={t('references.link')}
                     type="submit"
                     disabledReason={form.processing ? t('ui.busy') : null}
-                    className="rounded-md bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800 disabled:opacity-50"
+                    className={`${primaryAction} px-3 py-1.5`}
                 />
                 {form.errors.to !== undefined && (
                     <p id="link-error" role="alert" className="w-full text-sm text-red-700 dark:text-red-400">

@@ -6,6 +6,7 @@ import { t, type TextKey } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { ActionAnchor, ActionButton, ActionLink, Field } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 type Origin = 'upload' | 'work-item' | 'wiki' | 'chat' | 'ticket';
 type Sort = 'name' | 'newest' | 'largest';
@@ -131,7 +132,7 @@ export default function Index({ space, files, sort, sorts, can_upload, max_bytes
                             label={processing ? t('ui.busy') : t('files.submit')}
                             type="submit"
                             disabledReason={can_upload ? (processing ? t('ui.busy') : null) : t('files.noRight')}
-                            className="rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} px-4 py-2`}
                         />
                         {errors.file && (
                             <p role="alert" className="w-full text-sm text-red-700 dark:text-red-300">

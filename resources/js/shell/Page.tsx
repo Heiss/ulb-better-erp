@@ -23,7 +23,7 @@ export default function Page({
     return (
         <>
             <Head title={title} />
-            <h1 className="mb-4 text-2xl font-semibold">{title}</h1>
+            <h1 className="mb-4 text-xl font-semibold text-balance">{title}</h1>
             {typeof status === 'string' && status !== '' && (
                 <p
                     role="status"

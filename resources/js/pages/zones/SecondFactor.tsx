@@ -3,7 +3,7 @@ import { Form, Head } from '@inertiajs/react';
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
 import { ActionButton, ActionLink, Field } from '../../ui/controls';
-import { sheet } from '../../ui/surfaces';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 interface Props {
     /** Holds the key zones.v3.enter (issue 158); without it only sign-out is offered. */
@@ -60,7 +60,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                                             label={t('secondFactor.submit')}
                                             type="submit"
                                             disabledReason={processing ? t('ui.busy') : null}
-                                            className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                            className={`${primaryAction} w-full px-4 py-2`}
                                         />
                                     </>
                                 )}

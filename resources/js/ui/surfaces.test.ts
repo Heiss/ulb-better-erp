@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { icons } from './Icon';
-import { canvas, panel, sheet } from './surfaces';
+import { canvas, panel, primaryAction, sheet } from './surfaces';
 
 /**
  * Surfaces and icons taken over from the owner's earlier design study (okf/design/tokens.md,
@@ -24,7 +24,7 @@ const name = (path: string) => relative(ROOT, path);
 
 describe('surfaces', () => {
     it('DS-SUR-01: every colour of a surface has its dark partner (DS-COL-03)', () => {
-        for (const surface of [canvas, panel, sheet]) {
+        for (const surface of [canvas, panel, sheet, primaryAction]) {
             const classes = surface.split(' ');
             const light = classes.filter((entry) => /^(bg|border)-[a-z]+(-\d+)?$/.test(entry) && entry !== 'border');
             expect(light.length, surface).toBeGreaterThan(0);
@@ -62,6 +62,34 @@ describe('surfaces', () => {
             /\b(?:min-h-screen|h-dvh|h-screen)\b[^'"`]*\bbg-|\bbg-[a-z]+-?\d*[^'"`]*\b(?:min-h-screen|h-dvh|h-screen)\b/;
         const hits = files(ROOT, '.tsx').filter((path) => repaint.test(read(path)));
         expect(hits.map(name)).toEqual([]);
+    });
+});
+
+describe('type', () => {
+    it('DS-TYP-03: body text is set in rem and its line is at least 24 px high', () => {
+        const css = read(join(ROOT, '../css/app.css'));
+        const body = /body\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+        const size = /font-size:\s*([\d.]+)rem;/.exec(body);
+        const line = /line-height:\s*([\d.]+)rem;/.exec(body);
+        expect(size, 'font-size in rem').not.toBeNull();
+        expect(Number(size![1])).toBeGreaterThanOrEqual(0.875);
+        expect(Number(line![1]) * 16).toBeGreaterThanOrEqual(24);
+        expect(Number(line![1]) / Number(size![1])).toBeGreaterThanOrEqual(1.5);
+    });
+});
+
+describe('actions', () => {
+    it('DS-CMP-05: a filled action is the shared primary action; no page fills a control itself', () => {
+        // A dark or accent background with light text on it is a filled control.
+        const filled =
+            /\bbg-(?:zinc|sky)-[6-9]00\b[^'"`]*\btext-white\b|\btext-white\b[^'"`]*\bbg-(?:zinc|sky)-[6-9]00\b/;
+        const hits = files(ROOT, '.tsx').filter((path) => filled.test(read(path)));
+        expect(hits.map(name)).toEqual([]);
+        expect(primaryAction).toMatch(/\bbg-zinc-900\b.*\btext-white\b/);
+    });
+
+    it('DS-CMP-05: the primary action shows hover and disabled in both themes', () => {
+        for (const state of ['hover:bg-', 'dark:hover:bg-', 'disabled:']) expect(primaryAction).toContain(state);
     });
 });
 

@@ -19,8 +19,8 @@ rules with their checks.
 
 # Shell
 
-Desktop (≥ 768 px): grid `16rem | work area | 20rem` (chat open) or
-`3rem` (chat collapsed); band above. Phone: header with "Menü", work area,
+Desktop (≥ 768 px): grid `16rem | top bar over work area | 20rem` (chat
+open) or `3rem` (chat collapsed); band above. Phone: top bar with "Menü", work area,
 chat column at 85 % when open or `3rem`.
 
 | ID | Rule | Check | Metrics | Scenarios |
@@ -32,13 +32,14 @@ chat column at 85 % when open or `3rem`.
 
 # Navigation (UX-01, UX-03)
 
-Order: search, "Mir zugewiesen", then the entries of `navigation.ts`, then
-"Räume" (spaces the user sees), foot: zone switch, dark-mode switch,
-signed-in name, "Abmelden".
+Top bar: search, dark-mode switch (on a phone the menu button first, the
+search on its own row). Navigation: "Mir zugewiesen", then the entries of
+`navigation.ts`, then "Räume" (spaces the user sees), foot: zone switch,
+"Änderungen", signed-in name, "Abmelden".
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
-| DS-NAV-01 | Search first and "Mir zugewiesen" second, at the top left | CI `shell.spec.ts`, `navigation.test.ts` | SE, KLM, L | search, assigned, morning-round |
+| DS-NAV-01 | The search is in the top bar above the work area on every page, on a phone too without opening the menu; "Mir zugewiesen" is the first entry of the navigation at the top left **[E]** (owner, 2026-12-10: the prototype is the preferred UI; before: search in the navigation) | CI `shell.spec.ts`, `navigation.test.ts` | SE, KLM, L | search, assigned, morning-round |
 | DS-NAV-02 | The current entry has `aria-current="page"` and a visible current style: accent tint and semibold text (`CURRENT` in `Shell.tsx`); every entry starts with an icon (DS-ICO-01) | CI `spaces.spec.ts` (`aria-current` on a space), `navigation.test.ts` (icon); style [U] not asserted | L | assigned |
 | DS-NAV-03 | A bundle adds entries without editing shared lists | [U] open in [shell]; `cargo xtask central-lists` blocks the mixed PR | - | - |
 | DS-NAV-04 | Every page is reachable from the navigation or from a badge; no orphan page | [U] scenarios measure it as L and DE; no static check | L, DE | morning-round, work-item-wiki-chat |

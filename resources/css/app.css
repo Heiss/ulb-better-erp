@@ -28,6 +28,10 @@
     body {
         /* DS-SUR-01: the canvas; panels and sheets are white on it (resources/js/ui/surfaces.ts). */
         @apply bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
+        /* DS-TYP-03: the dense text of the design study, in rem so it grows with the reader's setting.
+           The line stays 1.5rem high: a link on a line of its own is then a 24 px target (DS-CMP-06). */
+        font-size: 0.875rem;
+        line-height: 1.5rem;
     }
 }
 
