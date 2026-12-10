@@ -213,6 +213,21 @@ export function undocumented(doc: string, componentFiles: string[], controls: st
     return [...new Set(names)].filter((name) => !doc.includes(`\`${name}\``));
 }
 
+/**
+ * DS-A11Y-02: no segmented date or time field. Chromium gives `date`, `time`, `datetime-local`, `month` and
+ * `week` one Tab stop per segment on a phone, so the keyboard walk reaches the field several times and runs
+ * out before the controls after it (found on the ticket page, #50). Use a text field with a stated format.
+ */
+export function segmentedFieldHits(source: string): Hit[] {
+    return code(source)
+        .split('\n')
+        .flatMap((text, index) =>
+            /\btype=\{?["'`](date|time|datetime-local|month|week)["'`]\}?/.test(text)
+                ? [{ line: index + 1, rule: 'DS-A11Y-02', what: 'segmented date or time field; use a text field' }]
+                : [],
+        );
+}
+
 function report(check: (source: string) => Hit[], files: string[]): string[] {
     return files.flatMap((path) =>
         check(readFileSync(path, 'utf8')).map(
@@ -271,6 +286,15 @@ describe('design rules: more checks', () => {
         expect(dialogHits('<dialog\n    onClose={() => x()}\n    aria-labelledby="x"\n>')).toEqual([]);
     });
 
+    it('DS-A11Y-02 finds segmented date and time fields', () => {
+        for (const type of ['date', 'time', 'datetime-local', 'month', 'week']) {
+            expect(segmentedFieldHits(`<Field type="${type}" />`).map((hit) => hit.rule)).toEqual(['DS-A11Y-02']);
+        }
+        expect(segmentedFieldHits("<Field type={'datetime-local'} />")).toHaveLength(1);
+        expect(segmentedFieldHits('<Field type="text" name="due_at" />')).toEqual([]);
+        expect(segmentedFieldHits('// type="date" in a comment')).toEqual([]);
+    });
+
     it('DS-TXT-03 and DS-TXT-04 find informal address and plain typography', () => {
         expect(textTableHits(['Hast du Zeit?', 'Laden...', 'Ein "Test"'])).toHaveLength(3);
         expect(textTableHits(['Suchen …', 'Keine Treffer für „{query}“.', 'Durchsuchen'])).toEqual([]);
@@ -296,6 +320,10 @@ describe('design rules: the web client', () => {
 
     it('DS-CMP-04 dialogs are native and named', () => {
         expect(report(dialogHits, files)).toEqual([]);
+    });
+
+    it('DS-A11Y-02 no segmented date or time field', () => {
+        expect(report(segmentedFieldHits, files)).toEqual([]);
     });
 
     it('DS-TXT-03 and DS-TXT-04 the text table uses "Sie" and German typography', () => {

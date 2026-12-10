@@ -29,7 +29,7 @@ the boards need.
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
 | DS-A11Y-01 | No axe violation (tags wcag2a/aa, wcag21a/aa, wcag22aa) on any page, light and dark, desktop and phone, menu and chat open | CI `shell.spec.ts`, `spaces.spec.ts`, `references.spec.ts`; scenarios after every step (PR 203); every page: CI `design-walk.spec.ts` | AXE | all |
-| DS-A11Y-02 | Everything works by keyboard in DOM order; focus is visible and never covered by band, menu or chat (2.1.1, 2.4.3, 2.4.7, 2.4.11) | CI `keyboard-walk.spec.ts` (Tab reaches every enabled action and field once in DOM order, look changes on focus, centre not covered); V3 band: not walked in the V3 build [U] | KLM, TS | sign-in, search |
+| DS-A11Y-02 | Everything works by keyboard in DOM order; focus is visible and never covered by band, menu or chat (2.1.1, 2.4.3, 2.4.7, 2.4.11) | CI `keyboard-walk.spec.ts` (Tab reaches every enabled action and field once in DOM order, look changes on focus, centre not covered); static rule in `design-rules.test.ts`: no segmented date or time field (`date`, `time`, `datetime-local`, `month`, `week`), which takes one Tab stop per segment on a phone (#50); V3 band: not walked in the V3 build [U] | KLM, TS | sign-in, search |
 | DS-A11Y-03 | Targets ≥ 24 × 24 CSS px (2.5.8); every drag has a single-pointer and keyboard alternative (2.5.7) | CI `keyboard-walk.spec.ts` (size); drags: DS-BRD-02 | INP, KLM | board-wip-limit |
 | DS-A11Y-04 | Reflow at 320 CSS px and text zoom 200 % without loss (1.4.4, 1.4.10) | CI `design-walk.spec.ts` (320 CSS px = 400 % zoom of 1280 px, covers 200 %) | AXE | phone-ticket-glance |
 | DS-A11Y-05 | Page language `de` on `<html>` | CI `tests/shell.rs`, `shell.spec.ts` | AXE | - |
