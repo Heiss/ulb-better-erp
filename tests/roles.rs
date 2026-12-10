@@ -819,6 +819,7 @@ fn ids(body: &Value, path: &[&str], key: &str) -> Vec<u64> {
 /// Read commands that show no persons, each with the reason.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ("core.changelog.list", "release notes of the build, no persons"),
+    ("core.outbox.failed", "failed side effects without payload or account ids; root-only operator key (#152)"),
     ("core.permissions.index", "permission keys only"),
     ("core.registry.show", "bundles, switches and commands"),
     ("core.roles.index", "role names and keys, no holders"),

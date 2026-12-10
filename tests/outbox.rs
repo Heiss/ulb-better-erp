@@ -351,3 +351,95 @@ async fn one_run_takes_at_most_its_limit_oldest_first(app: Application) {
     assert_eq!(outbox::deliver_due(2).await.ok().map(|report| report.done), Some(1));
     assert_eq!(seen("limit-3"), [1]);
 }
+
+// --- The operator's view over REST and MCP (#152)
+
+#[path = "admission/mod.rs"]
+mod admission;
+mod doors;
+
+/// A member of the root with a root role holding `core.outbox.manage`.
+async fn operator() -> app::models::User {
+    let user = admission::member().await;
+    let root = admission::root().await;
+    app::roles::give_root_role("Betrieb", |entry| entry.key == "core.outbox.manage", user.id, root.id)
+        .await
+        .expect("role");
+    user
+}
+
+fn command(name: &str) -> &'static app::registry::Command {
+    app::registry::command(name).unwrap_or_else(|| panic!("{name} is registered"))
+}
+
+#[laravel::test]
+async fn the_operator_sees_and_retries_failed_entries_on_both_doors(_app: Application) {
+    let app = &_app;
+    let id = new_entry("test.reject", "op-1", json!({ "to": "person@example.test" })).await;
+    assert_eq!(outbox::deliver_due(10).await.ok().map(|report| report.failed), Some(1));
+    let operator = operator().await;
+    let list = command("core.outbox.failed");
+    for (status, body) in [
+        doors::rest(app, &operator, list, &json!({})).await,
+        doors::tool(app, &operator, list, &json!({})).await,
+    ] {
+        assert_eq!(status, 200, "{body}");
+        let listed = body
+            .as_array()
+            .and_then(|entries| entries.iter().find(|entry| entry["id"] == id))
+            .unwrap_or_else(|| panic!("entry {id} listed: {body}"))
+            .clone();
+        assert_eq!(listed["kind"], "test.reject");
+        assert_eq!(listed["last_error"], "422 invalid address");
+        assert_eq!(listed["attempts"], 1);
+        assert!(listed.get("payload").is_none(), "the payload stays out: {listed}");
+    }
+    let retry = command("core.outbox.retry");
+    let (status, body) = doors::rest(app, &operator, retry, &json!({ "entry_id": id })).await;
+    assert_eq!((status, body), (200, json!({ "id": id, "status": "pending" })));
+    assert_eq!(
+        entry("op-1").await.map(|entry| entry.status),
+        Some("pending".to_owned())
+    );
+    // Pending is not failed: a second retry is refused, alike on both doors.
+    assert_eq!(
+        doors::rest(app, &operator, retry, &json!({ "entry_id": id })).await.0,
+        422
+    );
+    assert_eq!(
+        doors::tool(app, &operator, retry, &json!({ "entry_id": id })).await.0,
+        422
+    );
+    assert_eq!(
+        doors::tool(app, &operator, retry, &json!({ "entry_id": 999_999_999 }))
+            .await
+            .0,
+        404
+    );
+}
+
+#[laravel::test]
+async fn without_the_key_both_commands_are_refused(_app: Application) {
+    let app = &_app;
+    let id = new_entry("test.reject", "op-2", json!({})).await;
+    assert_eq!(outbox::deliver_due(10).await.ok().map(|report| report.failed), Some(1));
+    // A lead of the root holds every key that is not root-only, not this one.
+    for user in [admission::member().await, admission::lead().await] {
+        for (name, input) in [
+            ("core.outbox.failed", json!({})),
+            ("core.outbox.retry", json!({ "entry_id": id })),
+        ] {
+            assert_eq!(
+                doors::rest(app, &user, command(name), &input).await.0,
+                403,
+                "{name} over REST"
+            );
+            assert_eq!(
+                doors::tool(app, &user, command(name), &input).await.0,
+                403,
+                "{name} over MCP"
+            );
+        }
+    }
+    assert_eq!(entry("op-2").await.map(|entry| entry.status), Some("failed".to_owned()));
+}

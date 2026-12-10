@@ -58,8 +58,14 @@ rollback after the send cannot take the mail back.
   characters), its attempts and `failed_at`; the job logs a warning.
   `laravel outbox:failed` lists them (exit 1 if any), `laravel outbox:retry
   <id>` makes one pending again with the full schedule, `laravel
-  outbox:run` delivers now. **[D]** Console only until roles (#9) bring an
-  operator right; then REST and MCP commands (#152).
+  outbox:run` delivers now. **[V] Over REST and MCP (#152):**
+  `core.outbox.failed` (`GET /api/outbox/failed`) and `core.outbox.retry`
+  (`POST /api/outbox/{entry_id}/retry`), guarded by the root-only key
+  `core.outbox.manage` (`403` without it; a lead of the root does not
+  hold it). The list shows what the console shows (id, kind, dedupe key,
+  attempts, last error, `failed_at`), never the payload, which may carry
+  personal data of the effect. Retry answers `404` for an unknown entry
+  and `422` for one that is not failed. Tests in `tests/outbox.rs`.
 * **Information class [D]:** rows are V2. An effect of a V3 change is
   recorded in the database of zone V3 ([zones](/architecture/zones.md)), so
   zone N's outbox never holds V3 payloads.

@@ -159,7 +159,7 @@ mail-gateway, ...).
 
 Queue order of the buildable work after that: #207, #208 (RCH-02
 follow-ups), #213 (ZONE_N_API_URL), #216 (bundle switch for views), design
-checks #226 to #229, then #147 and #152. Then the wave-1 bundles in the
+checks #226 to #229, then #147. Then the wave-1 bundles in the
 build order of [bundles](/architecture/bundles.md).
 
 Specified, not built:

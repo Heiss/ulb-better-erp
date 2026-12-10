@@ -11,13 +11,14 @@
 //!   take the same entry), runs their handlers and stores the next state
 //!   that `ulb_core::outbox::after_attempt` decides.
 //! * Failed entries are listed for the operator (`outbox:failed`) and can be
-//!   retried (`outbox:retry`). Over REST and MCP once roles (#9) bring an
-//!   operator right.
+//!   retried (`outbox:retry`); over REST and MCP as `core.outbox.failed`
+//!   and `core.outbox.retry` with the key `core.outbox.manage` (#152).
 //!
 //! The rules (names, backoff, states) live in the framework-free core
 //! (`ulb_core::outbox`).
 
 mod classes;
+mod commands;
 mod console;
 mod models;
 
