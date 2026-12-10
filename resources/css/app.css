@@ -20,7 +20,24 @@
         color-scheme: light;
     }
 
+    /* DS-THM-03: native controls, scrollbars and the focus outline follow the theme. */
+    html.dark {
+        color-scheme: dark;
+    }
+
     body {
         @apply bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100;
+    }
+}
+
+/* DS-MOT-02: no motion for people who asked their system for less (WCAG 2.3.3, EN 301 549 5.2). */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }

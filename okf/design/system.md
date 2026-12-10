@@ -35,6 +35,8 @@ check, or the code, never only the code.
 * [Layout and navigation](/design/layout.md) - shell, navigation, chat column, V3 band, pages, phone
 * [Patterns](/design/patterns.md) - forms, tables, boards, feedback and errors, empty and busy states
 * [Accessibility and language](/design/accessibility-language.md) - WCAG 2.2 AA, keyboard, German text, "Sie"
+* [Standards](/design/standards.md) - which norms the system follows (WCAG 2.2, EN 301 549 V4.1.1, BITV NRW, ARIA APG, ISO 9241, DTCG, KERN) and why
+* [WCAG matrix](/design/wcag.md) - every WCAG 2.2 A/AA criterion and EN 301 549 clause with rules and check status
 * [Checks and metrics](/design/checks.md) - every check with its rules, where it runs; rule to metric and scenario map
 
 # How to read a rule

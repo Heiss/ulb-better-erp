@@ -19,6 +19,7 @@ sources:
 | Check | Runs in | Rules |
 |---|---|---|
 | `resources/js/ui/design-rules.test.ts` | `npm test`, job Frontend | DS-COL-01..03, DS-THM-02 (static), DS-TXT-01, -03, -04, DS-LAY-02, DS-CMP-04, DS-FBK-03, DS-DOC-01 |
+| `resources/js/ui/standards.test.ts` | `npm test`, job Frontend | DS-STD-01, DS-FRM-06, DS-MOT-02, DS-THM-03, DS-A11Y-07 |
 | `resources/js/ui/raw-controls.test.ts` | `npm test` | DS-CMP-01 |
 | `resources/js/ui/registry.test.ts` | `npm test` | DS-CMP-02, DS-FRM-03 |
 | `resources/js/i18n/index.test.ts` + `tsc` | `npm test`, `npm run types:check` | DS-TXT-01 (keys), DS-TXT-02 |
@@ -31,6 +32,7 @@ sources:
 | planned #227 keyboard and pointer walk | job E2E | DS-A11Y-02/03, DS-CMP-04 (Escape, focus return), DS-CMP-06 |
 | planned #228 field errors linked | `npm test`, job E2E | DS-FRM-02 |
 | planned #229 JS and CSS size budget | job Frontend | DS-PERF-01 |
+| planned #239 preference walk (forced colours, reduced motion, text spacing, orientation) | job E2E | DS-A11Y-07, DS-A11Y-08, DS-MOT-02, DS-THM-03 |
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
@@ -51,7 +53,7 @@ the failing steps touched:
 | ERR errors | DS-FRM-02, DS-FBK-01/02, DS-TXT-05 |
 | LCP, CLS | DS-PERF-01, DS-TYP-01, DS-LAY-01 |
 | INP | DS-PERF-01, DS-CMP-06, DS-MOT-01 |
-| AXE | DS-COL-*, DS-A11Y-*, DS-FRM-01 |
+| AXE | DS-COL-*, DS-A11Y-*, DS-FRM-01, DS-STD-01 (which WCAG criterion) |
 | P95 | DS-FBK-05 (and the server; okf/ops/testing.md load test) |
 
 # Scenarios per area
