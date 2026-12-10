@@ -52,10 +52,10 @@ fn counts_look_at_the_newest_merges_of_the_window_only() {
 fn an_edit_fails_once_the_file_passes_the_limit() {
     let merges = history(&[&["list.rs"], &["list.rs"], &["other.rs"]]);
     assert_eq!(
-        check(&config(10, 3, &[]), &merges, &edits(&["list.rs"])),
+        check(&config(10, 3, &[]), &merges, &edits(&["list.rs"]), None),
         Vec::<String>::new()
     );
-    let problems = check(&config(10, 2, &[]), &merges, &edits(&["list.rs", "other.rs"]));
+    let problems = check(&config(10, 2, &[]), &merges, &edits(&["list.rs", "other.rs"]), None);
     assert_eq!(problems.len(), 1);
     assert!(problems[0].starts_with("list.rs: edited by 2 of the last 10 merges"));
 }
@@ -65,7 +65,7 @@ fn a_listed_file_or_directory_does_not_fail() {
     let merges = history(&[&["okf/log/index.md", "Cargo.lock"], &["okf/log/index.md", "Cargo.lock"]]);
     let listed = config(10, 1, &["Cargo.lock", "okf/log/"]);
     assert_eq!(
-        check(&listed, &merges, &edits(&["okf/log/index.md", "Cargo.lock"])),
+        check(&listed, &merges, &edits(&["okf/log/index.md", "Cargo.lock"]), None),
         Vec::<String>::new()
     );
     assert!(!listed.is_shared("okf/logbook.md"));
@@ -86,5 +86,24 @@ fn a_line_no_merge_needs_any_more_is_reported() {
     assert_eq!(
         unneeded(&listed, &merges),
         vec!["shared quiet.rs is edited by fewer than 2 of the last merges now".to_owned()]
+    );
+}
+
+#[test]
+fn an_edit_that_does_not_grow_the_file_passes() {
+    let merges = history(&[&["list.rs"], &["list.rs"]]);
+    let growth = parse_growth("1\t1\tlist.rs\n0\t30\tsplit.rs\n-\t-\timage.png\n3\t1\tgrown.rs\n");
+    assert_eq!(growth.get("list.rs"), Some(&0));
+    assert_eq!(growth.get("split.rs"), Some(&-30));
+    assert_eq!(growth.get("image.png"), Some(&0));
+    let limit = config(10, 1, &[]);
+    assert_eq!(
+        check(&limit, &merges, &edits(&["list.rs"]), Some(&growth)),
+        Vec::<String>::new()
+    );
+    let merges = history(&[&["grown.rs", "unknown.rs"], &["grown.rs", "unknown.rs"]]);
+    assert_eq!(
+        check(&limit, &merges, &edits(&["grown.rs", "unknown.rs"]), Some(&growth)).len(),
+        2
     );
 }

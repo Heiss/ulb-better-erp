@@ -178,10 +178,11 @@ jobs:
               run: |
                   git log --first-parent -n 40 --format='commit %H' --name-status "$BASE" > history.txt
                   git diff --name-status "$BASE" HEAD > name-status.txt
+                  git diff --numstat "$BASE" HEAD > numstat.txt
                   git show "$BASE:shared-files.txt" > base-shared-files.txt 2>/dev/null || cp shared-files.txt base-shared-files.txt
                   owner=()
                   [[ "$LABELS" == *",owner-review,"* ]] && owner=(--owner-review)
-                  cargo xtask shared-files history.txt name-status.txt shared-files.txt --base-config base-shared-files.txt "${owner[@]}"
+                  cargo xtask shared-files history.txt name-status.txt shared-files.txt --base-config base-shared-files.txt --numstat numstat.txt "${owner[@]}"
             - name: Log entries are append-only, a fragment exists where needed
               if: needs.changes.outputs.base != ''
               env:
