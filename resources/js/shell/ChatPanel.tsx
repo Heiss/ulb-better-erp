@@ -14,7 +14,7 @@ import {
     type Thread,
 } from './chatApi';
 import { addMessage, addOlder, parseMessage, position, refresh, type ChatMessage, type Timeline } from './chatTimeline';
-import { LiveChannel, liveEnabled } from './live';
+import { LiveChannel, useLiveEnabled } from './live';
 import type { ChatTarget } from './chat';
 
 /** Without live delivery the chat reloads on this timer (local and CI). */
@@ -45,12 +45,13 @@ export default function ChatPanel({ target }: { target: ChatTarget | null }) {
 type Failure = 'off' | 'failed' | null;
 
 function useLive(spaceId: number, reload: () => void, onMessage: (message: ChatMessage) => void, off: boolean) {
+    const liveEnabled = useLiveEnabled();
     useEffect(() => {
         // Switched off: nothing to reload until the page changes.
         if (off) return;
         const timer = window.setInterval(reload, liveEnabled ? LIVE_RELOAD_MS : RELOAD_MS);
         return () => window.clearInterval(timer);
-    }, [reload, off]);
+    }, [reload, off, liveEnabled]);
     const onEvent = useCallback(
         (payload: unknown) => {
             const message = parseMessage(payload);

@@ -597,6 +597,7 @@ jobs:
                   docker compose --profile demo --profile v3 config --format json > compose.json
                   cargo xtask compose-limits compose.json budgets.json
                   cargo xtask compose-zones compose.json
+                  cargo xtask compose-secrets compose.json
             - name: Compose smoke, minimal then demo twice (seed runs again)
               env:
                   ULB_IMAGE: ulb-better-erp:ci
@@ -612,6 +613,11 @@ jobs:
                     done
                     cargo xtask compose-state ps.json || { docker compose $args logs --no-color; exit 1; }
                     curl -fsS http://127.0.0.1:8000/up
+                    # Live delivery (#277): a Pusher client subscribes through the proxy, the app publishes.
+                    docker compose $args exec -T live cat /run/ulb-secrets/live_app_key > live-key
+                    docker compose $args exec -T live cat /run/ulb-secrets/live_app_secret > live-secret
+                    python3 tests/live/smoke.py ws://127.0.0.1:8000 live-key live-secret -- docker compose $args exec -T app /ulb live:check
+                    rm live-key live-secret
                     # The app runs as the runtime login, which cannot touch the log's trigger (#147).
                     docker compose $args exec -T db sh -c 'psql -q "$(sed "s/@[^:]*:/@127.0.0.1:/" /run/ulb-secrets/runtime_database_url)"' < tests/sql/runtime-role-check.sql
                     docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
