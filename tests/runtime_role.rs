@@ -98,8 +98,8 @@ async fn the_runtime_role_cannot_bypass_the_append_only_log(_app: Application) {
 #[laravel::test]
 async fn the_runtime_login_is_a_member_of_ulb_runtime_only(_app: Application) {
     let login = format!("ulb_app_test_{}", std::process::id());
-    let sample = "0123456789abcdef".repeat(3);
-    let password = sample.as_str();
+    let fresh = fresh_password();
+    let password = fresh.as_str();
     app::migrations::runtime_login::ensure(&login, password)
         .await
         .expect("first");
@@ -146,7 +146,7 @@ async fn the_runtime_login_is_a_member_of_ulb_runtime_only(_app: Application) {
 async fn the_console_creates_the_runtime_login_from_a_password_file(app: Application) {
     let login = format!("ulb_app_console_{}", std::process::id());
     let file = std::env::temp_dir().join(format!("ulb-runtime-console-{}", std::process::id()));
-    std::fs::write(&file, "0123456789abcdef0123456789abcdef0123456789abcdef\n").expect("file");
+    std::fs::write(&file, format!("{}\n", fresh_password())).expect("file");
     let path = file.to_string_lossy().into_owned();
     app.command_args(["db:runtime-login", &login, "--password-file", &path])
         .await
@@ -164,4 +164,13 @@ async fn the_console_creates_the_runtime_login_from_a_password_file(app: Applica
         .await
         .assert_failed()
         .assert_error_output_contains("cannot read");
+}
+
+/// A password made at run time: 48 hex digits from the clock and the process.
+fn fresh_password() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    format!("{nanos:032x}{:016x}", std::process::id())
 }
