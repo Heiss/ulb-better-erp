@@ -39,13 +39,13 @@ impl inertia::Middleware for HandleInertiaRequests {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             auth => json!({ "user": user }),
+            // The live server's public key, or null: the chat then reloads on a timer (#277).
+            live => crate::config::live::browser(&laravel::config()),
             spaces => spaces,
             zone => zone["zone"].clone(),
             zoneLink => zone["zoneLink"].clone(),
             // Key of the newest changelog version, for the dot on "Änderungen" (#175).
             changelogNewest => crate::changelog::newest(),
-            // The live server's public key, or null: the chat then reloads on a timer (#277).
-            live => crate::config::live::browser(&laravel::config()),
         })
     }
 
