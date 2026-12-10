@@ -4370,6 +4370,17 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "ulb-bundle-gitlab-sync",
+ "ulb-core",
+]
+
+[[package]]
+name = "ulb-bundle-gitlab-sync"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
  "ulb-core",
 ]
 
