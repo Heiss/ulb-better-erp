@@ -8,7 +8,8 @@ import { expect, test } from './fixtures';
 // Acceptance criteria of issue #10 a user can see: spaces belong to teams, the
 // navigation lists the spaces of the user's own organisation, not those of
 // another institute; a space shows its services as sections. Hiding the slot
-// of a switched-off bundle is tested in tests/spaces.rs and tests/chat.rs.
+// of a switched-off bundle is tested in tests/spaces.rs, tests/chat.rs and
+// tests/files.rs.
 
 const own = 'Raum Team 1.1.1';
 const foreign = 'Raum Team A.1';
@@ -37,6 +38,8 @@ test('the navigation lists the spaces of the own organisation only', async ({ pa
     await expect(page.getByText('Informationsklasse V2')).toBeVisible();
     // The chat bundle fills the slot "Chat" (#30).
     await expect(page.getByRole('list', { name: 'Bereiche' }).getByRole('link', { name: 'Chat' })).toBeVisible();
+    // The bundle `files` (issue #33) fills the slot "Dateien".
+    await expect(page.getByRole('list', { name: 'Bereiche' }).getByRole('link', { name: 'Dateien' })).toBeVisible();
 
     const nav2 = await navigation(page);
     await expect(nav2.getByRole('link', { name: own })).toHaveAttribute('aria-current', 'page');

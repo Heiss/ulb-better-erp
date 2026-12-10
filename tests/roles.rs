@@ -870,6 +870,16 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Read commands that name persons of a space rather than of a unit, so the
+/// unit template above does not fit; each with the test that proves RCH-02.
+const PERSONS_TESTED_ELSEWHERE: &[(&str, &str)] = &[
+    (
+        "files.index",
+        "tests/files.rs uploaders_are_named_only_to_who_sees_them",
+    ),
+    ("files.show", "tests/files.rs uploaders_are_named_only_to_who_sees_them"),
+];
+
 #[test]
 fn every_read_command_is_classified_for_persons() {
     for command in app::registry::commands()
@@ -877,11 +887,12 @@ fn every_read_command_is_classified_for_persons() {
         .filter(|c| c.method == app::registry::Method::Get)
     {
         let listed = PERSON_VIEWS.iter().any(|(name, _, _)| *name == command.name)
-            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name);
+            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name)
+            || PERSONS_TESTED_ELSEWHERE.iter().any(|(name, _)| *name == command.name);
         assert!(
             listed,
-            "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test) or in \
-             WITHOUT_PERSONS with a reason",
+            "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test), in \
+             PERSONS_TESTED_ELSEWHERE with its test, or in WITHOUT_PERSONS with a reason",
             command.name
         );
     }

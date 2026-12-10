@@ -4468,6 +4468,7 @@ dependencies = [
  "tokio",
  "tracing",
  "ulb-bundle-chat",
+ "ulb-bundle-files",
  "ulb-bundle-gitlab-sync",
  "ulb-bundle-mail-gateway",
  "ulb-core",
@@ -4481,6 +4482,15 @@ dependencies = [
  "serde_json",
  "thiserror",
  "ulb-core",
+]
+
+[[package]]
+name = "ulb-bundle-files"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "infer",
+ "thiserror",
 ]
 
 [[package]]
