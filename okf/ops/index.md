@@ -13,6 +13,7 @@
 * [Merge conflicts between open pull requests](/ops/merge-conflicts.md) - How the CI measures merge conflicts between open pull requests, when it fails a pull request, and the ratchet file merge-conflicts.txt.
 * [Migrations](/ops/migrations.md) - Migration IDs, append-only rule, order after the last release, hotfix rule, CI upgrade test and the start guard; ported from nova-imperium.
 * [OKF index](/ops/okf-index.md) - The index.md of every OKF directory is generated from the front matter of its pages by cargo xtask okf-index; the root index links only top pages and directories.
+* [Preview of the current state](/ops/preview.md) - How the owner sees main - the clickable preview (recorded client as an artifact), the image ghcr.io/...:main after every green main, and a preview server that follows it.
 * [Work queue](/ops/queue.md) - cargo xtask queue - what the threads build next and in which order, from GitHub and the bundle graph; the labels it reads.
 * [Recurring tasks](/ops/recurring.md) - Tasks that come back at a fixed interval (security audit and others); cargo xtask queue lists them with priority when due.
 * [Reference setup adapted](/ops/reference-setup.md) - What is taken over from the nova-imperium setup, what changes for a Rust stack and a department tool, and what is dropped.

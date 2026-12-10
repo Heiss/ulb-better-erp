@@ -1,0 +1,9 @@
+# okf/ops/preview.md: copy to /etc/systemd/system/ together with ulb-preview.timer.
+[Unit]
+Description=ULB-BETTER-ERP preview: follow main
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ulb-preview/deploy/preview/update.sh
