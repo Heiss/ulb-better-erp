@@ -429,6 +429,12 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
     }
     let call = Call { user, input };
     if command.bundle != rules::CORE {
+        let switches = switches_of(command.bundle).await?;
+        // The instance switch first: it says nothing about an object, so an
+        // off bundle refuses alike before a hook loads (and `404`s) one.
+        if !rules::is_on(command.bundle, None, &switches) {
+            return Err(switched_off(command.bundle));
+        }
         let space = match space_of(command.name) {
             Some(SpaceOf::Path) => rules::space_of(&call.input),
             Some(SpaceOf::Object(find)) => find(&call).await?,
@@ -441,7 +447,7 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
                 ));
             }
         };
-        if !rules::is_on(command.bundle, space, &switches_of(command.bundle).await?) {
+        if !rules::is_on(command.bundle, space, &switches) {
             return Err(switched_off(command.bundle));
         }
     }

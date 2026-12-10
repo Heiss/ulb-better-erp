@@ -200,6 +200,53 @@ async fn a_file_is_reached_only_through_its_own_space(app: Application) -> larav
 }
 
 #[laravel::test]
+async fn rest_carries_up_to_one_mebibyte_and_the_page_up_to_ten(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let org = org().await?;
+    put(
+        &app,
+        &org.lead,
+        &org.space,
+        "max.bin",
+        &vec![7; ulb_bundle_files::MAX_API_BYTES],
+    )
+    .await
+    .assert_created();
+    let refused = put(
+        &app,
+        &org.lead,
+        &org.space,
+        "big.bin",
+        &vec![7; ulb_bundle_files::MAX_API_BYTES + 1],
+    )
+    .await;
+    refused.assert_status(413);
+    assert!(
+        refused.text().contains("upload larger files on the page"),
+        "{}",
+        refused.text()
+    );
+    app.post(format!("/files/spaces/{}", org.space.id))
+        .acting_as(&org.lead)
+        .attach(
+            "file",
+            Attachment::from_data(vec![7; ulb_bundle_files::MAX_BYTES], "page.bin"),
+        )
+        .await
+        .assert_redirect();
+    let over = ulb_bundle_files::MAX_BYTES + 1;
+    app.post(format!("/files/spaces/{}", org.space.id))
+        .from(&format!("/files/spaces/{}", org.space.id))
+        .acting_as(&org.lead)
+        .attach("file", Attachment::from_data(vec![7; over], "over.bin"))
+        .await
+        // The form's rule answers: back to the page with the field's error.
+        .assert_redirect_back_with_errors(&["file"]);
+    app.assert_database_count("space_files", 2).await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_row_whose_bytes_are_gone_answers_not_found(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
     let org = org().await?;

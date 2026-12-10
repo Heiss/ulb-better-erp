@@ -39,8 +39,11 @@ Decided by Claude under the owner's delegation; overridable.
   origin; until they exist, every file is `upload`.
 * **Order:** by name ignoring case (default), newest first or largest
   first; ties by id. An unknown sort key falls back to name.
-* **Size:** at most 10 MiB per file [V], so base64 over REST and MCP stays
-  below Laravel's 16 MB body limit. `413` above it.
+* **Size [V]:** at most 10 MiB per file through the page (multipart,
+  Laravel's 16 MB form limit). REST and MCP carry the bytes as base64 in
+  JSON, which Laravel reads up to 2 MB, so an upload there has at most
+  1 MiB (`413` above, checked before decoding); a download has no such
+  limit. A streaming upload (or the Nextcloud adapter's own) can lift it.
 * **Names:** trimmed, 1 to 255 bytes, one path segment (no `/`, `\`,
   control characters, `.` or `..`), else `422`.
 * **Type:** read from the first bytes (`infer`), never from the name;
@@ -69,7 +72,7 @@ Decided by Claude under the owner's delegation; overridable.
 | F2 | Another institute learns that a file exists | Space visibility first, same `404` on page, REST and MCP; a file is found only through its own space | `only_holders_of_the_key_upload_and_hidden_spaces_stay_hidden`, `a_file_is_reached_only_through_its_own_space` |
 | F3 | Path traversal through the file name | The store path holds only the space and file ids; names are one segment | `storage_paths_hold_numbers_only`, `bad_names_large_files_and_bad_content_are_refused` |
 | F4 | Stored XSS: an uploaded HTML file opened on the platform's origin | Download always `attachment`, `X-Content-Type-Options: nosniff`, type never from the name | `downloads_are_attachments_that_browsers_do_not_sniff` |
-| F5 | Disk filling and mass uploads | 10 MiB per file, checked before decoding; one write limit per account on both doors (#237) | `oversized_base64_is_refused_before_decoding`, `every_write_command_is_limited_per_account_on_both_doors` |
+| F5 | Disk filling and mass uploads | 10 MiB per file (1 MiB over REST and MCP), checked before decoding; one write limit per account on both doors (#237) | `oversized_base64_is_refused_before_decoding`, `rest_carries_up_to_one_mebibyte_and_the_page_up_to_ten`, `every_write_command_is_limited_per_account_on_both_doors` |
 | F6 | Persons of a team shown to the level above | Uploader named only to who sees the person | `uploaders_are_named_only_to_who_sees_them` |
 | F7 | Information-class leak: a V3 space's files in zone N | Zone N refuses V3 spaces; rows are `Classified` | `zone_n_refuses_v3_and_v4_spaces`, `crates/xtask/src/classes.rs` |
 | F8 | No quota per space or team | Not yet: the write limit caps the rate, not the total | Open, #32 |

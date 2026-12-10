@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use ulb_bundle_files::{self as rules, MAX_BYTES, MAX_NAME_BYTES, Origin, Sort};
+use ulb_bundle_files::{self as rules, MAX_API_BYTES, MAX_NAME_BYTES, Origin, Sort};
 
 use super::{KEY, download, list, rejected, upload};
 use crate::registry::{Call, Command, CommandFuture, CommandSpace, Method, SpaceOf, to_json};
@@ -36,7 +36,10 @@ fn store_schema() -> Value {
             "content": {
                 "type": "string",
                 "contentEncoding": "base64",
-                "description": format!("The file's bytes as standard base64, at most {MAX_BYTES} bytes decoded"),
+                "description": format!(
+                    "The file's bytes as standard base64, at most {MAX_API_BYTES} bytes decoded; larger files \
+                     (up to 10 MiB) go through the page"
+                ),
             },
         },
         "required": ["space_id", "name", "content"],
@@ -66,8 +69,8 @@ inventory::submit! { CommandSpace { command: "files.index", space: SpaceOf::Path
 inventory::submit! {
     Command {
         bundle: KEY, name: "files.store", method: Method::Post, path: "/api/spaces/{space_id}/files", status: 201,
-        description: "Uploads a file into a space: name and content as base64 (at most 10 MiB). Needs files.upload \
-            on the space's team.",
+        description: "Uploads a file into a space: name and content as base64 (at most 1 MiB here, 10 MiB on the \
+            page). Needs files.upload on the space's team.",
         input_schema: store_schema, run: store,
     }
 }

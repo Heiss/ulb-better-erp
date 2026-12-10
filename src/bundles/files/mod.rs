@@ -92,7 +92,7 @@ pub struct Uploader {
 
 fn rejected(error: &FileError) -> laravel::Error {
     match error {
-        FileError::TooLarge => laravel::abort_with(413, error.to_string()),
+        FileError::TooLarge | FileError::TooLargeForApi => laravel::abort_with(413, error.to_string()),
         _ => laravel::abort_with(422, error.to_string()),
     }
 }

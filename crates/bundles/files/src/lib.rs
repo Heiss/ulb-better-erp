@@ -16,9 +16,14 @@ use base64::engine::general_purpose::STANDARD;
 /// The bundle's key.
 pub const KEY: &str = "files";
 
-/// Largest file in bytes [V]: 10 MiB. Base64 over REST and MCP makes it
-/// about 13.4 MiB, below Laravel's 16 MB body limit for forms.
+/// Largest file in bytes [V]: 10 MiB, below Laravel's 16 MB limit for
+/// multipart forms (the page's upload).
 pub const MAX_BYTES: usize = 10 * 1024 * 1024;
+
+/// Largest upload over REST and MCP [V]: 1 MiB. The bytes travel as base64
+/// inside JSON, and Laravel reads at most 2 MB of JSON per request; larger
+/// files go through the page until a streaming upload exists.
+pub const MAX_API_BYTES: usize = 1024 * 1024;
 
 /// Longest file name in bytes, the common limit of file systems.
 pub const MAX_NAME_BYTES: usize = 255;
@@ -92,6 +97,9 @@ pub enum FileError {
     /// The content is larger than [`MAX_BYTES`].
     #[error("the file is larger than {} MiB", MAX_BYTES / 1024 / 1024)]
     TooLarge,
+    /// Base64 content over REST or MCP is larger than [`MAX_API_BYTES`].
+    #[error("over REST and MCP a file may have at most {} MiB; upload larger files on the page", MAX_API_BYTES / 1024 / 1024)]
+    TooLargeForApi,
     /// The content is not standard base64.
     #[error("the content is not base64")]
     NotBase64,
@@ -134,20 +142,21 @@ pub const fn check_size(size: usize) -> Result<(), FileError> {
     }
 }
 
-/// The bytes of base64 `text` (standard alphabet, padded). Refuses text
-/// that would decode to more than [`MAX_BYTES`] before decoding it.
+/// The bytes of base64 `text` (standard alphabet, padded), as REST and MCP
+/// carry an upload. Refuses text that would decode to more than
+/// [`MAX_API_BYTES`] before decoding it.
 ///
 /// # Errors
 ///
-/// [`FileError::TooLarge`] or [`FileError::NotBase64`].
+/// [`FileError::TooLargeForApi`] or [`FileError::NotBase64`].
 pub fn decode(text: &str) -> Result<Vec<u8>, FileError> {
     let text = text.trim();
     // Four characters carry three bytes, less one per `=` of padding.
     let padding = text.bytes().rev().take_while(|byte| *byte == b'=').count();
-    check_size((text.len() / 4 * 3).saturating_sub(padding))?;
-    let bytes = STANDARD.decode(text).map_err(|_| FileError::NotBase64)?;
-    check_size(bytes.len())?;
-    Ok(bytes)
+    if (text.len() / 4 * 3).saturating_sub(padding) > MAX_API_BYTES {
+        return Err(FileError::TooLargeForApi);
+    }
+    STANDARD.decode(text).map_err(|_| FileError::NotBase64)
 }
 
 /// `bytes` as standard, padded base64.

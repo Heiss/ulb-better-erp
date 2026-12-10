@@ -52,12 +52,19 @@ fn content_travels_as_base64() {
 
 #[test]
 fn oversized_base64_is_refused_before_decoding() {
-    let largest = encode(&vec![0; MAX_BYTES]);
-    assert_eq!(decode(&largest).map(|bytes| bytes.len()), Ok(MAX_BYTES));
-    let over = encode(&vec![0; MAX_BYTES + 1]);
-    assert_eq!(decode(&over), Err(FileError::TooLarge));
+    assert_eq!(MAX_API_BYTES, 1_048_576);
+    // 1 MiB is not a multiple of 3: the last group carries padding.
+    let largest = encode(&vec![0; MAX_API_BYTES]);
+    assert!(largest.ends_with('='));
+    assert_eq!(decode(&largest).map(|bytes| bytes.len()), Ok(MAX_API_BYTES));
+    let over = encode(&vec![0; MAX_API_BYTES + 1]);
+    assert_eq!(decode(&over), Err(FileError::TooLargeForApi));
     // Not base64 at all, but too long: the length decides first.
-    assert_eq!(decode(&"*".repeat(MAX_BYTES / 3 * 4 + 8)), Err(FileError::TooLarge));
+    assert_eq!(
+        decode(&"*".repeat(MAX_API_BYTES / 3 * 4 + 8)),
+        Err(FileError::TooLargeForApi)
+    );
+    assert!(FileError::TooLargeForApi.to_string().contains("at most 1 MiB"));
 }
 
 #[test]
