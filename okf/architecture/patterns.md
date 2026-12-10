@@ -41,3 +41,6 @@ Each pattern measured and built gets its own page in
 requests ([merge conflicts](/ops/merge-conflicts.md)):
 
 * [Registration by directory](/architecture/patterns/registration-by-directory.md)
+* [Central lists stay alone](/architecture/patterns/central-lists.md)
+* [No new shared lists](/architecture/patterns/shared-files.md): the CI
+  finds a file that many merges edit before it makes pull requests conflict
