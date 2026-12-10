@@ -1,0 +1,20 @@
+[package]
+name = "ulb-bundle-files"
+version = "0.0.0"
+description = "Bundle files: rules for the files of a space (names, origins, order, content), free of the web framework."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# Upload and download over REST and MCP carry the bytes as base64; the
+# version Laravel already builds.
+base64 = "0.22"
+# Content type from the first bytes, never from the name; the version Laravel
+# already builds.
+infer = "0.19"
+thiserror.workspace = true
+
+[lints]
+workspace = true

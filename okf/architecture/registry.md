@@ -67,7 +67,10 @@ Decided by Claude under the owner's delegation; overridable.
   `{space_id}`), `SpaceOf::Object(hook)` (the hook loads the addressed
   object and returns its space or `None`; it answers `404` for an unknown
   or invisible object, before the switch check, so the refusal reveals
-  nothing) or `SpaceOf::Instance` (only the instance switch). Core
+  nothing) or `SpaceOf::Instance` (only the instance switch). The
+  instance switch is read before the hook (#33, [V]): it says nothing
+  about the object, so an off bundle refuses alike for every id
+  (`an_off_bundle_refuses_before_its_object_hook_runs`). Core
   commands declare none [D] (#205). A command whose input has `space_id`
   must take it from the path (start check), so a caller cannot leave it
   out to pass a space switch; the command checks that its resource lies in
@@ -79,7 +82,9 @@ Decided by Claude under the owner's delegation; overridable.
   switches (the endpoint is stateless and knows no current space).
 * **Views:** a bundle registers its pages as `Views { bundle, prefix,
   routes, params }`; every route lives under its prefix and answers `404` while the
-  bundle is off (instance, or the route's space). **[V] Space of a view
+  bundle is off (instance, or the route's space), with the message
+  "bundle `<key>` is switched off" so tests tell it from the bundle's own
+  `404` (#33, `registry::switched_off_view`). **[V] Space of a view
   (#216):** the route's `{space_id}`; else every other route parameter is
   declared in `params` as `ViewParam { name, space }` with
   `SpaceOf::Object(hook)` (the same hook type as commands; the hook gets
