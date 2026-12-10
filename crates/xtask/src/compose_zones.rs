@@ -585,6 +585,11 @@ mod tests {
             with(|c| c["services"]["db-v3"]["links"] = json!(["app-v3"])),
             Vec::<String>::new()
         );
+        assert_eq!(
+            with(|c| c["services"]["db-v3"]["ipc"] = json!("private")),
+            Vec::<String>::new(),
+            "a private namespace links to nothing"
+        );
     }
 
     #[test]

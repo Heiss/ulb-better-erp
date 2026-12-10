@@ -390,6 +390,14 @@ mod tests {
     }
 
     #[test]
+    fn a_struct_header_has_a_plain_name() {
+        assert!(is_struct_header("pub struct Org_Unit2 {"));
+        assert!(!is_struct_header("pub struct  {"), "no name");
+        assert!(!is_struct_header("pub struct Org<T> {"), "generic");
+        assert!(!is_struct_header("pub struct Org-Unit {"), "not an identifier");
+    }
+
+    #[test]
     fn exempt_files_are_found_by_their_source() {
         let (files, _) = read(&report(), "/w").unwrap();
         let found = exempt_files(&files, |path| (path == "b.rs").then(|| MODELS.to_owned()));
