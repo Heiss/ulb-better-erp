@@ -143,15 +143,18 @@ export class Driver {
         const actor: Actor = { id, persona, context, page, problems, server };
         this.actors.set(id, actor);
         try {
-            await page.goto(resolvePath(this.base, '/login'));
+            const response = await page.goto(resolvePath(this.base, '/login'));
             // The bridge is the attestation of a test-env build: without it the driver refuses.
             await page
                 .waitForFunction(() => (window as unknown as { __ulbUi?: unknown }).__ulbUi !== undefined, null, {
                     timeout: 5_000,
                 })
                 .catch(() => {
+                    // Name what the page was, so a refused or slow answer is not mistaken for a
+                    // release build (seen once in the merge queue, 2026-12-10, under parallel runs).
                     throw new Error(
-                        'the app has no UI bridge: not a test-env build (VITE_TEST_ENV=1), refusing to drive it',
+                        `the app has no UI bridge: not a test-env build (VITE_TEST_ENV=1), refusing to drive it ` +
+                            `(HTTP ${response?.status() ?? 'none'} at ${page.url()}; ${problems.join('; ') || 'no problems seen'})`,
                     );
                 });
             if (persona === 'staff') {
