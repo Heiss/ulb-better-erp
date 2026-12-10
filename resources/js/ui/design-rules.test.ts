@@ -223,6 +223,13 @@ export function alertHits(source: string, path: string): Hit[] {
     }));
 }
 
+/** DS-LAY-05: a page without the shell layout renders `AccessibilityLink`; the statement page itself is exempt. */
+export function accessibilityLinkHits(source: string, path: string): Hit[] {
+    if (path.endsWith('/pages/accessibility/Statement.tsx')) return [];
+    if (/\.layout\s*=\s*\([^)]*\)\s*=>\s*<Shell>/.test(source) || source.includes('<AccessibilityLink')) return [];
+    return [{ line: 1, rule: 'DS-LAY-05', what: 'page has neither the shell nor AccessibilityLink' }];
+}
+
 function report(check: (source: string) => Hit[], files: string[]): string[] {
     return files.flatMap((path) =>
         check(readFileSync(path, 'utf8')).map(
@@ -286,6 +293,15 @@ describe('design rules: more checks', () => {
         expect(textTableHits(['Suchen …', 'Keine Treffer für „{query}“.', 'Durchsuchen'])).toEqual([]);
     });
 
+    it('DS-LAY-05 finds a page without a way to the statement', () => {
+        expect(accessibilityLinkHits('export default function A() {}', 'pages/A.tsx')).toHaveLength(1);
+        expect(accessibilityLinkHits('A.layout = (page: ReactNode) => <Shell>{page}</Shell>;', 'pages/A.tsx')).toEqual(
+            [],
+        );
+        expect(accessibilityLinkHits('<main><AccessibilityLink /></main>', 'pages/A.tsx')).toEqual([]);
+        expect(accessibilityLinkHits('x', 'resources/js/pages/accessibility/Statement.tsx')).toEqual([]);
+    });
+
     it('DS-FRM-02 finds an alert outside FieldError', () => {
         expect(alertHits('<p role="alert">{e}</p>', 'pages/a/Login.tsx').map((hit) => hit.rule)).toEqual(['DS-FRM-02']);
         expect(alertHits("<p role={'alert'}>{e}</p>", 'pages/a/Login.tsx')).toHaveLength(1);
@@ -305,6 +321,15 @@ describe('design rules: the web client', () => {
 
     it('DS-COL-01..03 colours come from the roles and work in light and dark', () => {
         expect(report(colourHits, files)).toEqual([]);
+    });
+
+    it('DS-LAY-05 every page links the statement on accessibility', () => {
+        const hits = tsxFiles(join(ROOT, 'pages')).flatMap((path) =>
+            accessibilityLinkHits(readFileSync(path, 'utf8'), path).map(
+                (hit) => `resources/js/${relative(ROOT, path)}: ${hit.rule} ${hit.what}`,
+            ),
+        );
+        expect(hits).toEqual([]);
     });
 
     it('DS-FRM-02 field errors come from FieldError', () => {
