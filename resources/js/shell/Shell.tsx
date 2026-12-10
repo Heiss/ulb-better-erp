@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { t } from '../i18n';
 import { CHANGELOG_PATH, newestOf, unseen } from './changelog';
-import { NARROW_WIDTH, chatOpen, storeChatOpen } from './chat';
+import { NARROW_WIDTH, chatOpen, chatTargetOf, storeChatOpen, storeChatSpace, storedChatSpace } from './chat';
+import ChatPanel from './ChatPanel';
 import { ActionAnchor, ActionButton, ActionLink, Field } from '../ui/controls';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
@@ -285,6 +286,14 @@ function ThemeSwitch() {
 }
 
 function ChatColumn({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+    const { props } = usePage();
+    const visible = spacesOf(props).map((space) => space.id);
+    const target = chatTargetOf(props, storedChatSpace(storage()), visible);
+    const spaceId = target?.spaceId ?? null;
+    // The space a person looked at last stays the chat's space on pages outside a space.
+    useEffect(() => {
+        if (spaceId !== null) storeChatSpace(storage(), spaceId);
+    }, [spaceId]);
     return (
         <aside
             aria-label={t('chat.title')}
@@ -307,7 +316,8 @@ function ChatColumn({ open, onToggle }: { open: boolean; onToggle: () => void })
                 </ActionButton>
             </div>
             <div id="chat-inhalt" hidden={!open} className="flex-1 overflow-y-auto p-3 text-sm">
-                <p className="text-zinc-600 dark:text-zinc-300">{t('chat.empty')}</p>
+                {/* Stays mounted while collapsed, so a draft and an expanded thread survive. */}
+                <ChatPanel target={target} />
             </div>
         </aside>
     );

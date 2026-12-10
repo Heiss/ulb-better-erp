@@ -1,12 +1,14 @@
 //! Generated `index.md` files of the OKF bundle (okf/ops/okf-index.md).
 //!
-//! Every directory below `okf/` gets an `index.md` built from the front
-//! matter of its pages (`title`, `description`), sorted by file name, so two
-//! pull requests that each add a page edit different lines of the index and
-//! git merges them. Log entries have no title: they are listed by file name
-//! with the first sentence of their body. The bundle root `okf/index.md`
-//! stays hand-written; it must link every top-level page and every
-//! directory index, so nothing is unreachable.
+//! Every directory below `okf/` gets an `index.md` with a fixed text: how
+//! to list its pages, and a line per subdirectory. It names no page, so a
+//! pull request that adds a page never edits an index and two of them never
+//! conflict there. Found 2026-12-10: one line per page made every index a
+//! shared list (#259 for the log, #279 for the others; owner decision
+//! 2026-12-10). The pages' front matter is still read, so a page without
+//! `title` or `description` fails. The bundle root `okf/index.md` stays
+//! hand-written; it must link every top-level page and every directory
+//! index, so nothing is unreachable.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,8 +17,21 @@ use crate::frontmatter;
 /// Root of the bundle.
 const ROOT: &str = "okf/";
 
-/// Most characters of a description taken from a log entry's body.
-const LOG_SUMMARY_CHARS: usize = 140;
+/// The log directory: its pages are entries without title (#259).
+const LOG: &str = "log";
+
+/// The fixed body of `okf/log/index.md`.
+const LOG_INDEX: &str = "One file per change: `okf/log/<date>-<short-name>.md`, front matter with \
+`type: log-entry`, `date` and `kind`. The files sort by name, which is by date; \
+list them with `ls okf/log` or `git log -- okf/log`. This index names no entry, so \
+a new entry never edits it and two pull requests with entries never conflict here \
+(okf/ops/okf-index.md).";
+
+/// The fixed body of every other directory index; `{dir}` is the path below `okf/`.
+const PAGES_INDEX: &str = "Every page here has front matter with `title` and `description`. List them \
+with `grep -H -m1 '^description:' okf/{dir}/*.md`, or browse the directory. This index names no \
+page, so a new page never edits it and two pull requests with pages never conflict here \
+(okf/ops/okf-index.md).";
 
 /// The `index.md` files that differ from what the pages say: path and the
 /// expected content. `files` are path and text of every tracked file below
@@ -51,9 +66,8 @@ pub fn stale(files: &[(String, String)]) -> Result<Vec<(String, String)>, Vec<St
             continue;
         }
         register_parents(&mut dirs, dir);
-        match entry(rel, dir, text) {
-            Ok(line) => dirs.entry(dir.to_owned()).or_default().push(line),
-            Err(problem) => problems.push(format!("{path}: {problem}")),
+        if let Err(problem) = check_page(dir, text) {
+            problems.push(format!("{path}: {problem}"));
         }
     }
     let first_level = dirs
@@ -119,40 +133,21 @@ fn register_parents(dirs: &mut BTreeMap<String, Vec<String>>, dir: &str) {
     }
 }
 
-/// One index line for the page at `rel` (path below `okf/`).
-fn entry(rel: &str, dir: &str, text: &str) -> Result<String, String> {
+/// Whether the page's front matter is valid: parsed for every page, and
+/// with `title` and `description` outside the log.
+fn check_page(dir: &str, text: &str) -> Result<(), String> {
     let doc = frontmatter::parse(text)?;
-    let field = |key: &str| {
+    if dir == LOG {
+        return Ok(());
+    }
+    for key in ["title", "description"] {
         doc.fields
             .get(key)
-            .map(|value| value.trim_matches(['"', '\'']).to_owned())
-    };
-    let (title, description) = if dir == "log" {
-        let stem = rel.trim_start_matches("log/").trim_end_matches(".md");
-        (stem.to_owned(), first_sentence(doc.body))
-    } else {
-        let title = field("title")
+            .map(|value| value.trim_matches(['"', '\'']))
             .filter(|value| !value.is_empty())
-            .ok_or("front matter has no title")?;
-        let description = field("description")
-            .filter(|value| !value.is_empty())
-            .ok_or("front matter has no description")?;
-        (title, description)
-    };
-    Ok(format!("* [{title}](/{rel}) - {description}"))
-}
-
-/// The first sentence of a log entry's body, at most [`LOG_SUMMARY_CHARS`]
-/// characters, on one line.
-fn first_sentence(body: &str) -> String {
-    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
-    let end = flat.find(". ").map_or(flat.len(), |at| at + 1);
-    let sentence: String = flat[..end].chars().take(LOG_SUMMARY_CHARS).collect();
-    if sentence.len() < end {
-        format!("{sentence}...")
-    } else {
-        sentence
+            .ok_or(format!("front matter has no {key}"))?;
     }
+    Ok(())
 }
 
 /// The heading of a directory index: the link text the root index gives the
@@ -178,17 +173,21 @@ fn capitalize(name: &str) -> String {
 }
 
 /// The content of a directory index: a note that it is generated, the
-/// heading and the entries sorted (by link target, as file names sort).
-fn render(dir: &str, heading: &str, entries: &[String]) -> String {
-    let mut sorted = entries.to_vec();
-    sorted.sort_by_key(|line| {
-        line.split_once("](")
-            .map_or_else(String::new, |(_, rest)| rest.to_owned())
-    });
-    format!(
-        "<!-- Generated by cargo xtask okf-index from the front matter of the pages in okf/{dir}/; do not edit. -->\n\n# {heading}\n\n{}\n",
-        sorted.join("\n")
-    )
+/// heading, the fixed text and a line per subdirectory, sorted.
+fn render(dir: &str, heading: &str, subdirectories: &[String]) -> String {
+    let body = if dir == LOG {
+        LOG_INDEX.to_owned()
+    } else {
+        PAGES_INDEX.replace("{dir}", dir)
+    };
+    let mut sorted = subdirectories.to_vec();
+    sorted.sort();
+    let list = if sorted.is_empty() {
+        String::new()
+    } else {
+        format!("\n\n{}", sorted.join("\n"))
+    };
+    format!("<!-- Generated by cargo xtask okf-index; do not edit. -->\n\n# {heading}\n\n{body}{list}\n")
 }
 
 #[cfg(test)]
@@ -237,22 +236,45 @@ mod tests {
         );
         assert_eq!(
             stale[0].1,
-            "<!-- Generated by cargo xtask okf-index from the front matter of the pages in okf/architecture/; do not edit. -->\n\n\
+            "<!-- Generated by cargo xtask okf-index; do not edit. -->\n\n\
              # Architecture of it\n\n\
-             * [Event log](/architecture/event-log.md) - history\n\
-             * [Outbox](/architecture/outbox.md) - side effects\n\
+             Every page here has front matter with `title` and `description`. List them with \
+             `grep -H -m1 '^description:' okf/architecture/*.md`, or browse the directory. This index names no page, \
+             so a new page never edits it and two pull requests with pages never conflict here \
+             (okf/ops/okf-index.md).\n\n\
              * [Patterns](/architecture/patterns/index.md) - the pages in architecture/patterns/\n"
         );
-        assert!(
-            stale[1]
-                .1
-                .contains("# Patterns\n\n* [Central lists](/architecture/patterns/central-lists.md) - stay alone\n")
-        );
-        assert!(
-            stale[2]
-                .1
-                .ends_with("# Log\n\n* [2026-12-08-a](/log/2026-12-08-a.md) - First line wraps here.\n")
-        );
+        assert!(stale[1].1.contains("# Patterns\n\nEvery page here"));
+        assert!(!stale[1].1.contains("central-lists"), "{}", stale[1].1);
+        assert!(stale[2].1.contains("# Log\n\nOne file per change"));
+        assert!(!stale[2].1.contains("2026-12-08-a"), "{}", stale[2].1);
+    }
+
+    #[test]
+    fn a_new_log_entry_leaves_the_log_index_unchanged() {
+        let before = stale(&bundle()).unwrap();
+        let mut files = bundle();
+        files.push(file(
+            "okf/log/2026-12-10-b.md",
+            "---\ntype: log-entry\n---\n\nAnother change.\n",
+        ));
+        let after = stale(&files).unwrap();
+        let log = |indexes: &[(String, String)]| indexes.iter().find(|(path, _)| path == "okf/log/index.md").cloned();
+        assert_eq!(log(&before), log(&after));
+        files.push(file("okf/log/2026-12-10-c.md", "---\nbroken: [\n"));
+        assert!(stale(&files).is_err_and(|problems| problems[0].starts_with("okf/log/2026-12-10-c.md")));
+    }
+
+    #[test]
+    fn a_new_page_leaves_every_index_unchanged() {
+        let before = stale(&bundle()).unwrap();
+        let mut files = bundle();
+        files.push(file("okf/architecture/zones.md", &page("Zones", "two zones")));
+        files.push(file(
+            "okf/architecture/patterns/registry.md",
+            &page("Registry", "by directory"),
+        ));
+        assert_eq!(stale(&files).unwrap(), before);
     }
 
     #[test]
@@ -301,16 +323,6 @@ mod tests {
                 "okf/index.md: links no (/log/index.md); add a line for it",
             ]
         );
-    }
-
-    #[test]
-    fn a_long_log_sentence_is_cut() {
-        let long = "word ".repeat(60);
-        let summary = first_sentence(&long);
-        assert_eq!(summary.chars().count(), LOG_SUMMARY_CHARS + 3);
-        assert!(summary.ends_with("..."));
-        assert_eq!(first_sentence("Short."), "Short.");
-        assert_eq!(first_sentence(""), "");
     }
 
     #[test]

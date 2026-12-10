@@ -318,6 +318,14 @@ fn view_paths(app: &Application, prefix: &str) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// Whether the view at `path` answers with its bundle's switch refusal
+/// (`404` with the switch's message), as opposed to a page or the bundle's
+/// own `404` for a space or object that does not exist.
+async fn switch_refuses_view(app: &Application, user: &User, path: &str) -> bool {
+    let response = app.get(path).acting_as(user).header("accept", "application/json").await;
+    response.status().as_u16() == 404 && response.text().contains("is switched off")
+}
+
 /// Generic over every registered bundle: switched off, each of its
 /// commands is refused on both doors, its tools disappear and each of its
 /// views is gone; switched on again, none of that holds. A bundle whose
@@ -325,6 +333,7 @@ fn view_paths(app: &Application, prefix: &str) -> Vec<(String, bool)> {
 #[laravel::test]
 async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Application) {
     let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
     for bundle in registry::bundles() {
         let commands: Vec<&Command> = registry::commands()
             .into_iter()
@@ -361,7 +370,7 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             );
         }
         for (path, _) in &views {
-            app.get(path).acting_as(&user).await.assert_not_found();
+            assert!(switch_refuses_view(&app, &user, path).await, "{path} while off");
         }
 
         registry::set_switch(bundle.key, 0, true).await.unwrap();
@@ -378,12 +387,56 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             assert!(listed.contains(&command.name.to_owned()));
         }
         for (path, _) in &views {
-            assert_ne!(
-                app.get(path).acting_as(&user).await.status().as_u16(),
-                404,
-                "{path} when on"
-            );
+            assert!(!switch_refuses_view(&app, &user, path).await, "{path} when on");
         }
+    }
+}
+
+/// Spaces 7 and 8, both visible to `user`, so a bundle's views in a space
+/// answer when on (they check the space themselves, as the chat page does).
+async fn spaces_7_and_8(user: &User) {
+    use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
+    use laravel::model::create;
+    let kind = create!(OrgUnitKind {
+        key: "team",
+        label: "Team",
+        isolated: false,
+        owns_services: true
+    })
+    .await
+    .unwrap();
+    laravel::db::query!("ALTER SEQUENCE spaces_id_seq RESTART WITH 7")
+        .statement()
+        .await
+        .unwrap();
+    let root = create!(OrgUnit {
+        parent_id: None::<u64>,
+        kind_id: kind.id,
+        name: "Wurzel"
+    })
+    .await
+    .unwrap();
+    for name in ["Raum 7", "Raum 8"] {
+        let team = create!(OrgUnit {
+            parent_id: Some(root.id),
+            kind_id: kind.id,
+            name: name
+        })
+        .await
+        .unwrap();
+        create!(OrgUnitMember {
+            org_unit_id: team.id,
+            user_id: user.id
+        })
+        .await
+        .unwrap();
+        create!(app::spaces::Space {
+            team_id: team.id,
+            name: name,
+            class: "V2"
+        })
+        .await
+        .unwrap();
     }
 }
 
@@ -433,9 +486,9 @@ async fn assert_space_switch_blocks(
         );
     }
     for (path, _) in views.iter().filter(|(_, in_space)| *in_space) {
-        app.get(path).acting_as(user).await.assert_not_found();
+        assert!(switch_refuses_view(app, user, path).await, "{path}");
         let other = path.replacen("/7", "/8", 1);
-        assert_ne!(app.get(&other).acting_as(user).await.status().as_u16(), 404, "{other}");
+        assert!(!switch_refuses_view(app, user, &other).await, "{other}");
     }
     registry::set_switch(bundle, 7, true).await.unwrap();
 }
@@ -675,6 +728,36 @@ async fn a_space_switch_blocks_commands_on_objects_of_that_space(app: Applicatio
     );
     registry::set_switch(BUNDLE, 7, true).await.unwrap();
     assert_eq!(rest(&app, &user, show, &json!({ "note": 701 })).await.0, 200);
+}
+
+/// The instance switch is read before an object hook: an off bundle refuses
+/// a command or view on an unknown object alike, so the refusal tells
+/// nothing about the object and generic tests need no real one.
+#[laravel::test]
+async fn an_off_bundle_refuses_before_its_object_hook_runs(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, false)
+        .await
+        .unwrap();
+    let refusal = json!({ "status": 403, "message": format!("bundle `{BUNDLE}` is switched off") });
+    let show = fixture("demo_notes.show");
+    for note in [404, 701] {
+        let input = json!({ "note": note });
+        assert_eq!(rest(&app, &user, show, &input).await.0, 403, "REST note {note}");
+        assert_eq!(
+            tool(&app, &user, show, &input).await,
+            (403, refusal.clone()),
+            "MCP note {note}"
+        );
+        assert!(
+            switch_refuses_view(&app, &user, &format!("/demo-notes/notes/{note}")).await,
+            "view note {note}"
+        );
+    }
+    registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, true)
+        .await
+        .unwrap();
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 404 })).await.0, 404);
 }
 
 /// Every bundle crate's glue registers its `BundleEntry` under the crate's
