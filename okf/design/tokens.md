@@ -45,9 +45,9 @@ to `tokens.ts` and this table in the same PR).
 | DS-COL-01 | No arbitrary colour (`bg-[#…]`, `text-[…]`); colours come from the scales | CI `design-rules.test.ts` | AXE | all |
 | DS-COL-02 | Only the families of the roles above | CI `design-rules.test.ts` | AXE | all |
 | DS-COL-03 | A light background (white, shade ≤ 200), light border (≤ 300) or dark text (black, ≥ 600) has a `dark:` partner with the same variant in the same class list; a colour meant for both themes is written twice (`bg-white dark:bg-white`) | CI `design-rules.test.ts` | AXE | dark-mode |
-| DS-COL-04 | Text and controls reach WCAG contrast (4.5:1 text, 3:1 large text and UI parts) in both themes | CI axe in `shell.spec.ts` (shell pages, light + dark), `spaces.spec.ts`, `references.spec.ts`; all pages: #226 | AXE | dark-mode, sign-in |
-| DS-THM-01 | Light by default; dark only by the switch; never the system mode; choice kept (`ulb.theme`) and applied before the first render | CI `theme.test.ts`, `shell.spec.ts` "light by default, ignores the system mode"; every page in dark: #226 | TS, CLS | dark-mode |
-| DS-THM-02 | Every page follows the theme, pages without the shell too (sign-in, second factor, error) | CI DS-COL-03 (static); browser: #226 | AXE | dark-mode, sign-in |
+| DS-COL-04 | Text and controls reach WCAG contrast (4.5:1 text, 3:1 large text and UI parts) in both themes | CI axe in `shell.spec.ts` (shell pages, light + dark), `spaces.spec.ts`, `references.spec.ts`; all pages: `design-walk.spec.ts` | AXE | dark-mode, sign-in |
+| DS-THM-01 | Light by default; dark only by the switch; never the system mode; choice kept (`ulb.theme`) and applied before the first render | CI `theme.test.ts`, `shell.spec.ts` "light by default, ignores the system mode"; every page light and dark: `design-walk.spec.ts` | TS, CLS | dark-mode |
+| DS-THM-02 | Every page follows the theme, pages without the shell too (sign-in, second factor, error) | CI DS-COL-03 (static); browser: `design-walk.spec.ts` | AXE | dark-mode, sign-in |
 | DS-THM-03 | `color-scheme` follows the theme (`html.dark` → `dark`), so native controls, scrollbars and the default focus outline match the page | CI `standards.test.ts` (CSS); computed value: #239 | AXE | dark-mode |
 
 Finding when the check was built (2026-12-09): sign-in, second factor and

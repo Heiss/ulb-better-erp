@@ -35,7 +35,7 @@ items (#22) or tickets (#49).
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
-| DS-TBL-01 | A real `<table>` with `<th scope>`; a list is a `<ul>` with `aria-label` | axe `th-has-data-cells`, `list` in #226 | AXE | morning-round |
+| DS-TBL-01 | A real `<table>` with `<th scope>`; a list is a `<ul>` with `aria-label` | CI axe `th-has-data-cells`, `list` in `design-walk.spec.ts` | AXE | morning-round |
 | DS-TBL-02 | A row's main action is one registered `ActionLink` per row (`area.open:<id>`), so the AI and the keyboard find it by ID | CI DS-CMP-01; IDs by review | SE, KLM | ticket-to-work-items |
 | DS-TBL-03 | Empty table shows a German empty text, never an empty frame | [U] until the first table; then a Playwright test with no data | DE | assigned |
 
