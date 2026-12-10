@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { deskPath, send, textOf } from '../../tickets/api';
+import PullButton from '../../tickets/PullButton';
 import { ActionButton, ActionLink, Alert, Field } from '../../ui/controls';
 
 interface QueueTicket {
@@ -93,6 +94,7 @@ export default function Queue({ space, desk, manages, page, limits }: Props) {
                     </form>
                 )}
             </section>
+            <PullButton spaceId={space.id} />
             {page.tickets.length === 0 ? (
                 <p className="text-zinc-700 dark:text-zinc-300">{t('tickets.noTickets')}</p>
             ) : (

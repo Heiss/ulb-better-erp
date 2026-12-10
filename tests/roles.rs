@@ -876,6 +876,11 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
          `a_requester_writes_to_an_open_desk_and_the_team_answers`)",
     ),
     (
+        "tickets.routing.show",
+        "the holder and suggested persons only to who sees the team's persons (tests/ticket_routing.rs \
+         `the_routing_view_shows_holder_targets_and_suggestions`)",
+    ),
+    (
         "v4.flags.index",
         "flagged artifact IDs and times; who flagged stays in the audit (#116)",
     ),

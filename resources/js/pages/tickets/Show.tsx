@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { entryPath, send, textOf } from '../../tickets/api';
+import RoutingPanel from '../../tickets/RoutingPanel';
 import { ActionButton, Alert, TextArea } from '../../ui/controls';
 
 interface Entry {
@@ -23,6 +24,7 @@ interface Props {
         subject: string;
         status: string;
         desk: string | null;
+        role: 'team' | 'requester';
         requester: { name: string | null; email: string | null };
         entries: Entry[];
     };
@@ -68,6 +70,7 @@ export default function Show({ ticket, limits }: Props) {
                     {t('tickets.status')}: {ticket.status === 'new' ? t('tickets.statusNew') : ticket.status}
                 </span>
             </p>
+            {ticket.role === 'team' && <RoutingPanel ticketId={ticket.id} />}
             <ol aria-label={ticket.ref} className="mb-6 flex flex-col gap-3">
                 {ticket.entries.map((entry) => (
                     <li
