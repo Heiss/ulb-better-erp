@@ -14,6 +14,7 @@ shared okf/index.md                    # top-level OKF index, one line per direc
 shared okf/log/index.md                # fixed text since #259; the line goes once older edits leave the window
 shared okf/architecture/index.md       # fixed text since #279; the line goes once older edits leave the window
 shared Cargo.lock                      # generated; resolved by cargo, not by hand
+shared Cargo.toml                      # dependency line per bundle crate; a cargo manifest cannot include other files
 shared crates/xtask/src/main.rs        # mod lines of command logic (cargo-mutants needs real mod lines)
 shared src/registry/mod.rs             # the core registry types; grows with the core, not with bundles
 shared src/app.rs                      # provider list until it is generated from crates/bundles/* (#129)
