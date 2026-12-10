@@ -24,9 +24,10 @@ sources:
 
 | Path | Content |
 |---|---|
-| `/` (`Cargo.toml` package `ulb-better-erp`, lib `app`) | The Laravel application from the skeleton: `src/app.rs` configures it and registers the bundles' service providers, `database/`, `resources/` (Inertia, React, TypeScript), `tests/` |
+| `/` (`Cargo.toml` package `ulb-better-erp`, lib `app`) | The Laravel application from the skeleton: `src/app.rs` configures it, `src/bundles/` holds the bundles' glue, `database/`, `resources/` (Inertia, React, TypeScript), `tests/` |
 | `crates/core` (`ulb-core`) | Framework-free core: the `Bundle` contract (key, dependencies) and `resolve`, the deterministic start order; fails on duplicate, invalid key, missing dependency, cycle. Information classes V1 to V4 (`InformationClass`, `Zone`, `Classified`, `Definition`) and the V4 flag (`FlagState`), see [zones](/architecture/zones.md) |
-| `crates/bundles/<key>` (`ulb-bundle-<key>`) | One feature bundle = one Laravel package: a library crate with a `ServiceProvider` (config, routes, migrations, commands, views) and an implementation of `ulb_core::Bundle` |
+| `crates/bundles/<key>` (`ulb-bundle-<key>`) | The framework-free part of a feature bundle (rules, mapping, clients behind traits) and its tests, like `crates/core`; its `load.json` (load test) |
+| `src/bundles/<key>.rs` or `src/bundles/<key>/` | The Laravel glue of a feature bundle in the application crate: models, migrations (`database/migrations/`), commands and views registered with `inventory::submit!`, its `BundleEntry` **[D]**, see "First bundle" below |
 | `crates/xtask` | Repository checks: `cargo xtask check-changes`, `check-classes`, `check-log`, `mutation-gate` |
 | `e2e/` | Playwright tests against the running application |
 | `tools/<name>/` | Planned **[V]**: TypeScript packages outside the Rust build, each with its own `package.json` and CI job |
@@ -34,16 +35,50 @@ sources:
 | `changes/` | Changelog fragments (German) |
 
 * **[V]** Bundle rules:
-  * A bundle depends on `laravel-rust` with `default-features = false`
-    (packages guide) and on `ulb-core`; it uses another bundle only
+  * A bundle crate depends on `ulb-core` and not on `laravel-rust`
+    (framework-free, see "First bundle"); it uses another bundle only
     through that bundle's public API and only if it declares it in
-    `Bundle::depends_on`.
+    its `BundleEntry::depends_on`.
   * The core holds only what at least two bundles need; a rule stays in its
     bundle until a second bundle needs it (as pattern 1 of the reference).
-  * Every bundle outside the core gets an on/off switch **[V]**, via
-    Laravel feature flags (`docs/feature-flags.md`); details open.
+  * Every bundle outside the core gets an on/off switch per instance and
+    per space: the registry's `BundleEntry` and switches
+    ([registry](/architecture/registry.md)).
   * Key: 4 to 32 characters of `a-z`, `0-9`, `-` (enforced by
     `resolve`).
+
+# First bundle: where the glue lives [D]
+
+Decided by Claude on 2026-12-10 when the first three bundle slices (#18,
+#30, #33) started at the same time; the owner can override it.
+
+* **Problem:** the registry types a bundle registers (`Command`, `Call`,
+  `Views`, `BundleEntry`, `CommandSpace`) and everything a command needs
+  (the `User` model, roles, spaces, the event log) live in the application
+  crate. The application depends on a bundle crate, so a bundle crate
+  cannot depend back on them: a "bundle = Laravel package" crate cannot
+  register a command.
+* **Decision:** a bundle is split like every core part already is
+  (`crates/core/src/org.rs` plus `src/org/`): the framework-free logic in
+  `crates/bundles/<key>` (`ulb-bundle-<key>`), the glue in the application
+  module `crate::bundles::<key>`. The glue registers itself with
+  `inventory::submit!`; because it is a real module of the application,
+  the binary links it, so no generated provider list is needed and the
+  registry's start check, switches and REST/MCP parity apply unchanged.
+  Migrations stay in `database/migrations/` (one new file each), pages in
+  `resources/js/pages/<key>/`.
+* **Shared lines:** the module lines `pub mod <key>;` in the inline module
+  `bundles` of `src/lib.rs` (a central list) are declared one wave ahead
+  in a declare pull request with comment-only stubs `src/bundles/<key>.rs`;
+  wave 1 (chat, files, gitlab-sync, mail-gateway, workflows) is declared.
+  A slice replaces its stub and adds the dependency line
+  `ulb-bundle-<key> = { path = "crates/bundles/<key>" }` to the root
+  `Cargo.toml` (sorted; parallel slices rebase, `Cargo.lock` is
+  regenerated, never hand-merged).
+* **Alternative not taken:** moving the registry, `User` and the core glue
+  into a library crate that bundles depend on: a large move of merged code
+  with no gain for the first slices. Revisit when a bundle must be built
+  without the application (not planned).
 
 # Merge conflicts
 
@@ -55,10 +90,13 @@ sources:
 * Remaining shared lines (conflict hotspots), one line per bundle, sorted
   by key so parallel additions land on different lines:
   * the dependency line in the root `Cargo.toml`;
-  * `providers.add(...)` in `src/app.rs`;
+  * the module line in `src/lib.rs` (declared ahead, see above);
   * `Cargo.lock` (regenerate, never hand-merge).
 
 # Where Laravel for Rust and the bundle layout disagree
+
+Superseded for now by "First bundle" above: bundles are no Laravel
+packages, so the provider points below apply only if that changes.
 
 * **[U]** The framework documents one application crate; Cargo workspaces
   are not mentioned in its guides. The packages guide shows external crates

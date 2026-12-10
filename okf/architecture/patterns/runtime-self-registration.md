@@ -26,17 +26,16 @@ happen to a list of MCP tools and of switches.
   invisible to cargo-mutants (verified 2026-12-08). The central lists
   `src/lib.rs`, `crates/core/src/lib.rs`, `src/app.rs`,
   `src/routes/web.rs` and `src/routes/api.rs` keep real lines: a core
-  slice adds at most its one `pub mod` line, a feature adds none (it is a
-  bundle crate under `crates/bundles/` and registers itself). The
-  provider list for bundle crates is generated from `crates/bundles/*`
-  once the first bundle exists
-  ([registration by directory](/architecture/patterns/registration-by-directory.md)).
+  slice adds at most its one `pub mod` line, a feature bundle's glue one
+  line in the inline module `bundles` of `src/lib.rs`, declared a wave
+  ahead, so the slice itself adds none
+  ([repository layout](/ops/bundles.md), "First bundle").
 * A test over the registry replaces the review of a list: parity of REST
   and MCP, every switch blocks its bundle, declarations valid at start.
 
 # Limits
 
-* `inventory` collects only what the binary links. An unreferenced bundle
-  crate registers nothing; the generated provider list references every
-  bundle crate.
+* `inventory` collects only what the binary links. Bundle glue is a module
+  of the application crate, so it is always linked; a bundle crate holds
+  no `inventory::submit!`.
 * Order of registration is not defined by `inventory`; code must sort.
