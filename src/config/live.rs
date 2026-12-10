@@ -2,8 +2,8 @@
 //! values the client is built with as `VITE_REVERB_*`). The strict
 //! Content-Security-Policy allows a socket to exactly this origin (#272).
 
+use crate::http::csp::{LiveOriginError, live_origin};
 use laravel::config::Section;
-use ulb_core::csp::{LiveOriginError, live_origin};
 
 #[derive(Debug, Clone, Section)]
 pub struct LiveServer {

@@ -108,7 +108,7 @@ check, #118).
   object-src 'none'`; `Strict-Transport-Security: max-age=31536000` only
   with an https `APP_URL` (no `includeSubDomains`: other hosts of the
   domain are not ours). A header the response already set wins.
-* **[V]** Strict Content-Security-Policy (#272, `ulb_core::csp`): built
+* **[V]** Strict Content-Security-Policy (#272, `src/http/csp.rs`): built
   assets (production, CI, E2E) get `default-src`, `script-src`,
   `style-src`, `font-src`, `connect-src` and `form-action` `'self'`,
   `img-src 'self' data:`, the three directives above and
@@ -119,7 +119,9 @@ check, #118).
   'self'` keeps OIDC working: its sign-in is a link, not a form. While the
   Vite dev server runs (`public/hot` exists and `APP_ENV=local`) only the three script-free
   directives stay, for its scripts and React Refresh's inline preamble.
-  `POST /csp-reports` logs a report (target `csp`, one line, at most 2,000
+  `POST /csp-reports` (global middleware after the zone network check,
+  ahead of session, request token and second factor, so no route file
+  changes) logs a report (target `csp`, one line, at most 2,000
   characters), without a session token, 16 KiB at most, 120 per address and
   minute (one NAT address serves a building); in zone V3 it is reached
   before the second factor, like the sign-in assets. No `report-to`: Chromium then ignores `report-uri` and batches

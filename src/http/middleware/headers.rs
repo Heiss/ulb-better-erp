@@ -8,13 +8,13 @@
 //! middleware, so pages, `/api`, `/mcp`, errors, static files and `/up`
 //! carry the headers alike. A header the response already set wins.
 //!
-//! The Content-Security-Policy comes from [`ulb_core::csp`] (#272): strict
+//! The Content-Security-Policy comes from [`crate::http::csp`] (#272): strict
 //! for built assets, relaxed while the Vite dev server runs, with its
 //! violation reports going to [`crate::http::handlers::csp_reports`].
 
+use crate::http::csp;
 use laravel::http::header::HeaderName;
 use laravel::http::{HeaderValue, Next, Request, Response, middleware};
-use ulb_core::csp;
 
 use crate::config::live::LiveServer;
 
@@ -73,7 +73,7 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
             .entry(HeaderName::from_static(name))
             .or_insert(HeaderValue::from_static(value));
     }
-    // Built from checked parts only (`ulb_core::csp`); a value that is
+    // Built from checked parts only (`crate::http::csp`); a value that is
     // still no header value is left out rather than answered with a `500`.
     if let Ok(value) = HeaderValue::from_str(&policy) {
         headers.entry(HeaderName::from_static(CSP)).or_insert(value);

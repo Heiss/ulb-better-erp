@@ -74,7 +74,7 @@ fn expected(policy: &'static str) -> Vec<(&'static str, &'static str)> {
 }
 
 fn strict() -> &'static str {
-    Box::leak(ulb_core::csp::policy(false, None).into_boxed_str())
+    Box::leak(app::http::csp::policy(false, None).into_boxed_str())
 }
 
 #[laravel::test]
@@ -127,7 +127,7 @@ fn with_live_server() -> Application {
 /// The browser may open a socket to the live server, and only to it (#272).
 #[laravel::test(app = with_live_server)]
 async fn the_policy_allows_the_live_server(app: Application) {
-    let policy = ulb_core::csp::policy(false, Some("wss://live.example.test:443"));
+    let policy = app::http::csp::policy(false, Some("wss://live.example.test:443"));
     assert!(
         policy.contains("connect-src 'self' wss://live.example.test:443;"),
         "{policy}"
@@ -159,6 +159,8 @@ fn report() -> serde_json::Value {
 async fn violation_reports_are_taken_without_a_session(app: Application) {
     let response = app.post("/csp-reports").json(report()).await;
     assert_eq!(response.status(), 204, "{}", response.text());
+    // Global middleware ahead of the web group: no session is started.
+    assert_eq!(response.header("set-cookie"), None);
     let response = app
         .post("/csp-reports")
         .header("content-type", "application/csp-report")
@@ -166,7 +168,7 @@ async fn violation_reports_are_taken_without_a_session(app: Application) {
         .await;
     assert_eq!(response.status(), 204, "{}", response.text());
     // Only POST: nothing to read back.
-    assert_eq!(app.get("/csp-reports").await.status(), 405);
+    assert_eq!(app.get("/csp-reports").await.status(), 404);
 }
 
 /// Anyone can post here: a large body is refused unread, and an address

@@ -648,8 +648,9 @@ impl PathKind {
             || under("/auth/oidc")
             || under("/build")
             || path == "/favicon.ico"
-            // The browser reports policy violations of the sign-in page too (#272).
-            || under(crate::csp::REPORT_PATH)
+            // The browser reports policy violations of the sign-in page too
+            // (#272, `app::http::csp::REPORT_PATH`).
+            || under("/csp-reports")
         {
             Self::SignIn
         } else if under(FACTOR_PATH) {

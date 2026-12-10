@@ -29,7 +29,5 @@ pub use bundle::{Bundle, BundleKey, ResolveError, resolve};
 pub mod env_files;
 pub mod health;
 pub mod secrets;
-// Strict Content-Security-Policy (#272).
-pub mod csp;
 // Production start refused without a Secure session cookie (#204), declared ahead of the slice.
 pub mod secure_cookie;

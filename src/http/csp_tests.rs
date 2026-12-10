@@ -122,3 +122,9 @@ fn only_a_local_dev_server_relaxes_the_policy() {
         assert!(!dev_server(env, true), "{env}");
     }
 }
+
+#[test]
+fn the_report_path_is_reached_before_the_second_factor() {
+    use ulb_core::zone::PathKind;
+    assert_eq!(PathKind::of(REPORT_PATH), PathKind::SignIn);
+}
