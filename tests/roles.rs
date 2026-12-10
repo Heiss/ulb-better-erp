@@ -843,6 +843,10 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
         "GitLab groups and projects with linked unit ids, no members (#18)",
     ),
     (
+        "mail_gateway.appointments.index",
+        "attendee addresses of platform appointments, no account ids; root-only key (#42)",
+    ),
+    (
         "mail_gateway.mailboxes.index",
         "function mailbox addresses and read state; root-only key (#41)",
     ),

@@ -1,5 +1,6 @@
 //! The gateway's operator commands over REST and MCP: the taken mails, the
-//! read state of the mailboxes, a poll now, and a test mail. All of them
+//! read state of the mailboxes, a poll now, a test mail, and the
+//! platform's appointments with the state of their copy in Exchange. All of them
 //! need the root-only key `mail_gateway.manage` (`403` without it): the
 //! mails hold requesters' personal data, and a test mail goes to any
 //! address. The bundle has no space, so only the instance switch counts.
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ulb_bundle_mail_gateway::address::Address;
 
-use super::{KEY, MailAttachment, MailMessage, MailboxState, poll, send_template};
+use super::{KEY, MailAppointment, MailAttachment, MailMessage, MailboxState, appointment_of, poll, send_template};
 use crate::models::User;
 use crate::org::load_tree;
 use crate::outbox::Recorded;
@@ -98,6 +99,28 @@ inventory::submit! {
 }
 inventory::submit! { CommandSpace { command: "mail_gateway.test_mail", space: SpaceOf::Instance } }
 
+inventory::submit! {
+    Command {
+        bundle: KEY, name: "mail_gateway.appointments.index", method: Method::Get,
+        path: "/api/mail-gateway/appointments", status: 200,
+        description: "The platform's appointments by start, 100 per page, from `from` (UTC time) on: subject, \
+            times, room, attendees, cancelled, and whether the calendar of the function account is in step. Only \
+            platform appointments; Exchange is never read. Needs mail_gateway.manage.",
+        input_schema: || json!({
+            "type": "object",
+            "properties": {
+                "from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+            },
+            "additionalProperties": false,
+        }),
+        run: appointments_index,
+    }
+}
+inventory::submit! { CommandSpace { command: "mail_gateway.appointments.index", space: SpaceOf::Instance } }
+
+/// Appointments per page of `mail_gateway.appointments.index`.
+pub const APPOINTMENTS_PAGE: u64 = 100;
+
 /// A taken mail in the operator's list.
 #[derive(Debug, Serialize)]
 struct Listed {
@@ -165,6 +188,50 @@ fn mailboxes_index(call: Call) -> CommandFuture {
                     "address": row.address,
                     "received_until": row.received_until,
                     "last_polled_at": row.last_polled_at.map(|at| at.to_string()),
+                    "last_error": row.last_error,
+                })
+            })
+            .collect();
+        to_json(listed)
+    })
+}
+
+#[derive(Deserialize)]
+struct FromInput {
+    from: Option<String>,
+}
+
+fn appointments_index(call: Call) -> CommandFuture {
+    Box::pin(async move {
+        require_manage(&call.user).await?;
+        let input: FromInput = call.input()?;
+        let from = input.from.unwrap_or_default();
+        if !from.is_empty() && !ulb_bundle_mail_gateway::ews::is_utc_time(&from) {
+            return Err(laravel::abort_with(
+                422,
+                "`from` must be a UTC time like 2026-12-10T09:00:00Z",
+            ));
+        }
+        let rows = MailAppointment::query()
+            .filter(MailAppointment::starts_at.ge(from))
+            .order_by(MailAppointment::starts_at.asc())
+            .order_by(MailAppointment::id.asc())
+            .limit(APPOINTMENTS_PAGE)
+            .get()
+            .await?;
+        let listed: Vec<Value> = rows
+            .iter()
+            .map(|row| {
+                let appointment = appointment_of(row);
+                json!({
+                    "key": row.key,
+                    "subject": appointment.subject,
+                    "start": appointment.start,
+                    "end": appointment.end,
+                    "location": appointment.location,
+                    "attendees": appointment.attendees,
+                    "cancelled": row.cancelled,
+                    "in_step": row.synced_version >= row.version,
                     "last_error": row.last_error,
                 })
             })

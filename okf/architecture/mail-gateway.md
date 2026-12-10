@@ -1,8 +1,8 @@
 ---
 type: Architecture
 title: Mail gateway
-description: Bundle mail-gateway (issue 40, slice 41) - SMTP out through the outbox, Exchange function mailboxes in through the EWS adapter, hand-over to subscribers such as tickets, loop protection, rights, switch and abuse potential.
-tags: [architecture, bundle, mail, smtp, exchange, ews, outbox, tickets]
+description: Bundle mail-gateway (issue 40, slices 41 and 42) - SMTP out through the outbox, Exchange function mailboxes in through the EWS adapter, hand-over to subscribers such as tickets, platform appointments in the calendar of a function account, loop protection, rights, switch and abuse potential.
+tags: [architecture, bundle, mail, smtp, exchange, ews, outbox, tickets, calendar]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-10T07:30:00Z }
 sources:
@@ -15,6 +15,18 @@ sources:
   - id: ews-getitem
     resource: https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/getitem-operation-email-message
     title: EWS GetItem operation (email message), MimeContent
+  - id: issue-42
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/42
+    title: "mail-gateway: Calendar entries through Exchange"
+  - id: ews-createitem
+    resource: https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/createitem-operation-calendar-item
+    title: EWS CreateItem operation (calendar item)
+  - id: ews-updateitem
+    resource: https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/updateitem-operation
+    title: EWS UpdateItem operation
+  - id: ews-deleteitem
+    resource: https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/deleteitem-operation
+    title: EWS DeleteItem operation
   - id: rfc3834
     resource: https://www.rfc-editor.org/rfc/rfc3834
     title: RFC 3834 - Recommendations for automatic responses to electronic mail
@@ -33,6 +45,7 @@ sources:
 | TKT-11 | Requests arrive by mail | inbound: poll, store, hand-over |
 | KAD-08 | The platform sends mail itself; templates in German | outbox kind `mail.send`, `templates.rs` |
 | S3, Q3, Q7 | SMTP out, Exchange in, no mail server in between; EWS adapter first | [open points](/open-points.md) Q7 |
+| SVC-05 | Appointments planned in the platform reach the calendar; through the Exchange client, no Stalwart [D] | calendar: outbox kind `mail.calendar` |
 
 # Model [V]
 
@@ -82,6 +95,29 @@ sources:
 * **[E] EWS login: HTTP Basic over HTTPS** (owner, project chat
   2026-12-10 09:12: "basic über https."). NTLM and Kerberos are not needed;
   Laravel's HTTP client would not support them.
+* **Calendar (#42).** A bundle (cadences-calendar, #20) calls
+  `schedule_appointment(key, &appointment)` or `cancel_appointment(key)`
+  inside its transaction. The row in `mail_gateway_appointments` is the
+  platform's appointment; each change counts up its version and records an
+  outbox entry `mail.calendar` (`calendar-{key}-{version}`). The handler
+  writes the row as it is then into the calendar of the function account
+  `MAIL_GATEWAY_CALENDAR`: `CreateItem` with invitations to the attendees,
+  `UpdateItem` with `AlwaysOverwrite` (the platform wins over an edit in
+  Outlook) and the update to the attendees, `DeleteItem` with the
+  cancellation ([ews-createitem], [ews-updateitem], [ews-deleteitem]). An
+  older entry that comes late finds Exchange in step and sends nothing.
+* Every item carries the platform key as an extended property (fixed
+  property set of the platform). Without a known item ID the handler first
+  searches the calendar **for that key only**, so a create whose answer was
+  lost is never repeated. An item deleted in Outlook comes back on the next
+  change; a cancel of it is done.
+* **The platform calendar shows only platform appointments:** the platform
+  never lists or reads an Exchange calendar; its views come from its rows
+  (operator list `mail_gateway.appointments.index`; the user calendar comes
+  with #20).
+* **[U]** Two workers delivering two entries of the same new appointment at
+  the same moment could both create it; the outbox delivers in order and
+  this needs two changes within one delivery round.
 * **[U]** More than 50 mails within the same second in one mailbox would
   hold the watermark; not expected for function mailboxes.
 
@@ -94,7 +130,8 @@ sources:
 | `MAIL_GATEWAY_SMTP_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE`, `_TIMEOUT` | Login (file wins), seconds | none, 30 |
 | `MAIL_GATEWAY_EWS_URL` | EWS endpoint, `https://` (`http://` only to localhost) | none: no mailbox is read |
 | `MAIL_GATEWAY_EWS_USERNAME`, `_PASSWORD`, `_PASSWORD_FILE` | Login | none |
-| `MAIL_GATEWAY_MAILBOXES` | Function mailboxes, comma-separated | required with the URL |
+| `MAIL_GATEWAY_MAILBOXES` | Function mailboxes, comma-separated | required to read mail |
+| `MAIL_GATEWAY_CALENDAR` | Function account whose calendar gets the appointments; the EWS login needs delegate rights on it | none: appointments wait in the outbox |
 
 A wrong setting does not stop the start (the check would edit the central
 `src/app.rs`); it shows as the outbox entry's error or the poll's error.
@@ -103,6 +140,8 @@ A wrong setting does not stop the start (the check would edit the central
 
 The commands `mail_gateway.messages.index` (sender, subject, times, robot
 reason, attachment count; no bodies), `mail_gateway.mailboxes.index`,
+`mail_gateway.appointments.index` (platform appointments with attendees and
+sync state),
 `mail_gateway.poll` and `mail_gateway.test_mail` need the root-only key
 `mail_gateway.manage`. Requesters' mail reaches people through the
 subscribers (tickets) and their rights, not through this bundle. The bundle
@@ -111,13 +150,15 @@ and outbox entries wait.
 
 # Information class [D]
 
-Rows are V2 (intranet): a requester's mail holds personal data. The gateway
+Rows are V2 (intranet): a requester's mail holds personal data; an
+appointment names staff, times and rooms. The gateway
 runs in zone N; V3 content does not belong in a function mailbox.
 
 # Tests
 
 Rules: `crates/bundles/mail-gateway/src/*_tests.rs`. Glue: `tests/mail_gateway.rs`
-with a local SMTP server in the test binary and Exchange answered by
+and `tests/mail_calendar.rs` (a fake Exchange calendar in memory that fails
+every search not restricted to one platform key) with a local SMTP server in the test binary and Exchange answered by
 Laravel's HTTP fake; no mail leaves the machine in CI. **[U]** A run against
 a real Exchange (or Stalwart's EWS) is not part of CI.
 
@@ -135,6 +176,11 @@ a real Exchange (or Stalwart's EWS) is not part of CI.
 | M8 | Passwords in clear text, or a fake Exchange over plain HTTP | SMTP login without TLS only to localhost; STARTTLS required, not opportunistic; EWS only over `https://` | `no_password_in_clear_text_to_another_host`, `ews_urls_need_tls_except_to_this_machine`, `a_server_without_starttls_is_not_used_in_clear_text`, `an_endpoint_without_tls_is_refused` |
 | M9 | XML injection into EWS requests, entity tricks in answers | every value escaped; answers read with `roxmltree`, which expands no external entities | `requests_escape_what_they_carry`, `answers_that_are_no_ews_answers_are_invalid` |
 | M10 | Mail lost or handed over twice | watermark holds before a temporary failure; unique `(mailbox, Message-ID)`; hand-over through the outbox with retries | `a_busy_item_holds_the_watermark_and_comes_again`, `new_mail_is_stored_once_and_handed_to_every_subscriber`, `a_failing_subscriber_gets_the_mail_again_later` |
+
+| M11 | Mass invitations through appointments | at most 50 attendees; only other bundles schedule, no command does | `an_appointment_is_checked_field_by_field` |
+| M12 | Reading staff calendars through the platform, or Outlook entries shown in the platform | no request lists a calendar; the only search is restricted to one platform key; the list shows only platform rows, root-only key | `no_request_reads_the_calendar_beyond_one_key`, `the_platform_calendar_shows_only_platform_appointments_on_both_doors`, `without_the_key_or_with_the_switch_off_the_calendar_is_refused` |
+| M13 | Duplicate or stale entries in Exchange | key property and search before create; versions; `AlwaysOverwrite` | `a_lost_answer_never_creates_an_appointment_twice`, `changes_before_a_delivery_go_out_once_as_the_latest_state`, `an_item_deleted_in_outlook_comes_back_and_a_cancel_of_it_is_done` |
+| M14 | XML injection through subject, text, room or key | every value escaped, keys limited to `a-z0-9._:-` | `a_create_carries_the_key_the_times_and_the_attendees_escaped`, `keys_are_short_lower_case_names` |
 
 * The HTML body is stored as received and never rendered by this bundle; a
   subscriber that shows it must sanitise it.
