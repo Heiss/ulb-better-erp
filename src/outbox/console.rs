@@ -1,5 +1,5 @@
-//! Operator commands for the outbox, until roles (#9) bring an operator
-//! right for REST and MCP.
+//! Operator commands for the outbox; the same over REST and MCP with the
+//! key `core.outbox.manage` (`commands.rs`, #152).
 
 use laravel::console::{Console, command};
 
