@@ -31,12 +31,12 @@ sources:
 | `e2e/tests/design-walk.spec.ts` page walk (#226): every GET page route of `route:list`, signed out and in, light and dark, desktop and phone | job E2E | DS-COL-04, DS-THM-02, DS-A11Y-01, DS-A11Y-04, DS-LAY-04 |
 | `e2e/tests/keyboard-walk.spec.ts` keyboard and pointer walk (#227): every page, signed in and out, light and dark, desktop and phone | job E2E | DS-A11Y-02/03, DS-CMP-04 (Escape, focus return), DS-CMP-06 |
 | `resources/js/ui/field-error.test.tsx`, `design-rules.test.ts` (alert only in `FieldError`), `e2e/tests/sign-in.spec.ts` (#228) | `npm test`, job E2E | DS-FRM-02 |
-| planned #229 JS and CSS size budget | job Frontend | DS-PERF-01 |
+| `resources/js/build/web-size.ts` (#229) after `npm run build`, tests in `web-size.test.ts` | job Frontend, step "JavaScript and CSS size budget" | DS-PERF-01 |
 | planned #239 preference walk (forced colours, reduced motion, text spacing, orientation) | job E2E | DS-A11Y-07, DS-A11Y-08, DS-MOT-02, DS-THM-03 |
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
-| DS-PERF-01 | Entry JavaScript and CSS stay within a gzip budget that only falls | #229 | LCP, INP | all |
+| DS-PERF-01 | Entry JavaScript (entry chunk plus its static imports) and its CSS stay within the gzip budgets of `budgets.json` (`web_entry_js_gzip_bytes`, `web_css_gzip_bytes`; started 2026-12-10 at measured + 10 % [D]: 108,259 and 5,234 bytes); budgets only fall, a raise against the base fails | CI `web-size.ts` | LCP, INP | all |
 | DS-DOC-01 | Every component file and exported control is named on [Components](/design/components.md) | CI `design-rules.test.ts` | - | - |
 
 # From a metric to the rules
