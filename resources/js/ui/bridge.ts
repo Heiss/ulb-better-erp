@@ -229,7 +229,10 @@ export function browserHost(doc: Document, win: Window): Host {
         visible: shown,
         setValue: (element, value) => {
             // React tracks the value through the prototype setter; a plain assignment is lost.
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value);
+            // The setter of the element's own class: the input's throws on a `<textarea>` (TextArea).
+            const prototype =
+                element.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(element, value);
             element.dispatchEvent(new Event('input', { bubbles: true }));
             element.dispatchEvent(new Event('change', { bubbles: true }));
         },

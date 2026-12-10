@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Page } from '@playwright/test';
 
+import { fill } from '../driver/bridge';
 import { account } from './account';
 import { cli } from './cli';
 import { expect, test } from './fixtures';
@@ -71,7 +72,7 @@ test('a request written in the portal reaches the team, who answers in the ticke
     await expect(page.getByRole('list', { name: 'Meine Anfragen' }).getByText(subject)).toBeVisible();
 });
 
-test('an empty answer is refused with a message', async ({ page }) => {
+test('an empty request is refused with a message', async ({ page }) => {
     await openDesk(page);
     await page.goto('/tickets');
     await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
@@ -82,9 +83,24 @@ test('an empty answer is refused with a message', async ({ page }) => {
     await expect(page.getByRole('alert')).toContainText('Der Text ist leer.');
 });
 
+test('the AI bridge fills the text areas of a request', async ({ page }) => {
+    await openDesk(page);
+    await page.goto('/tickets');
+    await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
+    expect((await fill(page, 'tickets.body', 'Über die Brücke')).ok).toBe(true);
+    await expect(page.getByRole('textbox', { name: 'Ihr Anliegen' })).toHaveValue('Über die Brücke');
+});
+
 test('portal, queue and ticket pass axe', async ({ page }) => {
     const spaceId = await openDesk(page);
-    for (const path of ['/tickets', `/tickets/spaces/${spaceId}`]) {
+    await page.goto('/tickets');
+    await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
+    await page.getByRole('textbox', { name: 'Betreff' }).fill(unique('Axe'));
+    await page.getByRole('textbox', { name: 'Ihr Anliegen' }).fill('Prüfung der Seite.');
+    await page.getByRole('button', { name: 'Anfrage senden' }).click();
+    await expect(page.getByText('Prüfung der Seite.')).toBeVisible();
+    const ticket = new URL(page.url()).pathname;
+    for (const path of ['/tickets', `/tickets/spaces/${spaceId}`, ticket]) {
         await page.goto(path);
         const results = await new AxeBuilder({ page }).analyze();
         expect(results.violations, path).toEqual([]);

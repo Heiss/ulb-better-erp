@@ -8,7 +8,7 @@ import { send, storePath, textOf } from '../../tickets/api';
 import { ActionButton, ActionLink, Field, TextArea } from '../../ui/controls';
 
 interface Desk {
-    space_id: number;
+    id: number;
     name: string;
 }
 
@@ -43,7 +43,7 @@ export default function Index({ desks, mine, limits }: Props) {
         setBusy(true);
         setError(null);
         try {
-            const ticket = (await send('POST', storePath(desk.space_id), {
+            const ticket = (await send('POST', storePath(desk.id), {
                 subject: textOf(form, 'subject'),
                 body: textOf(form, 'body'),
             })) as { id: number };
@@ -66,11 +66,11 @@ export default function Index({ desks, mine, limits }: Props) {
                 ) : (
                     <ul className="flex flex-wrap gap-2">
                         {desks.map((choice) => (
-                            <li key={choice.space_id}>
+                            <li key={choice.id}>
                                 <ActionButton
-                                    uiId={`tickets.desk:${choice.space_id}`}
+                                    uiId={`tickets.desk:${choice.id}`}
                                     label={t('tickets.chooseDesk', { desk: choice.name })}
-                                    checked={desk?.space_id === choice.space_id}
+                                    checked={desk?.id === choice.id}
                                     onPress={() => setDesk(choice)}
                                     className="rounded-md border border-zinc-400 px-3 py-1 hover:bg-zinc-200 aria-checked:bg-sky-100 dark:hover:bg-zinc-800 dark:aria-checked:bg-sky-900"
                                 >

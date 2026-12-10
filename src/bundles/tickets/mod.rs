@@ -90,6 +90,22 @@ pub async fn open_desk(space_id: u64) -> laravel::Result<TicketDesk> {
         .ok_or_else(not_found)
 }
 
+/// The open desk `id` in a space where the bundle is on, else `404`.
+///
+/// # Errors
+///
+/// `404`, or a database error.
+pub async fn open_desk_by_id(id: u64) -> laravel::Result<TicketDesk> {
+    let desk = TicketDesk::find(id)
+        .await?
+        .filter(|desk| desk.open)
+        .ok_or_else(not_found)?;
+    if !is_on_in(desk.space_id).await? {
+        return Err(not_found());
+    }
+    Ok(desk)
+}
+
 /// Opens a ticket in `space_id` with its first entry, the request. Other
 /// parts of the platform (the mail intake, the barrier feedback of #240)
 /// call this; the space's desk must be open.
@@ -140,16 +156,18 @@ pub enum Role {
     Requester,
 }
 
-/// The caller's role for `ticket`, `None` when they may not see it.
+/// The caller's role for `ticket`, `None` when they may not see it: the
+/// requester first, then who sees the space.
 ///
 /// # Errors
 ///
 /// A database error.
 pub async fn role_of(user_id: u64, ticket: &Ticket) -> laravel::Result<Option<Role>> {
-    if sees_space(user_id, ticket.space_id).await? {
-        return Ok(Some(Role::Team));
+    // A team member who asks their own desk stays the requester of it.
+    if ticket.requester_id == Some(user_id) {
+        return Ok(Some(Role::Requester));
     }
-    Ok((ticket.requester_id == Some(user_id)).then_some(Role::Requester))
+    Ok(sees_space(user_id, ticket.space_id).await?.then_some(Role::Team))
 }
 
 /// Whether `user_id` sees the space `space_id`.
@@ -248,13 +266,53 @@ pub async fn space_page(space: &Space, limit: usize, before: Option<u64>) -> lar
     page_of(Ticket::space_id.eq(space.id), limit, before).await
 }
 
-/// The caller's own requests, newest first, with each desk's name.
+/// The spaces where the bundle is switched off on its own (the instance
+/// switch refuses every call before this runs).
+///
+/// # Errors
+///
+/// A database error.
+pub async fn switched_off_spaces() -> laravel::Result<Vec<u64>> {
+    let switches = crate::registry::switches_of(KEY).await?;
+    let mut spaces: Vec<u64> = switches
+        .iter()
+        .map(|switch| switch.space)
+        .filter(|space| *space != ulb_core::registry::INSTANCE)
+        .collect();
+    spaces.sort_unstable();
+    spaces.dedup();
+    Ok(spaces
+        .into_iter()
+        .filter(|space| !ulb_core::registry::is_on(KEY, Some(*space), &switches))
+        .collect())
+}
+
+/// Whether the bundle is on for `space_id` (instance and space).
+///
+/// # Errors
+///
+/// A database error.
+pub async fn is_on_in(space_id: u64) -> laravel::Result<bool> {
+    Ok(ulb_core::registry::is_on(
+        KEY,
+        Some(space_id),
+        &crate::registry::switches_of(KEY).await?,
+    ))
+}
+
+/// The caller's own requests, newest first, with each desk's name; none
+/// from a space where the bundle is off.
 ///
 /// # Errors
 ///
 /// A database error.
 pub async fn own_page(user_id: u64, limit: usize, before: Option<u64>) -> laravel::Result<Value> {
-    let mut page = page_of(Ticket::requester_id.eq(user_id), limit, before).await?;
+    let off = switched_off_spaces().await?;
+    let mut filter = Ticket::requester_id.eq(user_id);
+    if !off.is_empty() {
+        filter &= Ticket::space_id.is_not_in(off);
+    }
+    let mut page = page_of(filter, limit, before).await?;
     let spaces: Vec<u64> = page["tickets"]
         .as_array()
         .into_iter()
