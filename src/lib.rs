@@ -27,4 +27,15 @@ pub mod roles;
 // Flag "möglicherweise V4" (#116), declared ahead of the slice.
 pub mod v4_flags;
 
+// Feature bundles (okf/ops/bundles.md): the Laravel glue of each bundle
+// crate, one line per bundle, sorted. Declared a wave ahead of the slices
+// (central-lists pattern), so bundle slices never edit this file.
+pub mod bundles {
+    pub mod chat;
+    pub mod files;
+    pub mod gitlab_sync;
+    pub mod mail_gateway;
+    pub mod workflows;
+}
+
 pub use app::{configure, create};

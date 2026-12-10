@@ -152,7 +152,7 @@ Decided by Claude under the owner's delegation; overridable.
 | R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
 | R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |
 | R7 | One switch query per command call under 2,000 users | One indexed query (`unique(bundle, space_id)`); cache when the load test shows a need |
-| R8 | Inventory registration depends on linking: a bundle crate that nothing references registers nothing | Bundle crates are listed by the generated provider list (registration-by-directory); the start check and `bundle:list` show what registered |
+| R8 | Inventory registration depends on linking: a bundle crate that nothing references registers nothing | Bundle glue is a module of the application crate (`crate::bundles::<key>`, [repository layout](/ops/bundles.md)), so it is always linked; the start check and `bundle:list` show what registered; with the first bundle (#18) a test fails when a crate under `crates/bundles/` has no registered `BundleEntry` |
 
 [^mcp-changelog]: MCP 2026-07-28 changelog.
 [^mcp-http]: MCP Streamable HTTP 2026-07-28.
