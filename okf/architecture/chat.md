@@ -67,9 +67,8 @@ sources:
   the instance or the space: commands `403`, page `404`, slot hidden,
   channel refused; the column says the chat is switched off and stops
   reloading.
-* Known gap of the registry, not of this bundle: `registry::execute` checks
-  a space's switch before the command checks visibility, so a hidden space
-  with the chat switched off answers `403` instead of `404`. Follow-up issue.
+* A hidden space answers `404` also when the chat is switched off there:
+  the registry checks visibility before it names the switch (#276).
 
 # Live delivery [V]
 
