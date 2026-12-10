@@ -52,6 +52,8 @@ x-app: &app
         ZONE_V3_URL:
     volumes:
         - secrets:/run/ulb-secrets:ro
+        # The storage disk (uploads of the files bundle); the root file system is read-only.
+        - storage:/app/storage/app
     tmpfs:
         - /app/storage/framework:uid=65532,gid=65532
         - /app/storage/logs:uid=65532,gid=65532
@@ -106,6 +108,7 @@ x-app-v3: &app-v3
         TRUSTED_PROXIES: ${ULB_V3_PROXY_IP:-172.30.231.10}
     volumes:
         - secrets-v3:/run/ulb-secrets:ro
+        - storage-v3:/app/storage/app
     secrets: [n_api_token]
 
 services:
@@ -283,8 +286,10 @@ secrets:
 volumes:
     secrets: { labels: { ulb.zone: n } }
     db: { labels: { ulb.zone: n } }
+    storage: { labels: { ulb.zone: n } }
     secrets-v3: { labels: { ulb.zone: v3 } }
     db-v3: { labels: { ulb.zone: v3 } }
+    storage-v3: { labels: { ulb.zone: v3 } }
 
 networks:
     # Fixed subnets so that each proxy has a fixed address to trust; change

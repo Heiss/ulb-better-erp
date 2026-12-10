@@ -598,7 +598,7 @@ jobs:
                       cargo xtask compose-state ps.json 2> /dev/null && break
                       sleep 2
                     done
-                    cargo xtask compose-state ps.json
+                    cargo xtask compose-state ps.json || { docker compose $args logs --no-color; exit 1; }
                     curl -fsS http://127.0.0.1:8000/up
                     # The app runs as the runtime login, which cannot touch the log's trigger (#147).
                     docker compose $args exec -T db sh -c 'psql -q "$(sed "s/@[^:]*:/@127.0.0.1:/" /run/ulb-secrets/runtime_database_url)"' < tests/sql/runtime-role-check.sql
@@ -619,7 +619,7 @@ jobs:
                     cargo xtask compose-state ps.json 2> /dev/null && break
                     sleep 2
                   done
-                  cargo xtask compose-state ps.json
+                  cargo xtask compose-state ps.json || { docker compose logs --no-color; exit 1; }
                   # The token is the last line on stdout; nothing else may reach the file.
                   docker compose run --rm -T app zone:reader-token ci-v3-reader@technical.example.test > reader.out
                   tail -n 1 reader.out | tr -d '\r\n' > storage/app/zone-n-api-token
@@ -629,7 +629,7 @@ jobs:
                     cargo xtask compose-state ps.json 2> /dev/null && break
                     sleep 2
                   done
-                  cargo xtask compose-state ps.json
+                  cargo xtask compose-state ps.json || { docker compose --profile v3 logs --no-color; exit 1; }
                   # Zone V3 runs as its own runtime login too (#147).
                   docker compose --profile v3 exec -T db-v3 sh -c 'psql -q "$(sed "s/@[^:]*:/@127.0.0.1:/" /run/ulb-secrets/runtime_database_url)"' < tests/sql/runtime-role-check.sql
                   # The host is admitted (default ZONE_V3_ALLOWED_IPS = gateway of the V3 network).

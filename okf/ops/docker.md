@@ -165,6 +165,12 @@ sources:
   TLS proxy. `docker compose up` with its loopback default still starts.
   Rule: `ulb_core::secure_cookie`. Only `production`, as #204 asks;
   `staging` and other names are not checked yet.
+* **[D] Storage disk (found 2026-12-10):** the root file system is
+  read-only, so the default storage disk `/app/storage/app` is the named
+  volume `storage` (`storage-v3` in zone V3) in every app service. Without
+  it the files bundle could not store an upload, and the demo seed of the
+  files bundle failed in the Compose smoke; the smoke now prints the logs
+  of the services whenever a service ends in a wrong state.
 * **[D]** Hardening of our containers: read-only root file system,
   `tmpfs` for `storage/framework` and `storage/logs`, all capabilities
   dropped, `no-new-privileges`.
