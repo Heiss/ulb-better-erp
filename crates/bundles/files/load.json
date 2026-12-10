@@ -1,0 +1,15 @@
+{
+    "area": "files",
+    "steps": [
+        { "name": "page.files", "weight": 10, "path": "/files/spaces/{space_id}" },
+        { "name": "api.files.index", "weight": 10, "path": "/api/spaces/{space_id}/files?sort=newest" },
+        {
+            "name": "api.files.store",
+            "weight": 2,
+            "method": "POST",
+            "path": "/api/spaces/{space_id}/files",
+            "body": { "name": "Last {run}-{vu}-{iter}.txt", "content": "TGFzdHRlc3Q=" },
+            "expect": [201]
+        }
+    ]
+}

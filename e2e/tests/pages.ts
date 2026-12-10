@@ -14,7 +14,7 @@ export interface Route {
 }
 
 /** Routes that answer in HTML but are no page of the application; mirrors `NOT_PAGES` in tests/pages/mod.rs. */
-export const NOT_PAGES = ['/_workflow/resume'];
+export const NOT_PAGES = ['/_workflow/resume', '/files/spaces/{space_id}/{file_id}'];
 
 /** A path no route answers; the fallback renders the error page. */
 export const MISSING = '/no-such-page';

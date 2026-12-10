@@ -324,11 +324,14 @@ async fn the_space_page_shows_sections_and_slots(app: Application) -> laravel::R
         .equals("space.name", "Discovery")
         .equals("space.class", "V2")
         .equals("space.sections.0.name", "Katalog")
+        // Slot order puts the board first; real bundles add their slots after it.
         .equals(
             "space.slots",
             json!([
                 { "slot": "board", "href": format!("/demo-board/spaces/{}", central.id) },
-                // The real chat bundle fills its slot too (#30).
+                // The real files bundle fills its slot too (#33).
+                { "slot": "files", "href": format!("/files/spaces/{}", central.id) },
+                // So does the chat bundle (#30).
                 { "slot": "chat", "href": format!("/chat/spaces/{}", central.id) },
             ]),
         );
