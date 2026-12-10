@@ -1,0 +1,5 @@
+# Production files on the host (compose.production.yaml, #270): never commit.
+production.env
+secrets/
+tls/*.pem
+tls/*.key

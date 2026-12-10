@@ -3,6 +3,7 @@ use laravel::{Application, inertia, model};
 
 use crate::config::identity::Identity;
 use crate::http::middleware::{HandleInertiaRequests, security_headers, sign_out_refused_accounts};
+use crate::identity::environments::check_sign_in_available;
 use crate::identity::{OIDC, Oidc, check_local_accounts};
 use crate::models::User;
 use crate::routes;
@@ -19,6 +20,15 @@ pub fn configure() -> ApplicationBuilder {
             app.social().extend(OIDC, |config| {
                 let identity = config.section::<Identity>();
                 if let Err(error) = check_local_accounts(identity.local_accounts, config.app.env.as_str()) {
+                    panic!("{error}");
+                }
+                // A public production start needs the identity provider (#270).
+                if let Err(error) = check_sign_in_available(
+                    config.app.env.as_str(),
+                    &config.app.url,
+                    identity.local_accounts,
+                    identity.oidc_enabled(),
+                ) {
                     panic!("{error}");
                 }
                 let endpoints = identity.oidc_endpoints();
