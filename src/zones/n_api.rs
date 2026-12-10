@@ -7,7 +7,7 @@ use laravel::http::client::{self, reqwest};
 use serde_json::Value;
 use ulb_core::Zone;
 use ulb_core::zone::ZoneSettings;
-use ulb_core::zone::reader::{api_url, is_token};
+use ulb_core::zone::reader::{api_url, host_header, is_token};
 
 use super::settings;
 
@@ -62,7 +62,12 @@ pub fn check_token_file(settings: &ZoneSettings) -> Result<(), String> {
 /// success.
 pub async fn get(path: &str, query: &[(&str, &str)]) -> laravel::Result<Value> {
     let settings = settings()?;
-    let (Zone::V3, Some(base), Some(file)) = (settings.zone, &settings.n_api_url, &settings.n_api_token_file) else {
+    let (Zone::V3, Some(base), Some(n_url), Some(file)) = (
+        settings.zone,
+        &settings.n_api_url,
+        &settings.n_url,
+        &settings.n_api_token_file,
+    ) else {
         return Err(laravel::abort_with(500, "only zone V3 reads zone N's API"));
     };
     let url = api_url(base, path).map_err(|error| laravel::abort_with(500, error.to_string()))?;
@@ -72,6 +77,9 @@ pub async fn get(path: &str, query: &[(&str, &str)]) -> laravel::Result<Value> {
     let response = client::get(url)
         .configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()))
         .token(token)
+        // N's own name, also at the internal address (#213): N trusts only
+        // the host of its APP_URL.
+        .header("host", host_header(n_url))
         .header("accept", "application/json")
         .query(query)
         .await

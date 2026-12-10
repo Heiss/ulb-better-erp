@@ -80,6 +80,21 @@ pub fn api_url(n_url: &str, path: &str) -> Result<String, ApiPathError> {
     Ok(format!("{}{path}", n_url.trim_end_matches('/')))
 }
 
+/// The `Host` header of zone V3's calls: the authority (host and port) of
+/// N's browser address `n_url`, also when V3 connects to another address
+/// (`ZONE_N_API_URL`, #213). Zone N trusts only the host of its own
+/// `APP_URL` (`400` otherwise, the framework's `TrustHosts`), so V3 names
+/// N as N knows itself and N needs no setting of zone V3. `n_url` is a
+/// checked address (`https://` or `http://`).
+#[must_use]
+pub fn host_header(n_url: &str) -> &str {
+    let rest = n_url
+        .strip_prefix("https://")
+        .or_else(|| n_url.strip_prefix("http://"))
+        .unwrap_or(n_url);
+    &rest[..rest.find('/').unwrap_or(rest.len())]
+}
+
 #[cfg(test)]
 #[path = "zone_reader_tests.rs"]
 mod tests;

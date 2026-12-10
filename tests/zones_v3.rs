@@ -478,7 +478,9 @@ async fn the_api_of_zone_n_is_called_at_its_own_address(app: Application) {
     let http = client::fake().with("172.30.231.1:8000/api/*", json!({ "kinds": [] }));
     let value = app::zones::n_api::get("/api/org/kinds", &[]).await;
     assert_eq!(value.ok(), Some(json!({ "kinds": [] })));
-    http.assert_sent(|request| request.url() == "http://172.30.231.1:8000/api/org/kinds");
+    http.assert_sent(|request| {
+        request.url() == "http://172.30.231.1:8000/api/org/kinds" && request.has_header("host", "localhost:8000")
+    });
     http.assert_sent_count(1);
     let settings = app::zones::settings().expect("settings");
     assert_eq!(settings.n_url.as_deref(), Some("http://localhost:8000"));

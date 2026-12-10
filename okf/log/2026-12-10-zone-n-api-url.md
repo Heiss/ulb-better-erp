@@ -16,3 +16,7 @@ like every V3 setting. New operator command `zone:n-api <path>` in V3; the
 Compose smoke in the CI job "Docker image" now issues a real reader token
 in N and reads `/api/org/kinds` from `app-v3`. Pages:
 [zones](/architecture/zones.md), [Docker](/ops/docker.md).
+The first CI run found that N in production answers `400` for a host
+other than its `APP_URL`'s; V3 therefore sends the `Host` of `ZONE_N_URL`
+to the internal address (`host_header`, tested in core and in
+`tests/zones_v3.rs`; reproduced locally with the production N binary).

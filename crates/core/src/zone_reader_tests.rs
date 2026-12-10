@@ -66,3 +66,12 @@ fn the_client_reaches_only_plain_paths_below_api() {
     }
     assert_eq!(ApiPathError::NotApi("/x".into()).to_string(), "`/x` is not below /api/");
 }
+
+#[test]
+fn the_host_header_is_the_authority_of_the_browser_address_of_n() {
+    // #213: N trusts only the host of its APP_URL.
+    assert_eq!(host_header("http://localhost:8000"), "localhost:8000");
+    assert_eq!(host_header("https://erp.example.test/base/"), "erp.example.test");
+    assert_eq!(host_header("https://erp.example.test:8443"), "erp.example.test:8443");
+    assert_eq!(host_header("http://[::1]:8000/"), "[::1]:8000");
+}

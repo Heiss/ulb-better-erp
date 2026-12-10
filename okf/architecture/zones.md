@@ -220,7 +220,11 @@ Decided by Claude under the owner's delegation; overridable.
   inside the operator's network, such as the gateway of the V3 network
   in Compose (`http://172.30.231.1:8000`), while the browser link
   `ZONE_N_URL` stays as strict as before (`ulb_core::zone::is_internal_url`,
-  tests in `crates/core/src/zone_tests.rs`). The operator command
+  tests in `crates/core/src/zone_tests.rs`). V3 connects to
+  `ZONE_N_API_URL` but sends the `Host` of `ZONE_N_URL`
+  (`ulb_core::zone::reader::host_header`): zone N in production trusts
+  only the host of its `APP_URL` and answers `400` otherwise (found by
+  the first CI run of the Compose smoke), so N needs no V3 setting. The operator command
   `zone:n-api <path>` in zone V3 reads one path with the token and prints
   the answer; the CI job "Docker image" uses it in the Compose smoke
   (zone N issues the token, V3 reads `/api/org/kinds`).
