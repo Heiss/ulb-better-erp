@@ -30,13 +30,17 @@ to `tokens.ts` and this table in the same PR).
 
 | Surface | Light | Dark |
 |---|---|---|
-| page | `bg-white text-zinc-900` | `bg-zinc-900 text-zinc-100` |
-| navigation | `bg-zinc-50` | `bg-zinc-950` |
+| canvas (`body`, shell) | `bg-zinc-100 text-zinc-900` | `bg-zinc-950 text-zinc-100` |
+| panel (navigation, chat, phone header) | `bg-white` | `bg-zinc-900` |
+| sheet (content of a page) | `bg-white`, border `zinc-200`, `rounded-lg` | `bg-zinc-900`, border `zinc-700` |
 | border | `zinc-200` / `zinc-300` (fields) | `zinc-700` / `zinc-600` |
 | muted text | `zinc-600` / `zinc-700` | `zinc-400` / `zinc-300` |
 | primary action | `bg-sky-700 text-white`, hover `sky-800` | same |
+| current navigation entry | `bg-sky-100 text-sky-900` | `bg-sky-950 text-sky-100` |
 | message | `text-red-700` | `text-red-300` / `red-400` |
 | status note | `amber-50` / border `amber-300` | `amber-950` / border `amber-700` |
+
+Canvas, panel and sheet are the class lists of `resources/js/ui/surfaces.ts`.
 
 # Rules
 
@@ -49,6 +53,10 @@ to `tokens.ts` and this table in the same PR).
 | DS-THM-01 | Light by default; dark only by the switch; never the system mode; choice kept (`ulb.theme`) and applied before the first render | CI `theme.test.ts`, `shell.spec.ts` "light by default, ignores the system mode"; every page light and dark: `design-walk.spec.ts` | TS, CLS | dark-mode |
 | DS-THM-02 | Every page follows the theme, pages without the shell too (sign-in, second factor, error) | CI DS-COL-03 (static); browser: `design-walk.spec.ts` | AXE | dark-mode, sign-in |
 | DS-THM-03 | `color-scheme` follows the theme (`html.dark` → `dark`), so native controls, scrollbars and the default focus outline match the page | CI `standards.test.ts` (CSS); computed value: #239 | AXE | dark-mode |
+
+| DS-SUR-01 | Three surfaces: a grey canvas, white panels at its edges, a white sheet for content; each with its dark partner; `body` has the canvas colours | CI `surfaces.test.ts`; contrast on them: DS-COL-04 | AXE, CLS | all |
+| DS-SUR-02 | The content of a page sits on a sheet: shell pages through `Page`, pages without the shell on their own | CI `surfaces.test.ts` | L | all |
+| DS-SUR-03 | A page never paints a whole screen itself (`min-h-screen` with a background); the canvas comes from `body` | CI `surfaces.test.ts` | AXE | dark-mode |
 
 Finding when the check was built (2026-12-09): sign-in, second factor and
 error page kept the skeleton's hard-coded `#1b1b18` colours and a white
@@ -64,3 +72,25 @@ page in dark mode. Fixed in the same PR; DS-COL-01..03 keep it fixed.
 | DS-RAD-01 | `rounded-md` for controls and cards, `rounded-full` for the switch, `rounded-lg` for dialogs | [U] review | - | - |
 | DS-MOT-01 | Motion only as `transition` on state change (switch); no animation that blocks input | [U] review; INP catches blocking work | INP | dark-mode |
 | DS-MOT-02 | With `prefers-reduced-motion: reduce` every transition and animation is off (WCAG 2.3.3, AAA, adopted: one CSS block; EN 301 549 5.2) | CI `standards.test.ts` (CSS); effect: #239 | INP | dark-mode |
+
+# From the design study [D]
+
+The owner liked the look of an earlier clickable prototype of the platform
+(upload of 2026-12-10, "das Design ganz schick"). Compared with this
+system on 2026-12-10; taken over is what keeps every rule above and the
+standards of [Standards](/design/standards.md):
+
+| Element of the prototype | Here | Why |
+|---|---|---|
+| Grey page, white navigation, chat and cards | taken: DS-SUR-01..03 | contrast checked by axe on every page in both themes |
+| Icons before navigation entries | taken: `Icon`, DS-ICO-01 | decoration beside the text, hidden from assistive technology |
+| Current entry tinted with the accent, group heading not in capitals | taken: DS-NAV-02 | text plus tint, never colour alone; capitals read worse (BITV, plain language) |
+| ID badges as tinted monospace chips, short info then "Groß öffnen" | was already so (DS-REF-01/02) | same owner requirement WI-03 |
+| Light by default, dark by a switch, never the system mode | was already so (DS-THM-01) | UX-02 |
+| Chat on the right, collapsible, never covered | was already so (DS-CHT-01) | WI-02, CHT-02 |
+| Status chips in green, amber, red, violet | not yet: a `success` role comes with the first bundle that needs it; violet for code with the flows (#81) | no unused colour role (DS-COL-02) |
+| IBM Plex Sans and Mono as web fonts | not taken, owner asked | DS-TYP-01: no web font to load; loading it from a font service would also send every visitor's address to a third party |
+| 14 px base size, 11.5 to 12.5 px small print | not taken | body text stays at the browser default (16 px), small print `text-sm`; resize and reflow (WCAG 1.4.4, 1.4.10) are checked on these sizes |
+| Search and theme switch in a top bar | not taken | DS-NAV-01: search at the top left, as the owner rated it in round 1C |
+| Primary action as a black button | not taken | DS-CMP-05: the one primary action is accent filled; a second filled colour blurs it |
+| Toasts above the content, with "Rückgängig" | open: DS-FBK-04 binds whoever builds notifications | a toast must not cover the chat or a focused control, and needs enough time (WCAG 2.2.1) |

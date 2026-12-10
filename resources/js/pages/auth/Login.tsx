@@ -3,6 +3,7 @@ import { Form, Head } from '@inertiajs/react';
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
 import { ActionAnchor, ActionButton, Field } from '../../ui/controls';
+import { sheet } from '../../ui/surfaces';
 
 interface Props {
     localAccounts: boolean;
@@ -16,7 +17,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
             <Head title={t('login.title')} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-6">
+                <main className={`w-full max-w-sm space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('login.title')}</h1>
 
                     {status && (

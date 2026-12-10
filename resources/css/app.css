@@ -26,7 +26,8 @@
     }
 
     body {
-        @apply bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100;
+        /* DS-SUR-01: the canvas; panels and sheets are white on it (resources/js/ui/surfaces.ts). */
+        @apply bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
     }
 }
 

@@ -53,22 +53,30 @@ test('light by default, ignores the system mode, switch to dark persists', async
     await page.goto('/');
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'light');
-    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(await background()).toBe('rgb(255, 255, 255)');
+    // The lightness of the canvas (0 black, 1 white), whatever colour notation the browser reports.
+    const lightness = () =>
+        page.evaluate(() => {
+            const context = document.createElement('canvas').getContext('2d')!;
+            context.fillStyle = getComputedStyle(document.body).backgroundColor;
+            context.fillRect(0, 0, 1, 1);
+            const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+            return (r + g + b) / 765;
+        });
+    expect(await lightness()).toBeGreaterThan(0.9);
 
     const nav = await openNavigation(page);
     const toggle = nav.getByRole('switch', { name: 'Dunkles Design' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
     await expect(html).toHaveAttribute('data-theme', 'dark');
-    expect(await background()).not.toBe('rgb(255, 255, 255)');
+    expect(await lightness()).toBeLessThan(0.1);
 
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'dark');
 
     await (await openNavigation(page)).getByRole('switch', { name: 'Dunkles Design' }).click();
     await expect(html).toHaveAttribute('data-theme', 'light');
-    expect(await background()).toBe('rgb(255, 255, 255)');
+    expect(await lightness()).toBeGreaterThan(0.9);
     await context.close();
 });
 

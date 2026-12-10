@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/react';
 import { t, type TextKey } from '../i18n';
 import ZoneBand from '../shell/ZoneBand';
 import { ActionAnchor } from '../ui/controls';
+import { sheet } from '../ui/surfaces';
 
 interface Props {
     error: {
@@ -31,7 +32,7 @@ export default function Error({ error }: Props) {
             <Head title={title} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-4">
+                <main className={`w-full max-w-sm space-y-4 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{title}</h1>
                     <p className="text-zinc-700 dark:text-zinc-300">{t(errorText(error.status))}</p>
                     {/* A full page load: the error page has no shell and no client state worth keeping. */}

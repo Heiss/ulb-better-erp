@@ -6,12 +6,19 @@ import { CHANGELOG_PATH, newestOf, unseen } from './changelog';
 import { NARROW_WIDTH, chatOpen, chatTargetOf, storeChatOpen, storeChatSpace, storedChatSpace } from './chat';
 import ChatPanel from './ChatPanel';
 import { ActionAnchor, ActionButton, ActionLink, Field } from '../ui/controls';
+import Icon from '../ui/Icon';
+import { canvas, panel } from '../ui/surfaces';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
 import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
 import ZoneBand from './ZoneBand';
 
 const storage = () => window.localStorage;
+
+/** An entry of the navigation: icon, then text; the current one is tinted with the accent (DS-NAV-02). */
+const ROW = 'flex items-center gap-2.5 rounded-md px-3 py-2';
+const ENTRY = `${ROW} hover:bg-zinc-100 dark:hover:bg-zinc-800`;
+const CURRENT = `${ROW} bg-sky-100 font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-100`;
 
 /**
  * The application frame: left navigation, the work area, and the chat column on the right
@@ -26,7 +33,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     };
 
     return (
-        <div className="flex h-dvh flex-col">
+        <div className={`flex h-dvh flex-col ${canvas}`}>
             <ZoneBand />
             {narrow ? (
                 <PhoneLayout chat={chat} setChat={setChat} toggleChat={toggleChat}>
@@ -66,7 +73,9 @@ function PhoneLayout({
 
     return (
         <>
-            <header className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700">
+            <header
+                className={`flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700 ${panel}`}
+            >
                 <ActionButton
                     uiId="shell.menu"
                     label={menuOpen ? t('shell.closeMenu') : t('shell.menu')}
@@ -122,7 +131,7 @@ function Navigation() {
         <nav
             id="hauptnavigation"
             aria-label={t('shell.navigation')}
-            className="flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-zinc-200 bg-zinc-50 max-md:border-r-0 max-md:border-b p-3 dark:border-zinc-700 dark:bg-zinc-950"
+            className={`flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-zinc-200 p-3 max-md:border-r-0 max-md:border-b dark:border-zinc-700 ${panel}`}
         >
             <form
                 action="/search"
@@ -152,9 +161,9 @@ function Navigation() {
                     uiId="shell.search-submit"
                     label={t('shell.searchSubmit')}
                     type="submit"
-                    className="ml-1 shrink-0 rounded-md border border-zinc-300 px-2 hover:bg-zinc-200 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                    className="ml-1 flex shrink-0 items-center rounded-md border border-zinc-300 px-2.5 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                 >
-                    <span aria-hidden="true">⌕</span>
+                    <Icon name="search" />
                 </ActionButton>
             </form>
             {navigation.map((entry) => {
@@ -166,18 +175,16 @@ function Navigation() {
                         label={t(entry.label)}
                         href={entry.href}
                         aria-current={current ? 'page' : undefined}
-                        className={`rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
+                        className={current ? CURRENT : ENTRY}
                     >
+                        <Icon name={entry.icon} />
                         {t(entry.label)}
                     </ActionLink>
                 );
             })}
             {spaces.length > 0 && (
                 <section aria-labelledby="raeume" className="mt-3 flex flex-col gap-1">
-                    <h2
-                        id="raeume"
-                        className="px-3 text-xs font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
-                    >
+                    <h2 id="raeume" className="px-3 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                         {t('shell.spaces')}
                     </h2>
                     <ul className="flex flex-col gap-1">
@@ -190,8 +197,9 @@ function Navigation() {
                                         label={space.name}
                                         href={space.href}
                                         aria-current={current ? 'page' : undefined}
-                                        className={`block rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
+                                        className={current ? CURRENT : ENTRY}
                                     >
+                                        <Icon name="space" />
                                         {space.name}
                                     </ActionLink>
                                 </li>
@@ -208,8 +216,9 @@ function Navigation() {
                         label={t(zoneOf(props) === 'v3' ? 'shell.toZoneN' : 'shell.toZoneV3')}
                         href={zoneLink}
                         data-zone-link={zoneOf(props) === 'v3' ? 'n' : 'v3'}
-                        className="rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                        className={ENTRY}
                     >
+                        <Icon name="zone" />
                         {t(zoneOf(props) === 'v3' ? 'shell.toZoneN' : 'shell.toZoneV3')}
                     </ActionAnchor>
                 )}
@@ -223,8 +232,11 @@ function Navigation() {
                             label={t('shell.logout')}
                             href="/logout"
                             method="post"
-                            className="rounded-md px-3 py-2 text-left hover:bg-zinc-200 dark:hover:bg-zinc-800"
-                        />
+                            className={`${ENTRY} text-left`}
+                        >
+                            <Icon name="leave" />
+                            {t('shell.logout')}
+                        </ActionLink>
                     </>
                 )}
             </div>
@@ -241,9 +253,10 @@ function ChangelogLink({ current, newest }: { current: boolean; newest: string |
             label={dot ? `${t('shell.changelog')} ${t('shell.changelogNew')}` : t('shell.changelog')}
             href={CHANGELOG_PATH}
             aria-current={current ? 'page' : undefined}
-            className={`flex items-center justify-between rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 ${current ? 'bg-zinc-200 font-semibold dark:bg-zinc-800' : ''}`}
+            className={current ? CURRENT : ENTRY}
         >
-            <span>{t('shell.changelog')}</span>
+            <Icon name="news" />
+            <span className="flex-1">{t('shell.changelog')}</span>
             {dot && (
                 <span data-changelog-dot className="h-2.5 w-2.5 rounded-full bg-sky-600">
                     <span className="sr-only">{t('shell.changelogNew')}</span>
@@ -268,9 +281,10 @@ function ThemeSwitch() {
                 applyTheme(document.documentElement, next);
                 setTheme(next);
             }}
-            className="flex items-center justify-between rounded-md px-3 py-2 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+            className={ENTRY}
         >
-            <span>{t('shell.darkMode')}</span>
+            <Icon name="moon" />
+            <span className="flex-1 text-left">{t('shell.darkMode')}</span>
             <span
                 aria-hidden="true"
                 className={`relative h-5 w-9 rounded-full transition ${dark ? 'bg-sky-600' : 'bg-zinc-400'}`}
@@ -295,7 +309,7 @@ function ChatColumn({ open, onToggle }: { open: boolean; onToggle: () => void })
     return (
         <aside
             aria-label={t('chat.title')}
-            className="flex min-h-0 flex-col border-l border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+            className={`flex min-h-0 flex-col border-l border-zinc-200 dark:border-zinc-700 ${panel}`}
         >
             <div
                 className={`flex items-center border-b border-zinc-200 p-2 dark:border-zinc-700 ${open ? 'justify-between' : 'justify-center'}`}
@@ -308,9 +322,9 @@ function ChatColumn({ open, onToggle }: { open: boolean; onToggle: () => void })
                     aria-controls="chat-inhalt"
                     title={open ? t('chat.collapse') : t('chat.expand')}
                     onPress={onToggle}
-                    className="rounded px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    className="flex items-center rounded-md p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
-                    <span aria-hidden="true">{open ? '»' : '«'}</span>
+                    <Icon name={open ? 'collapse' : 'expand'} />
                 </ActionButton>
             </div>
             <div id="chat-inhalt" hidden={!open} className="flex-1 overflow-y-auto p-3 text-sm">

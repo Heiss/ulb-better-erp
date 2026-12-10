@@ -3,6 +3,7 @@ import { Form, Head } from '@inertiajs/react';
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
 import { ActionButton, ActionLink, Field } from '../../ui/controls';
+import { sheet } from '../../ui/surfaces';
 
 interface Props {
     /** Holds the key zones.v3.enter (issue 158); without it only sign-out is offered. */
@@ -17,7 +18,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
             <Head title={t('secondFactor.title')} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-6">
+                <main className={`w-full max-w-sm space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('secondFactor.title')}</h1>
                     {!admitted ? (
                         <p

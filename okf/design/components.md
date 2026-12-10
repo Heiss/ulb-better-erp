@@ -37,6 +37,19 @@ Each registers `{id, label, kind, disabledReason, on, href}` in
 | DS-CMP-05 | One primary action (accent filled) per form or dialog; others neutral | [U] review: "primary" is not visible to a static rule | SE, KLM | sign-in, team-capacity-commit |
 | DS-CMP-06 | Pointer targets ≥ 24 × 24 CSS px, except links in running text (WCAG 2.5.8); nothing visually hidden that a pointer must reach | CI `keyboard-walk.spec.ts` (bridge actions; inline = `display: inline*` in a parent with more text); first finding fixed in #192 (search button) | INP, AXE | search, phone-ticket-glance |
 
+# Icons and surfaces (`resources/js/ui/`)
+
+Taken from the owner's earlier design study (2026-12-10, [Tokens](/design/tokens.md) "From the design study").
+
+| Component | Role |
+|---|---|
+| `Icon` | one stroked icon by name (`icons` in `Icon.tsx`), 16 px, colour of its text, always `aria-hidden` |
+| `surfaces.ts` | the class lists `canvas`, `panel`, `sheet` (DS-SUR-01) |
+
+| ID | Rule | Check | Metrics | Scenarios |
+|---|---|---|---|---|
+| DS-ICO-01 | An icon is decoration: drawn only by `Icon`, hidden from assistive technology, next to a text or inside a control with its own name (WCAG 1.1.1); no character (`✕`, `»`, emoji) stands in for an icon | CI `surfaces.test.ts`; names: axe `button-name`, `link-name` in `design-walk.spec.ts` | AXE | all |
+
 # Shell parts (`resources/js/shell/`)
 
 | Component | Role |

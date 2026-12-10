@@ -8,6 +8,7 @@ import RefText from '../../references/RefText';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { ActionButton, ActionLink, Field } from '../../ui/controls';
+import Icon from '../../ui/Icon';
 
 interface Props {
     badge: BadgeInfo;
@@ -45,9 +46,9 @@ export default function Show({ badge, links }: Props) {
                                 href={`/references/${badge.id}/links/${other.id}`}
                                 method="delete"
                                 preserveScroll
-                                className="ml-auto rounded-md px-2 py-1 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                                className="ml-auto flex items-center rounded-md p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                             >
-                                ✕
+                                <Icon name="remove" />
                             </ActionLink>
                         </li>
                     ))}

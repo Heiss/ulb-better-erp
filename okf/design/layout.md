@@ -39,7 +39,7 @@ signed-in name, "Abmelden".
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
 | DS-NAV-01 | Search first and "Mir zugewiesen" second, at the top left | CI `shell.spec.ts`, `navigation.test.ts` | SE, KLM, L | search, assigned, morning-round |
-| DS-NAV-02 | The current entry has `aria-current="page"` and a visible current style | CI `spaces.spec.ts` (`aria-current` on a space); style [U] not asserted | L | assigned |
+| DS-NAV-02 | The current entry has `aria-current="page"` and a visible current style: accent tint and semibold text (`CURRENT` in `Shell.tsx`); every entry starts with an icon (DS-ICO-01) | CI `spaces.spec.ts` (`aria-current` on a space), `navigation.test.ts` (icon); style [U] not asserted | L | assigned |
 | DS-NAV-03 | A bundle adds entries without editing shared lists | [U] open in [shell]; `cargo xtask central-lists` blocks the mixed PR | - | - |
 | DS-NAV-04 | Every page is reachable from the navigation or from a badge; no orphan page | [U] scenarios measure it as L and DE; no static check | L, DE | morning-round, work-item-wiki-chat |
 
