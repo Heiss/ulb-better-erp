@@ -33,9 +33,9 @@ Each registers `{id, label, kind, disabledReason, on, href}` in
 | DS-CMP-01 | No raw `<button>`, `<a>`, `<input>`, `<select>`, `<textarea>`, `<Link>`, `onClick` or ARIA widget role outside `resources/js/ui/` | CI `raw-controls.test.ts` | DE, DWF, TS | all |
 | DS-CMP-02 | A disabled control always says why (`disabledReason`; no `disabled` prop, an empty reason throws) | CI `registry.test.ts` (type + runtime) | DWF, DE | sign-in (busy) |
 | DS-CMP-03 | Every control has a German accessible name (`label`, from `t()`); the visible text equals it or is shorter | CI types (`label` required), DS-TXT-01; axe `button-name`, `link-name` | AXE, KLM | all |
-| DS-CMP-04 | A dialog is a native `<dialog>` opened with `showModal()` and named by `aria-labelledby`/`aria-label`; no `role="dialog"` on other elements | CI `design-rules.test.ts`; Escape and focus return: #227 | DE, ERR | board-wip-limit (short info), work-item-wiki-chat |
+| DS-CMP-04 | A dialog is a native `<dialog>` opened with `showModal()` and named by `aria-labelledby`/`aria-label`; no `role="dialog"` on other elements | CI `design-rules.test.ts`; Escape and focus return: CI `keyboard-walk.spec.ts` | DE, ERR | board-wip-limit (short info), work-item-wiki-chat |
 | DS-CMP-05 | One primary action (accent filled) per form or dialog; others neutral | [U] review: "primary" is not visible to a static rule | SE, KLM | sign-in, team-capacity-commit |
-| DS-CMP-06 | Pointer targets ≥ 24 × 24 CSS px, except links in running text (WCAG 2.5.8); nothing visually hidden that a pointer must reach | #227 (bridge boxes); first finding fixed in #192 (search button) | INP, AXE | search, phone-ticket-glance |
+| DS-CMP-06 | Pointer targets ≥ 24 × 24 CSS px, except links in running text (WCAG 2.5.8); nothing visually hidden that a pointer must reach | CI `keyboard-walk.spec.ts` (bridge actions; inline = `display: inline*` in a parent with more text); first finding fixed in #192 (search button) | INP, AXE | search, phone-ticket-glance |
 
 # Shell parts (`resources/js/shell/`)
 

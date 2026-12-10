@@ -31,10 +31,13 @@ pub mod v4_flags;
 // crate, one line per bundle, sorted. Declared a wave ahead of the slices
 // (central-lists pattern), so bundle slices never edit this file.
 pub mod bundles {
+    pub mod approvals;
     pub mod chat;
     pub mod files;
     pub mod gitlab_sync;
     pub mod mail_gateway;
+    pub mod sla_workflows;
+    pub mod tickets;
     pub mod workflows;
 }
 
