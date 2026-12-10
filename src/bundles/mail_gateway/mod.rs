@@ -15,6 +15,7 @@ mod classes;
 mod commands;
 mod config;
 mod console;
+mod demo;
 mod ews;
 mod inbound;
 mod models;
