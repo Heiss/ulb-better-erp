@@ -36,6 +36,22 @@ builds or on one of his servers that updates itself.
   over a recorded answer), live chat. For those, the preview server below.
 * Uses `playwright` from the environment (the thread containers have it).
 
+# Quick switch between demo accounts [D]
+
+* Owner 2026-12-10: for looking around, a quick switch between the roles,
+  without the identity provider. `POST /demo/switch` (`account`) signs in
+  as any local account that may sign in; the shared prop `demoAccounts`
+  lists them (at most 50, oldest first) for "Demo: Ansicht als" in the
+  navigation and "Demo-Konten" on the login page.
+* Exists only where local accounts are on and allowed
+  (`AUTH_LOCAL_ACCOUNTS=true` with `APP_ENV` local, testing or demo;
+  `src/identity/demo_switch.rs`); production refuses to start with local
+  accounts, so the rule holds twice. Elsewhere the route answers `404`
+  and the prop is empty. Tests: `tests/demo_switch.rs`, the unit test of
+  `enabled` over every other environment name.
+* Anyone who reaches a demo instance can act as its administrator. That is
+  the point of a demo; it holds demo data only.
+
 # Image of main [D]
 
 * `.github/workflows/preview.yml`: after every green CI push run on `main`,

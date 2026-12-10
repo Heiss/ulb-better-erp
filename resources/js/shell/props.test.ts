@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
+import { demoAccountsOf, spacesOf, userId, userName, zoneLinkOf, zoneOf } from './props';
 
 describe('zoneOf', () => {
     it('is v3 only when the server says so', () => {
@@ -57,5 +57,43 @@ describe('zoneLinkOf', () => {
         expect(zoneLinkOf({ zoneLink: 'https://a b' })).toBeNull();
         expect(zoneLinkOf({ zoneLink: null })).toBeNull();
         expect(zoneLinkOf({})).toBeNull();
+    });
+});
+
+describe('demoAccountsOf', () => {
+    it('reads the accounts of the quick switch in the given order', () => {
+        expect(
+            demoAccountsOf({
+                demoAccounts: [
+                    { id: 2, name: 'Anna', email: 'anna@example.org' },
+                    { id: 1, name: 'Ben', email: 'ben@example.org' },
+                ],
+            }),
+        ).toEqual([
+            { id: 2, name: 'Anna', email: 'anna@example.org' },
+            { id: 1, name: 'Ben', email: 'ben@example.org' },
+        ]);
+    });
+
+    it('is empty where the server sends no list, as in production', () => {
+        expect(demoAccountsOf({})).toEqual([]);
+        expect(demoAccountsOf({ demoAccounts: null })).toEqual([]);
+        expect(demoAccountsOf({ demoAccounts: 'x' })).toEqual([]);
+    });
+
+    it('drops malformed entries', () => {
+        expect(
+            demoAccountsOf({
+                demoAccounts: [{ id: 'x', name: 'A', email: 'a' }, { id: 1, name: '', email: 'b' }, null],
+            }),
+        ).toEqual([]);
+    });
+});
+
+describe('userId', () => {
+    it('reads auth.user.id', () => {
+        expect(userId({ auth: { user: { id: 4 } } })).toBe(4);
+        expect(userId({ auth: { user: null } })).toBeNull();
+        expect(userId({})).toBeNull();
     });
 });

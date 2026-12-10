@@ -44,6 +44,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             zoneLink => zone["zoneLink"].clone(),
             // Key of the newest changelog version, for the dot on "Änderungen" (#175).
             changelogNewest => crate::changelog::newest(),
+            // Demo instances only: the accounts of the quick switch (absent elsewhere).
+            demoAccounts => crate::identity::demo_switch::accounts().await?,
         })
     }
 

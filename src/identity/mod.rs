@@ -2,6 +2,7 @@
 //! the accounts the provider creates (okf/architecture/identity.md).
 
 pub mod account;
+pub mod demo_switch;
 mod endpoints;
 mod environments;
 mod load_accounts;

@@ -44,6 +44,7 @@ Each registers `{id, label, kind, disabledReason, on, href}` in
 | `Shell` | persistent layout: band, navigation, work area, chat column; phone layout below 768 px. Holds `Navigation`, `ThemeSwitch`, `ChatColumn`, `PhoneLayout` |
 | `Page` | `<Head title>` + the one `h1` of a shell page |
 | `ZoneBand` | red band "V3 – geschützter Bereich" when the page prop `zone` is `v3` |
+| `DemoSwitch` | demo instances only: "Demo: Ansicht als" in the navigation, a dashed amber box that opens the list of accounts (`DemoAccountList`, also on the login page); one click signs in as that account. Renders nothing without the page prop `demoAccounts` ([preview](/ops/preview.md)) |
 
 Their rules are on [Layout and navigation](/design/layout.md).
 
