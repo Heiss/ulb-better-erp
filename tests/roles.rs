@@ -827,6 +827,14 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ("core.registry.show", "bundles, switches and commands"),
     ("core.roles.index", "role names and keys, no holders"),
     (
+        "gitlab_sync.health",
+        "the GitLab connection: URL, version, edition, problems (#18)",
+    ),
+    (
+        "gitlab_sync.structure",
+        "GitLab groups and projects with linked unit ids, no members (#18)",
+    ),
+    (
         "mail_gateway.mailboxes.index",
         "function mailbox addresses and read state; root-only key (#41)",
     ),
