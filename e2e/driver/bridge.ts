@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 // Calls of the test-env UI bridge (resources/js/ui/bridge.ts, okf/ai-control/ui-bridge.md).
 // Only these fixed functions: no selectors, no HTML.
@@ -42,6 +42,24 @@ export type Target =
 
 // Each function runs in the page, so it names the bridge itself (no closure over this module).
 type Win = { __ulbUi: Api };
+
+/**
+ * Readiness of a freshly loaded document, without a clock. The entry module installs the bridge
+ * synchronously before the app starts (resources/js/app.tsx), and module scripts run before the
+ * `load` event: once `load` has fired, the bridge is there or never will be. A fixed wait instead
+ * failed under CI load (issue #262) and hid why the page had no bridge.
+ */
+export async function awaitBridge(page: Page, response: Response | null, problems: readonly string[]): Promise<void> {
+    const seen = () => (problems.length > 0 ? ` (${problems.join('; ')})` : '');
+    if (response !== null && !response.ok()) {
+        throw new Error(`the app answered HTTP ${response.status()} for ${response.url()}${seen()}`);
+    }
+    await page.waitForLoadState('load');
+    const bridge = await page.evaluate(() => (window as unknown as Partial<Win>).__ulbUi !== undefined);
+    if (bridge) return;
+    if (problems.length > 0) throw new Error(`the app did not load${seen()}`);
+    throw new Error('the app has no UI bridge: not a test-env build (VITE_TEST_ENV=1), refusing to drive it');
+}
 
 export async function uiState(page: Page): Promise<UiState> {
     await page.waitForFunction(() => (window as unknown as Partial<Win>).__ulbUi !== undefined);
