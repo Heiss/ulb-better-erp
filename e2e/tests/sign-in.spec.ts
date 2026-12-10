@@ -15,9 +15,12 @@ test('a wrong password shows one message and keeps the guest out', async ({ page
     await page.getByLabel('E-Mail-Adresse').fill('nobody@example.test');
     await page.getByLabel('Passwort').fill('not the password');
     await page.getByRole('button', { name: 'Anmelden' }).click();
-    await expect(page.getByRole('alert')).toHaveText(
-        'Anmeldung fehlgeschlagen. Bitte E-Mail-Adresse und Passwort prüfen.',
-    );
+    const message = 'Anmeldung fehlgeschlagen. Bitte E-Mail-Adresse und Passwort prüfen.';
+    await expect(page.getByRole('alert')).toHaveText(message);
+    // DS-FRM-02 (#228): the invalid field names the message, so a screen reader on it hears why.
+    const email = page.getByRole('textbox', { name: 'E-Mail-Adresse' });
+    await expect(email).toHaveAttribute('aria-invalid', 'true');
+    await expect(email).toHaveAccessibleDescription(message);
     await expect(page).toHaveURL(/\/login$/);
 });
 

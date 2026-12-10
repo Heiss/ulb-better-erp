@@ -34,6 +34,20 @@ inventory::submit! {
     BundleEntry { key: BUNDLE, depends_on: &[], description: "Fixture of tests/registry.rs" }
 }
 
+/// A fixture bundle that cannot work without `demo-notes` (#268).
+const DEPENDENT: &str = "demo-dependent";
+
+inventory::submit! {
+    BundleEntry { key: DEPENDENT, depends_on: &[BUNDLE], description: "Fixture of tests/registry.rs that needs demo-notes" }
+}
+inventory::submit! {
+    Command {
+        bundle: DEPENDENT, name: "demo_dependent.show", method: Method::Get, path: "/api/demo-dependent/{note}",
+        status: 200, description: "Show through demo-notes", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! { CommandSpace { command: "demo_dependent.show", space: SpaceOf::Object(note_space) } }
+
 fn note_schema() -> Value {
     json!({
         "type": "object",
@@ -390,6 +404,113 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             assert!(!switch_refuses_view(&app, &user, path).await, "{path} when on");
         }
     }
+}
+
+/// The bundles `key` needs, directly or through another, from the registry.
+fn needs(key: &str) -> std::collections::BTreeSet<&'static str> {
+    let mut all = std::collections::BTreeSet::new();
+    let mut next = registry::depends_on(key).to_vec();
+    while let Some(dependency) = next.pop() {
+        if all.insert(dependency) {
+            next.extend(registry::depends_on(dependency));
+        }
+    }
+    all
+}
+
+/// Generic over every pair of registered bundles (#268): with bundle `off`
+/// switched off for the instance, every command, tool and view of each
+/// bundle that needs `off` (directly or through another) is gone too, naming
+/// `off`; every other bundle keeps working. So each bundle stands on its
+/// own except for what it declares in `depends_on`.
+/// The pair walk calls every write command once per bundle: far more than
+/// one account may write in a minute (#237).
+fn with_the_highest_write_limit() -> Application {
+    app::testing::configure()
+        .with_env("WRITE_LIMIT_PER_MINUTE", "10000")
+        .create()
+}
+
+#[laravel::test(app = with_the_highest_write_limit)]
+async fn a_switched_off_bundle_switches_off_exactly_the_bundles_that_need_it(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
+    let bundles = registry::bundles();
+    let mut dependents_seen = 0;
+    for off in &bundles {
+        registry::set_switch(off.key, 0, false).await.unwrap();
+        let listed = tool_names(&app, &user).await;
+        for bundle in &bundles {
+            let gone = bundle.key == off.key || needs(bundle.key).contains(off.key);
+            if gone && bundle.key != off.key {
+                dependents_seen += 1;
+            }
+            let message = if bundle.key == off.key {
+                format!("bundle `{}` is switched off", bundle.key)
+            } else {
+                format!("bundle `{}` is switched off: it needs `{}`", bundle.key, off.key)
+            };
+            for command in registry::commands()
+                .into_iter()
+                .filter(|command| command.bundle == bundle.key)
+            {
+                let input = generic_input(command);
+                let (status, body) = tool(&app, &user, command, &input).await;
+                let refused = status == 403
+                    && body["message"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("is switched off"));
+                assert_eq!(
+                    refused, gone,
+                    "{} off: {} answers {status} {body}",
+                    off.key, command.name
+                );
+                if gone {
+                    assert_eq!(body["message"], json!(message), "{}", command.name);
+                    assert_eq!(rest(&app, &user, command, &input).await.0, 403, "REST {}", command.name);
+                }
+                assert_eq!(
+                    listed.contains(&command.name.to_owned()),
+                    !gone,
+                    "{} listed",
+                    command.name
+                );
+            }
+            for views in registry::views().into_iter().filter(|views| views.bundle == bundle.key) {
+                for (path, _) in view_paths(&app, views.prefix) {
+                    assert_eq!(
+                        switch_refuses_view(&app, &user, &path).await,
+                        gone,
+                        "{} off: {path}",
+                        off.key
+                    );
+                }
+            }
+        }
+        registry::set_switch(off.key, 0, true).await.unwrap();
+    }
+    assert!(dependents_seen > 0, "no bundle with a dependency was walked");
+}
+
+/// A space switch of a dependency switches its dependents off in that space
+/// only (#268).
+#[laravel::test]
+async fn a_space_switch_of_a_dependency_holds_for_its_dependents_in_that_space(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    let command = registry::command("demo_dependent.show").expect("fixture");
+    // Note 701 lies in space 7, note 801 in space 8.
+    let (status, body) = tool(&app, &user, command, &json!({ "note": 701 })).await;
+    assert_eq!(
+        (status, body["message"].clone()),
+        (
+            403,
+            json!("bundle `demo-dependent` is switched off: it needs `demo-notes`")
+        )
+    );
+    let (status, _) = tool(&app, &user, command, &json!({ "note": 801 })).await;
+    assert_eq!(status, 200);
 }
 
 /// Spaces 7 and 8, both visible to `user`, so a bundle's views in a space
@@ -901,8 +1022,25 @@ async fn the_registry_lists_bundles_switches_and_commands(app: Application) {
         bundle,
         Some(json!({
             "key": BUNDLE, "description": "Fixture of tests/registry.rs", "depends_on": [],
-            "on": true, "spaces": [{ "space_id": 7, "on": false }],
+            "on": true, "off_by": null, "spaces": [{ "space_id": 7, "on": false }],
         }))
+    );
+    registry::set_switch(BUNDLE, 0, false).await.unwrap();
+    let body = app
+        .get("/api/registry")
+        .acting_as(&user)
+        .header("accept", "application/json")
+        .await
+        .json();
+    let dependent = body["bundles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|bundle| bundle["key"] == DEPENDENT)
+        .cloned();
+    assert_eq!(
+        dependent.map(|bundle| (bundle["on"].clone(), bundle["off_by"].clone())),
+        Some((json!(false), json!(BUNDLE)))
     );
     assert!(body["commands"].as_array().into_iter().flatten().any(|command| {
         *command
@@ -1002,7 +1140,12 @@ async fn the_console_switches_bundles(app: Application) {
         .assert_successful()
         .assert_error_output_contains("is off for the instance");
     assert_eq!(
-        registry::switches_of(BUNDLE).await.unwrap(),
+        registry::all_switches()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|switch| switch.bundle == BUNDLE)
+            .collect::<Vec<_>>(),
         [ulb_core::registry::Switch {
             bundle: BUNDLE.into(),
             space: 0,
@@ -1020,6 +1163,10 @@ async fn the_console_switches_bundles(app: Application) {
         .await
         .assert_successful()
         .assert_output_contains(&format!("{BUNDLE} off Fixture of tests/registry.rs (space 7: off)"));
+    // A dependent bundle shows which bundle keeps it off (#268).
+    app.command("bundle:list")
+        .await
+        .assert_output_contains(&format!("{DEPENDENT} off (needs {BUNDLE}) Fixture"));
     app.command(&format!("bundle:switch {BUNDLE} on"))
         .await
         .assert_successful();
