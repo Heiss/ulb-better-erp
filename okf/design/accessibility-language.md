@@ -28,10 +28,10 @@ the boards need.
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
-| DS-A11Y-01 | No axe violation (tags wcag2a/aa, wcag21a/aa, wcag22aa) on any page, light and dark, desktop and phone, menu and chat open | CI `shell.spec.ts`, `spaces.spec.ts`, `references.spec.ts`; scenarios after every step (PR 203); every page: #226 | AXE | all |
+| DS-A11Y-01 | No axe violation (tags wcag2a/aa, wcag21a/aa, wcag22aa) on any page, light and dark, desktop and phone, menu and chat open | CI `shell.spec.ts`, `spaces.spec.ts`, `references.spec.ts`; scenarios after every step (PR 203); every page: CI `design-walk.spec.ts` | AXE | all |
 | DS-A11Y-02 | Everything works by keyboard in DOM order; focus is visible and never covered by band, menu or chat (2.1.1, 2.4.3, 2.4.7, 2.4.11) | #227 | KLM, TS | sign-in, search |
 | DS-A11Y-03 | Targets ≥ 24 × 24 CSS px (2.5.8); every drag has a single-pointer and keyboard alternative (2.5.7) | #227; DS-BRD-02 | INP, KLM | board-wip-limit |
-| DS-A11Y-04 | Reflow at 320 CSS px and text zoom 200 % without loss (1.4.4, 1.4.10) | #226 | AXE | phone-ticket-glance |
+| DS-A11Y-04 | Reflow at 320 CSS px and text zoom 200 % without loss (1.4.4, 1.4.10) | CI `design-walk.spec.ts` (320 CSS px = 400 % zoom of 1280 px, covers 200 %) | AXE | phone-ticket-glance |
 | DS-A11Y-05 | Page language `de` on `<html>` | CI `tests/shell.rs`, `shell.spec.ts` | AXE | - |
 | DS-A11Y-06 | Landmarks: one `main`, `nav` "Hauptnavigation", `aside` "Chat", `search` form | CI axe default rules incl. `region` in `shell.spec.ts`; `spaces.spec.ts` (region "Räume") | L | all |
 | DS-A11Y-07 | Focus is never hidden: `outline-none`, `outline-hidden` or `outline-0` only with a `focus-visible:outline-*` partner in the same class list; focus is an outline, a `ring` (box shadow) only in addition, because forced-colours mode removes shadows (2.4.7) | CI `standards.test.ts`; forced colours in the browser: #239 | AXE, KLM | sign-in |

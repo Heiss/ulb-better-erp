@@ -222,8 +222,8 @@ pub fn check_views(views: &[(&str, &str)], bundles: &[&str]) -> Vec<RegistryErro
         let reserved = ["/api", "/mcp"]
             .iter()
             .any(|reserved| prefix_contains(reserved, prefix) || prefix_contains(prefix, reserved));
-        let shape = prefix.len() > 1
-            && prefix.starts_with('/')
+        // "/" alone fails on the trailing slash, so no length check is needed.
+        let shape = prefix.starts_with('/')
             && !prefix.ends_with('/')
             && prefix
                 .bytes()

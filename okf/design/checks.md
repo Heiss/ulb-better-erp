@@ -28,7 +28,7 @@ sources:
 | `e2e/tests/shell.spec.ts` (axe light + dark, geometry) | job E2E | DS-COL-04, DS-THM-01, DS-LAY-02/03, DS-NAV-01, DS-CHT-01/02, DS-A11Y-01/05/06 |
 | `e2e/tests/{spaces,references,sign-in,zone-band}.spec.ts`, `zone-band.v3.ts` | job E2E | DS-A11Y-01, DS-REF-01/02, DS-NAV-02, DS-V3-01 |
 | Scenarios + `e2e/ux-budgets.json` (PR 203) | job E2E, step "UX scenarios and budgets" | DS-FBK-02, metrics below |
-| planned #226 page walk (axe, reflow, theme) | job E2E | DS-COL-04, DS-THM-02, DS-A11Y-01, DS-A11Y-04, DS-LAY-04 |
+| `e2e/tests/design-walk.spec.ts` page walk (#226): every GET page route of `route:list`, signed out and in, light and dark, desktop and phone | job E2E | DS-COL-04, DS-THM-02, DS-A11Y-01, DS-A11Y-04, DS-LAY-04 |
 | planned #227 keyboard and pointer walk | job E2E | DS-A11Y-02/03, DS-CMP-04 (Escape, focus return), DS-CMP-06 |
 | planned #228 field errors linked | `npm test`, job E2E | DS-FRM-02 |
 | planned #229 JS and CSS size budget | job Frontend | DS-PERF-01 |

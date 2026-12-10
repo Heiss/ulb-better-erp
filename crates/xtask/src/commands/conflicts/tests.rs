@@ -109,6 +109,7 @@ fn age_ties_go_by_number_and_side_does_not_matter() {
     let conflicts = [conflict(8, 3, &["a.rs"])];
     assert_eq!(failures(8, &prs, &conflicts, &config(0, &[])).len(), 1);
     assert_eq!(failures(3, &prs, &conflicts, &config(0, &[])), Vec::<String>::new());
+    assert!(!is_older(&prs[0], &prs[0]), "a pull request is not older than itself");
 }
 
 #[test]

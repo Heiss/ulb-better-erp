@@ -89,8 +89,13 @@ fn reachable_v3<'a>(nodes: &BTreeMap<&'a str, &'a Value>, root: &'a str, v3: &BT
             let normal = list(dep, "dep_kinds")
                 .iter()
                 .any(|kind| kind.get("kind").is_none_or(Value::is_null));
+            // Two checks, not one condition: a crate seen before must never
+            // get a second parent, or the way back would run in a circle.
+            if !normal {
+                continue;
+            }
             let pkg = text(dep, "pkg");
-            if normal && seen.insert(pkg) {
+            if seen.insert(pkg) {
                 parent.insert(pkg, id);
                 queue.push_back(pkg);
             }

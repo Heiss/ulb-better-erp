@@ -291,8 +291,22 @@ fn query_input_turns_digits_into_numbers() {
 
 #[test]
 fn views_need_own_prefixes() {
-    let ok = [("tickets", "/tickets"), ("wiki", "/wiki/pages"), (CORE, "/admin")];
-    assert_eq!(check_views(&ok, &["tickets", "wiki"]), []);
+    let ok = [
+        ("tickets", "/tickets"),
+        ("wiki", "/wiki/pages"),
+        (CORE, "/admin"),
+        ("desk", "/service-desk-2/level_"),
+    ];
+    assert_eq!(
+        check_views(&ok, &["tickets", "wiki", "desk"]),
+        [RegistryError::InvalidPrefix(
+            "desk".into(),
+            "/service-desk-2/level_".into()
+        )],
+        "lower-case letters, digits, `-` and `/` only"
+    );
+    assert_eq!(check_views(&ok[..3], &["tickets", "wiki"]), []);
+    assert_eq!(check_views(&[("desk", "/service-desk-2/a1")], &["desk"]), []);
     for prefix in [
         "/",
         "tickets",
