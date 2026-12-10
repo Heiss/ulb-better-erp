@@ -98,6 +98,9 @@ inventory::collect!(Command);
 /// object, or `None` when the object belongs to no space.
 pub type SpaceFuture<'a> = Pin<Box<dyn Future<Output = laravel::Result<Option<u64>>> + Send + 'a>>;
 
+/// A hook that loads the object a call addresses and returns its space.
+pub type SpaceHook = for<'a> fn(&'a Call) -> SpaceFuture<'a>;
+
 /// How a bundle command finds the space whose switch decides (#205).
 #[derive(Debug, Clone, Copy)]
 pub enum SpaceOf {
@@ -108,7 +111,7 @@ pub enum SpaceOf {
     /// before the switch check and the command, so it answers `404` both
     /// for an unknown object and for one the caller may not see; otherwise
     /// the switch refusal would tell them it exists.
-    Object(for<'a> fn(&'a Call) -> SpaceFuture<'a>),
+    Object(SpaceHook),
     /// Touches no object of a space; only the instance switch counts. The
     /// start check refuses it for a command that takes an object id.
     Instance,
@@ -149,8 +152,9 @@ pub fn space_of(name: &str) -> Option<SpaceOf> {
 }
 
 /// A bundle's page routes, registered under the bundle's own prefix and
-/// switch: when the bundle is off for the instance (or the route's
-/// `{space_id}`), every route under the prefix answers `404`.
+/// switch: when the bundle is off for the instance, or for the space of
+/// the route (its `{space_id}`, or the space of the object a parameter
+/// addresses, #216), every route under the prefix answers `404`.
 #[derive(Debug)]
 pub struct Views {
     /// Bundle key.
@@ -159,6 +163,33 @@ pub struct Views {
     pub prefix: &'static str,
     /// Adds the routes (in the `web` group).
     pub routes: fn(&mut Router),
+    /// How each route parameter other than `{space_id}` finds the space
+    /// whose switch decides (#216): [`SpaceOf::Object`] for an object id,
+    /// [`SpaceOf::Instance`] for a parameter that addresses nothing in a
+    /// space. A route with `{space_id}` takes that space; one without
+    /// parameters only the instance switch. The core's views need none.
+    pub params: &'static [ViewParam],
+}
+
+/// One route parameter of a bundle's views and where its space comes from.
+#[derive(Debug, Clone, Copy)]
+pub struct ViewParam {
+    /// The parameter's name in the route, such as `ticket` of `{ticket}`.
+    pub name: &'static str,
+    /// [`SpaceOf::Object`] or [`SpaceOf::Instance`]; [`SpaceOf::Path`] is
+    /// only `{space_id}` itself and refused here.
+    pub space: SpaceOf,
+}
+
+impl Views {
+    /// How the parameter `name` finds its space, if declared.
+    #[must_use]
+    pub fn param(&self, name: &str) -> Option<SpaceOf> {
+        self.params
+            .iter()
+            .find(|param| param.name == name)
+            .map(|param| param.space)
+    }
 }
 
 inventory::collect!(Views);
@@ -310,8 +341,10 @@ pub fn check() -> Result<(), String> {
         .map(|declared| (declared.command, declared.space.source()))
         .collect();
     problems.extend(rules::check_spaces(&specs, &sources).iter().map(ToString::to_string));
-    let views: Vec<(&str, &str)> = views().iter().map(|views| (views.bundle, views.prefix)).collect();
-    problems.extend(rules::check_views(&views, &keys).iter().map(ToString::to_string));
+    let views: Vec<&'static Views> = views();
+    let prefixes: Vec<(&str, &str)> = views.iter().map(|views| (views.bundle, views.prefix)).collect();
+    problems.extend(rules::check_views(&prefixes, &keys).iter().map(ToString::to_string));
+    problems.extend(view_param_problems(&views));
     problems.extend(crate::references::problems(&keys));
     if problems.is_empty() {
         Ok(())
@@ -336,9 +369,43 @@ pub fn routes(route: &mut Router) {
     for views in views() {
         route
             .prefix(views.prefix)
-            .middleware(switches::require_bundle(views.bundle))
+            .middleware(switches::require_bundle(views))
             .group(views.routes);
     }
+}
+
+/// Problems of the declared view parameters (#216): the core declares
+/// none, a name is declared once, never as `{space_id}` and never as
+/// [`SpaceOf::Path`]. That every parameter of a bundle's routes is declared
+/// is checked by the middleware on each request (`500`, fail closed) and
+/// for every route by `tests/registry.rs`.
+fn view_param_problems(views: &[&'static Views]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for views in views {
+        for (index, param) in views.params.iter().enumerate() {
+            let at = format!(
+                "views `{}` of bundle `{}`: parameter `{}`",
+                views.prefix, views.bundle, param.name
+            );
+            if views.bundle == rules::CORE {
+                problems.push(format!("{at}: the core's views have no switch and declare no space"));
+            } else if param.name == rules::SPACE {
+                problems.push(format!(
+                    "{at}: `{{{}}}` is the space itself, not declared",
+                    rules::SPACE
+                ));
+            } else if matches!(param.space, SpaceOf::Path) {
+                problems.push(format!(
+                    "{at}: only `{{{}}}` takes the space from the path",
+                    rules::SPACE
+                ));
+            }
+            if views.params[..index].iter().any(|earlier| earlier.name == param.name) {
+                problems.push(format!("{at}: declared twice"));
+            }
+        }
+    }
+    problems
 }
 
 /// Runs a command for `user`: refuses (`403`) a command other than `GET`
@@ -393,4 +460,89 @@ pub fn read_only(command: &Command) -> laravel::Error {
 /// The refusal for a switched-off bundle; tests compare against its text.
 pub fn switched_off(bundle: &str) -> laravel::Error {
     laravel::abort_with(403, format!("bundle `{bundle}` is switched off"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Call, SpaceFuture, SpaceOf, ViewParam, Views, view_param_problems};
+
+    fn hook(_call: &Call) -> SpaceFuture<'_> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn views(bundle: &'static str, params: &'static [ViewParam]) -> &'static Views {
+        Box::leak(Box::new(Views {
+            bundle,
+            prefix: "/fixture",
+            routes: |_| {},
+            params,
+        }))
+    }
+
+    #[test]
+    fn view_parameters_are_declared_once_and_never_as_the_space() {
+        let good = views(
+            "fixture",
+            &[
+                ViewParam {
+                    name: "note",
+                    space: SpaceOf::Object(hook),
+                },
+                ViewParam {
+                    name: "tag",
+                    space: SpaceOf::Instance,
+                },
+            ],
+        );
+        assert_eq!(view_param_problems(&[good]), Vec::<String>::new());
+        assert!(matches!(good.param("note"), Some(SpaceOf::Object(_))));
+        assert!(matches!(good.param("tag"), Some(SpaceOf::Instance)));
+        assert!(good.param("other").is_none());
+        let bad = [
+            views(
+                "core",
+                &[ViewParam {
+                    name: "note",
+                    space: SpaceOf::Instance,
+                }],
+            ),
+            views(
+                "fixture",
+                &[ViewParam {
+                    name: "space_id",
+                    space: SpaceOf::Instance,
+                }],
+            ),
+            views(
+                "fixture",
+                &[ViewParam {
+                    name: "note",
+                    space: SpaceOf::Path,
+                }],
+            ),
+            views(
+                "fixture",
+                &[
+                    ViewParam {
+                        name: "note",
+                        space: SpaceOf::Instance,
+                    },
+                    ViewParam {
+                        name: "note",
+                        space: SpaceOf::Object(hook),
+                    },
+                ],
+            ),
+        ];
+        let problems = view_param_problems(&bad);
+        assert_eq!(problems.len(), 4, "{problems:?}");
+        for (problem, expected) in problems.iter().zip([
+            "the core's views have no switch",
+            "is the space itself",
+            "only `{space_id}` takes the space from the path",
+            "declared twice",
+        ]) {
+            assert!(problem.contains(expected), "{problem}");
+        }
+    }
 }

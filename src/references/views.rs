@@ -26,6 +26,7 @@ inventory::submit! {
                 route.delete("/{reference}/links/{to}", destroy);
             });
         },
+        params: &[],
     }
 }
 

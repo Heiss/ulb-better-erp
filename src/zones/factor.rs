@@ -38,7 +38,7 @@ pub struct ZoneSecondFactor {
 }
 
 inventory::submit! {
-    Views { bundle: "core", prefix: "/zone", routes }
+    Views { bundle: "core", prefix: "/zone", routes, params: &[] }
 }
 
 /// The factor's page and form; none in zone N.

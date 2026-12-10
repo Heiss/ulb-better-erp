@@ -6,7 +6,7 @@
 
 use app::models::User;
 use app::registry::{
-    self, BundleEntry, Call, Command, CommandFuture, CommandSpace, Method, SpaceFuture, SpaceOf, Views,
+    self, BundleEntry, Call, Command, CommandFuture, CommandSpace, Method, SpaceFuture, SpaceOf, ViewParam, Views,
 };
 use laravel::testing::prelude::*;
 use serde::Deserialize;
@@ -120,7 +120,15 @@ inventory::submit! {
         routes: |route| {
             route.get("/", async || "notes");
             route.get("/spaces/{space_id}", async || "space notes");
+            route.get("/notes/{note}", async || "one note");
+            route.get("/tags/{tag}", async || "one tag");
         },
+        // #216: a note's view finds its space by the note, a tag lies in
+        // no space.
+        params: &[
+            ViewParam { name: "note", space: SpaceOf::Object(note_space) },
+            ViewParam { name: "tag", space: SpaceOf::Instance },
+        ],
     }
 }
 
@@ -469,6 +477,77 @@ async fn a_space_switch_blocks_only_that_space(app: Application) {
         .assert_ok()
         .assert_see("space notes");
     app.get("/demo-notes").acting_as(&user).await.assert_ok();
+}
+
+/// #216: a view that addresses an object by its own id, without
+/// `{space_id}`, obeys the switch of the object's space, as commands do.
+#[laravel::test]
+async fn a_space_switch_blocks_views_of_objects_of_that_space(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    app.get("/demo-notes/notes/701")
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.get("/demo-notes/notes/801")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see("one note");
+    app.get("/demo-notes/notes/1").acting_as(&user).await.assert_ok();
+    app.get("/demo-notes/notes/404")
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.get("/demo-notes/tags/701").acting_as(&user).await.assert_ok();
+    // A guest is sent to sign in before the hook runs; nothing tells them
+    // whether note 701 exists.
+    app.get("/demo-notes/notes/701").await.assert_redirect_to("/login");
+    app.get("/demo-notes/notes/801").await.assert_redirect_to("/login");
+    registry::set_switch(BUNDLE, 7, true).await.unwrap();
+    app.get("/demo-notes/notes/701").acting_as(&user).await.assert_ok();
+    registry::set_switch(BUNDLE, 0, false).await.unwrap();
+    app.get("/demo-notes/notes/1").acting_as(&user).await.assert_not_found();
+    app.get("/demo-notes/tags/1").acting_as(&user).await.assert_not_found();
+}
+
+/// #216, generic over every bundle: each parameter of each view route is
+/// `{space_id}` or declared in the bundle's `Views::params`, and at most
+/// one object parameter stands without `{space_id}`. Otherwise the view
+/// would answer `500` (the middleware fails closed).
+#[laravel::test]
+async fn every_view_parameter_of_a_bundle_declares_its_space(app: Application) {
+    let mut seen = 0;
+    for views in registry::views()
+        .into_iter()
+        .filter(|views| views.bundle != ulb_core::registry::CORE)
+    {
+        for route in app
+            .routes()
+            .iter()
+            .filter(|route| ulb_core::registry::prefix_contains(views.prefix, &route.uri))
+        {
+            let params = ulb_core::registry::path_params(&route.uri);
+            let mut objects = 0;
+            for param in &params {
+                if *param == ulb_core::registry::SPACE {
+                    continue;
+                }
+                match views.param(param) {
+                    Some(SpaceOf::Object(_)) => objects += 1,
+                    Some(SpaceOf::Instance) => {}
+                    Some(SpaceOf::Path) | None => panic!("{}: `{{{param}}}` declares no space", route.uri),
+                }
+                seen += 1;
+            }
+            assert!(
+                objects <= 1 || params.contains(&ulb_core::registry::SPACE),
+                "{}: two object parameters and no `{{space_id}}`",
+                route.uri
+            );
+        }
+    }
+    assert!(seen >= 2, "the fixture's object and instance parameters are walked");
 }
 
 /// #205: a command that addresses an object by its own id, without

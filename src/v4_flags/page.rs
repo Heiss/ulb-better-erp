@@ -25,6 +25,7 @@ inventory::submit! {
                 route.post("/{reference}/lower", lower_to);
             });
         },
+        params: &[],
     }
 }
 
