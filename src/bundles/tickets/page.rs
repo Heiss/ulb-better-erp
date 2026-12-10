@@ -90,8 +90,19 @@ async fn show(
 ) -> laravel::Result<Page> {
     let (ticket, role) = visible_ticket(user.id, id_param(&params, "ticket_id")?).await?;
     let view = detail(user.id, &ticket, role).await?;
+    // The team's tools (#50): text blocks of the space and the statuses.
+    let text_blocks = if role == super::Role::Team {
+        super::text_blocks::titles(ticket.space_id).await?
+    } else {
+        Vec::new()
+    };
     Ok(inertia::render(
         "tickets/Show",
-        props! { ticket => view, limits => limits() },
+        props! {
+            ticket => view,
+            limits => limits(),
+            text_blocks => text_blocks,
+            statuses => ulb_bundle_tickets::handling::status_values(),
+        },
     ))
 }

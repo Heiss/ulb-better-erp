@@ -13,14 +13,17 @@
 mod artifact;
 mod classes;
 mod commands;
+mod handling;
 mod models;
 mod page;
+mod text_blocks;
 
 use laravel::model::create;
 use serde_json::{Value, json};
 use ulb_bundle_tickets::rules::{self, Entry, Side, TicketError};
 
-pub use models::{Ticket, TicketDesk, TicketEntry};
+pub use handling::set_sla_deadline;
+pub use models::{Ticket, TicketDesk, TicketEntry, TicketTextBlock};
 
 use crate::models::User;
 use crate::registry::BundleEntry;
@@ -125,7 +128,8 @@ pub async fn open_ticket(
         ticket_id: ticket.id,
         side: Side::Requester.as_str(),
         author_id: requester_id,
-        body: body
+        body: body,
+        internal: false
     })
     .await?;
     Ok(ticket)
@@ -205,6 +209,7 @@ async fn summaries(tickets: Vec<Ticket>) -> laravel::Result<Vec<Value>> {
 }
 
 fn summary(ticket: &Ticket, names: &[(u64, String)]) -> Value {
+    let (deadline, overdue) = handling::deadline_view(ticket);
     json!({
         "id": ticket.id,
         "ref": rules::ticket_id(ticket.id),
@@ -218,6 +223,8 @@ fn summary(ticket: &Ticket, names: &[(u64, String)]) -> Value {
             "email": ticket.requester_email,
         },
         "created_at": ticket.created_at.to_string(),
+        "deadline": deadline,
+        "overdue": overdue,
     })
 }
 
@@ -270,6 +277,7 @@ pub async fn own_page(user_id: u64, limit: usize, before: Option<u64>) -> larave
             .await?
     };
     for ticket in page["tickets"].as_array_mut().into_iter().flatten() {
+        handling::hide_deadline(ticket);
         let desk = desks
             .iter()
             .find(|desk| Some(desk.space_id) == ticket["space_id"].as_u64());
@@ -280,7 +288,8 @@ pub async fn own_page(user_id: u64, limit: usize, before: Option<u64>) -> larave
 
 /// The ticket with its entries, oldest first, as `user_id` may read it:
 /// team authors stay hidden from who may not see the persons of the
-/// space's team (RCH-02).
+/// space's team (RCH-02); internal notes and the deadline are the team's
+/// only (#50).
 ///
 /// # Errors
 ///
@@ -296,12 +305,14 @@ pub async fn detail(user_id: u64, ticket: &Ticket, role: Role) -> laravel::Resul
     let names = names(ids).await?;
     let mut entries: Vec<Entry> = rows
         .into_iter()
+        .filter(|row| handling::reads(role, row))
         .map(|row| Entry {
             id: row.id,
             side: Side::parse(&row.side),
             author_id: row.author_id,
             author: name_of(&names, row.author_id),
             body: row.body,
+            internal: row.internal,
             at: row.created_at.to_string(),
         })
         .collect();
@@ -318,6 +329,9 @@ pub async fn detail(user_id: u64, ticket: &Ticket, role: Role) -> laravel::Resul
         Role::Team => "team",
         Role::Requester => "requester",
     });
+    if role == Role::Requester {
+        handling::hide_deadline(&mut view);
+    }
     view["entries"] = crate::registry::to_json(entries)?;
     Ok(view)
 }
@@ -333,7 +347,8 @@ pub async fn add_entry(ticket: &Ticket, side: Side, author_id: u64, body: &str) 
         ticket_id: ticket.id,
         side: side.as_str(),
         author_id: Some(author_id),
-        body: body
+        body: body,
+        internal: false
     })
     .await
 }

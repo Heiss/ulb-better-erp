@@ -4,7 +4,9 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
-import { entryPath, send, textOf } from '../../tickets/api';
+import { entryPath, send } from '../../tickets/api';
+import { insertText, notePath, renderPath } from '../../tickets/handling';
+import TeamTools, { statusLabel, type Deadline } from '../../tickets/TeamTools';
 import { ActionButton, TextArea } from '../../ui/controls';
 
 interface Entry {
@@ -13,6 +15,7 @@ interface Entry {
     author_id: number | null;
     author: string | null;
     body: string;
+    internal: boolean;
     at: string;
 }
 
@@ -24,9 +27,15 @@ interface Props {
         status: string;
         desk: string | null;
         requester: { name: string | null; email: string | null };
+        role: 'team' | 'requester';
+        deadline?: Deadline | null;
+        overdue?: boolean;
         entries: Entry[];
     };
     limits: { body: number };
+    /** The space's text blocks, for the team only (#50). */
+    text_blocks: { id: number; title: string }[];
+    statuses: string[];
 }
 
 function authorOf(entry: Entry, ticket: Props['ticket']): string {
@@ -36,24 +45,41 @@ function authorOf(entry: Entry, ticket: Props['ticket']): string {
 }
 
 /** One ticket with its entries and the answer field (TKT-01..03, #49). */
-export default function Show({ ticket, limits }: Props) {
+export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [text, setText] = useState('');
+    const [asNote, setAsNote] = useState(false);
+    const team = ticket.role === 'team';
 
     async function reply(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const element = event.currentTarget;
-        const form = new FormData(element);
         setBusy(true);
         setError(null);
         try {
-            await send('POST', entryPath(ticket.id), { body: textOf(form, 'body') });
-            element.reset();
+            await send('POST', asNote ? notePath(ticket.id) : entryPath(ticket.id), { body: text });
+            setText('');
             router.reload();
         } catch (failure) {
             setError(t('tickets.failed', { message: (failure as Error).message }));
         }
         setBusy(false);
+    }
+
+    async function insert(blockId: number) {
+        setError(null);
+        try {
+            const response = await fetch(renderPath(ticket.id, blockId), {
+                headers: { accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            const answer = (await response.json()) as { text?: string; message?: string };
+            if (!response.ok || typeof answer.text !== 'string')
+                throw new Error(answer.message ?? `HTTP ${response.status}`);
+            setText((current) => insertText(current, answer.text as string));
+        } catch (failure) {
+            setError(t('tickets.failed', { message: (failure as Error).message }));
+        }
     }
 
     return (
@@ -65,20 +91,36 @@ export default function Show({ ticket, limits }: Props) {
                     {ticket.requester.name ?? ticket.requester.email ?? t('tickets.unknownRequester')}
                 </span>
                 <span>
-                    {t('tickets.status')}: {ticket.status === 'new' ? t('tickets.statusNew') : ticket.status}
+                    {t('tickets.status')}: {statusLabel(ticket.status)}
                 </span>
             </p>
+            {team && (
+                <TeamTools
+                    ticketId={ticket.id}
+                    status={ticket.status}
+                    statuses={statuses}
+                    deadline={ticket.deadline ?? null}
+                    overdue={ticket.overdue ?? false}
+                />
+            )}
             <ol aria-label={ticket.ref} className="mb-6 flex flex-col gap-3">
                 {ticket.entries.map((entry) => (
                     <li
                         key={entry.id}
                         className={`rounded-md border p-3 ${
-                            entry.side === 'team'
-                                ? 'border-sky-300 dark:border-sky-700'
-                                : 'border-zinc-300 dark:border-zinc-700'
+                            entry.internal
+                                ? 'border-dashed border-amber-500 bg-amber-50 dark:border-amber-500 dark:bg-amber-950'
+                                : entry.side === 'team'
+                                  ? 'border-sky-300 dark:border-sky-700'
+                                  : 'border-zinc-300 dark:border-zinc-700'
                         }`}
                     >
                         <p className="mb-1 flex flex-wrap gap-3 text-sm text-zinc-600 dark:text-zinc-400">
+                            {entry.internal && (
+                                <span className="font-medium text-amber-800 dark:text-amber-200">
+                                    {t('ticketHandling.internal')}
+                                </span>
+                            )}
                             <span className="font-medium">{authorOf(entry, ticket)}</span>
                             <span>{new Date(entry.at).toLocaleString('de-DE')}</span>
                         </p>
@@ -87,13 +129,41 @@ export default function Show({ ticket, limits }: Props) {
                 ))}
             </ol>
             <form onSubmit={(event) => void reply(event)} className="flex max-w-2xl flex-col gap-3">
+                {team && text_blocks.length > 0 && (
+                    <div role="group" aria-label={t('ticketHandling.textBlocks')} className="flex flex-wrap gap-2">
+                        <span className="text-sm">{t('ticketHandling.textBlocks')}:</span>
+                        {text_blocks.map((block) => (
+                            <ActionButton
+                                key={block.id}
+                                uiId={`tickets.text-block:${block.id}`}
+                                label={t('ticketHandling.insert', { title: block.title })}
+                                onPress={() => void insert(block.id)}
+                                className="rounded-md border border-zinc-400 px-2 py-1 text-sm"
+                            >
+                                {block.title}
+                            </ActionButton>
+                        ))}
+                    </div>
+                )}
+                {team && (
+                    <ActionButton
+                        uiId="tickets.as-note"
+                        label={t('ticketHandling.asNote')}
+                        checked={asNote}
+                        onPress={() => setAsNote(!asNote)}
+                        title={t('ticketHandling.internalHint')}
+                        className="self-start rounded-md border border-zinc-400 px-3 py-1 aria-checked:bg-amber-100 dark:aria-checked:bg-amber-900"
+                    />
+                )}
                 <label className="block text-sm">
-                    {t('tickets.reply')}
+                    {asNote ? t('ticketHandling.internal') : t('tickets.reply')}
                     <TextArea
                         uiId="tickets.reply"
-                        label={t('tickets.reply')}
+                        label={asNote ? t('ticketHandling.internal') : t('tickets.reply')}
                         labelled
                         name="body"
+                        value={text}
+                        onChange={(event) => setText(event.target.value)}
                         maxLength={limits.body}
                         rows={4}
                         required
@@ -107,7 +177,7 @@ export default function Show({ ticket, limits }: Props) {
                 )}
                 <ActionButton
                     uiId="tickets.send-reply"
-                    label={t('tickets.sendReply')}
+                    label={asNote ? t('ticketHandling.sendNote') : t('tickets.sendReply')}
                     type="submit"
                     disabledReason={busy ? t('ui.busy') : null}
                     className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"

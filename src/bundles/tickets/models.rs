@@ -24,18 +24,36 @@ pub struct Ticket {
     pub subject: String,
     pub channel: String,
     pub status: String,
+    /// Deadline computed by the SLA (#50).
+    pub sla_due_at: Option<Timestamp>,
+    /// Deadline set by hand by the team; wins over the SLA's (#50).
+    pub manual_due_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 /// One entry of a ticket: the request, an answer of the requester or of
-/// the service team.
+/// the service team, or an internal note of the team (#50).
 #[model(table = "ticket_entries")]
 pub struct TicketEntry {
     pub id: u64,
     pub ticket_id: u64,
     pub side: String,
     pub author_id: Option<u64>,
+    pub body: String,
+    /// An internal note: never shown or sent to the requester (#50).
+    pub internal: bool,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// A text block of a space's team (#50): a prepared answer with
+/// placeholders.
+#[model(table = "ticket_text_blocks")]
+pub struct TicketTextBlock {
+    pub id: u64,
+    pub space_id: u64,
+    pub title: String,
     pub body: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
