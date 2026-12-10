@@ -5,10 +5,8 @@
 //! crate's contract tests use: no live GitLab in CI. The server answers
 //! `401` to any request without the token of the token file.
 
-use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::net::TcpListener;
+use std::sync::OnceLock;
 
 use app::bundles::gitlab_sync::models::GitLabGroupLink;
 use app::models::User;
@@ -20,121 +18,9 @@ use serde_json::Value;
 
 mod admission;
 mod doors;
+mod fake_gitlab;
 
-/// Request targets and the token each came with.
-type Seen = Arc<Mutex<Vec<(String, Option<String>)>>>;
-
-/// A fake GitLab: recorded answers by request target, and the targets and
-/// tokens it was asked with.
-struct FakeGitLab {
-    url: String,
-    token_file: String,
-    token: String,
-    seen: Seen,
-}
-
-type Answers = BTreeMap<String, (u16, Option<String>, Value)>;
-
-fn cassette(name: &str) -> Answers {
-    let path = format!("crates/bundles/gitlab-sync/recorded/{name}.json");
-    let text = std::fs::read_to_string(&path).expect("cassette");
-    let cassette: Value = serde_json::from_str(&text).expect("cassette json");
-    cassette["interactions"]
-        .as_array()
-        .expect("interactions")
-        .iter()
-        .map(|interaction| {
-            let next = interaction["next_page"].as_str().map(str::to_owned);
-            (
-                interaction["target"].as_str().expect("target").to_owned(),
-                (
-                    u16::try_from(interaction["status"].as_u64().expect("status")).expect("status"),
-                    next,
-                    interaction["body"].clone(),
-                ),
-            )
-        })
-        .collect()
-}
-
-/// The token of a test run, made at run time (no token literal in the repository).
-fn test_token() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.subsec_nanos())
-        .unwrap_or_default();
-    format!("test-{}-{nanos:09}-gitlab-sync", std::process::id())
-}
-
-fn answer(stream: &mut TcpStream, answers: &Answers, token: &str, seen: &Mutex<Vec<(String, Option<String>)>>) {
-    let mut reader = BufReader::new(stream.try_clone().expect("clone"));
-    let mut line = String::new();
-    if reader.read_line(&mut line).is_err() {
-        return;
-    }
-    let target = line.split_whitespace().nth(1).unwrap_or_default().to_owned();
-    let mut given = None;
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
-            break;
-        }
-        if let Some((name, value)) = header.split_once(':')
-            && name.eq_ignore_ascii_case("private-token")
-        {
-            given = Some(value.trim().to_owned());
-        }
-    }
-    if let Ok(mut seen) = seen.lock() {
-        seen.push((target.clone(), given.clone()));
-    }
-    let unauthorized = (401, None, json!({ "message": "401 Unauthorized" }));
-    let missing = (404, None, json!({ "message": "404 Not Found" }));
-    let (status, next, body) = if given.as_deref() == Some(token) {
-        answers.get(&target).cloned().unwrap_or(missing)
-    } else {
-        unauthorized
-    };
-    let body = body.to_string();
-    let next = next.map(|page| format!("x-next-page: {page}\r\n")).unwrap_or_default();
-    let head = format!(
-        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n{next}content-length: {}\r\nconnection: close\r\n\r\n",
-        body.len()
-    );
-    let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(body.as_bytes());
-}
-
-impl FakeGitLab {
-    fn start(name: &str) -> Self {
-        let answers = cassette(name);
-        let token = test_token();
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let url = format!("http://{}", listener.local_addr().expect("addr"));
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let (thread_seen, thread_token) = (Arc::clone(&seen), token.clone());
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                answer(&mut stream, &answers, &thread_token, &thread_seen);
-            }
-        });
-        let token_file = std::env::temp_dir()
-            .join(format!("ulb-gitlab-{}-{name}", std::process::id()))
-            .to_string_lossy()
-            .into_owned();
-        std::fs::write(&token_file, format!("{token}\n")).expect("token file");
-        Self {
-            url,
-            token_file,
-            token,
-            seen,
-        }
-    }
-
-    fn seen(&self) -> Vec<(String, Option<String>)> {
-        self.seen.lock().map(|seen| seen.clone()).unwrap_or_default()
-    }
-}
+use fake_gitlab::{FakeGitLab, test_token};
 
 fn healthy() -> &'static FakeGitLab {
     static SERVER: OnceLock<FakeGitLab> = OnceLock::new();
@@ -147,11 +33,7 @@ fn community() -> &'static FakeGitLab {
 }
 
 fn with_gitlab(server: &FakeGitLab) -> Application {
-    app::testing::configure()
-        .with_env("GITLAB_URL", &server.url)
-        .with_env("GITLAB_TOKEN_FILE", &server.token_file)
-        .with_env("GITLAB_ROOT_GROUP", "ulb/it")
-        .create()
+    server.app()
 }
 
 fn with_healthy_gitlab() -> Application {
@@ -277,11 +159,11 @@ async fn a_healthy_gitlab_shows_version_and_edition_never_the_token(app: Applica
     let seen = server.seen();
     assert!(
         seen.iter()
-            .any(|(target, token)| target == "/api/v4/metadata" && token.as_deref() == Some(server.token.as_str())),
+            .any(|seen| seen.key == "GET /api/v4/metadata" && seen.token.as_deref() == Some(server.token.as_str())),
         "the request carries the token of the file"
     );
     assert!(
-        seen.iter().all(|(_, token)| token.is_some()),
+        seen.iter().all(|seen| seen.token.is_some()),
         "every request carries a token"
     );
     app.command("gitlab:health")

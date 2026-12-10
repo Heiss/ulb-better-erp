@@ -1,4 +1,4 @@
-//! The HTTP transport to GitLab (#18): `GET` with the token in the header
+//! The HTTP transport to GitLab (#18, #19): requests with the token in the header
 //! `PRIVATE-TOKEN`, JSON accepted, no redirect followed (one would carry
 //! the token elsewhere), a short timeout so a hanging GitLab does not hold
 //! a request of the platform.
@@ -6,7 +6,7 @@
 use laravel::http::client::{self, reqwest};
 use laravel::time::ToSpan;
 use serde_json::Value;
-use ulb_bundle_gitlab_sync::api::{Request, Response, Transport};
+use ulb_bundle_gitlab_sync::api::{Method, Request, Response, Transport};
 
 /// Seconds one request to GitLab may take.
 pub const TIMEOUT_SECONDS: i64 = 10;
@@ -37,11 +37,21 @@ impl Http {
 }
 
 impl Transport for Http {
-    fn get(&self, request: &Request) -> impl Future<Output = Result<Response, String>> + Send {
+    fn send(&self, request: &Request) -> impl Future<Output = Result<Response, String>> + Send {
         let url = request.url(&self.base);
         let token = self.token.clone();
+        let (method, body) = (request.method, request.body.clone());
         async move {
-            let response = client::get(url)
+            let pending = match method {
+                Method::Get => client::get(url),
+                Method::Post => client::post(url),
+                Method::Put => client::put(url),
+            };
+            let pending = match body {
+                Some(body) => pending.json(body),
+                None => pending,
+            };
+            let response = pending
                 .configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()))
                 .header("PRIVATE-TOKEN", &token)
                 .header("accept", "application/json")

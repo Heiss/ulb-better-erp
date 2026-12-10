@@ -1,8 +1,8 @@
 //! The requests the platform sends to GitLab's REST API v4, and how their
-//! answers are read. Only `GET` in #18: the platform reads the structure
-//! and the instance; writes come with the work items (#19) through the
-//! outbox. The [`Transport`] sends a request; the application's transport
-//! speaks HTTP with the token, the tests replay recorded answers.
+//! answers are read. Reads (`GET`) for the structure and the instance
+//! (#18); writes (`POST`, `PUT`) of work items (#19) are sent only by the
+//! outbox's handlers. The [`Transport`] sends a request; the application's
+//! transport speaks HTTP with the token, the tests replay recorded answers.
 
 use std::future::Future;
 
@@ -17,34 +17,81 @@ pub const PER_PAGE: u32 = 100;
 /// read for minutes.
 pub const MAX_PAGES: u32 = 100;
 
-/// One `GET` below `/api/v4`.
+/// HTTP method of a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    /// Reads.
+    Get,
+    /// Creates.
+    Post,
+    /// Changes.
+    Put,
+}
+
+impl Method {
+    /// Upper-case name, as HTTP writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Get => "GET",
+            Self::Post => "POST",
+            Self::Put => "PUT",
+        }
+    }
+}
+
+/// One request below `/api/v4`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
+    /// The method.
+    pub method: Method,
     /// Path below `/api/v4`, such as `/metadata`.
     pub path: String,
     /// Query parameters, in this order.
     pub query: Vec<(&'static str, String)>,
+    /// JSON body of a write.
+    pub body: Option<Value>,
 }
 
 impl Request {
-    /// A request without query parameters.
+    /// A `GET` without query parameters.
     #[must_use]
     pub fn new(path: impl Into<String>) -> Self {
         Self {
+            method: Method::Get,
             path: path.into(),
             query: Vec::new(),
+            body: None,
         }
     }
 
+    /// A write with a JSON body.
+    #[must_use]
+    pub fn write(method: Method, path: impl Into<String>, body: Value) -> Self {
+        Self {
+            method,
+            path: path.into(),
+            query: Vec::new(),
+            body: Some(body),
+        }
+    }
+
+    /// Method and target, such as `GET /api/v4/metadata`: how recorded
+    /// answers are found.
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{} {}", self.method.as_str(), self.target())
+    }
+
     /// Path and query below the instance's base URL, such as
-    /// `/api/v4/groups/7/projects?per_page=100&page=1`. The query values
-    /// are numbers and `true`/`false`, so they need no encoding.
+    /// `/api/v4/groups/7/projects?per_page=100&page=1`. Query values are
+    /// percent-encoded ([`encode_value`]).
     #[must_use]
     pub fn target(&self) -> String {
         let query: Vec<String> = self
             .query
             .iter()
-            .map(|(name, value)| format!("{name}={value}"))
+            .map(|(name, value)| format!("{name}={}", encode_value(value)))
             .collect();
         if query.is_empty() {
             format!("/api/v4{}", self.path)
@@ -65,10 +112,7 @@ impl Request {
         let mut query = self.query.clone();
         query.push(("per_page", PER_PAGE.to_string()));
         query.push(("page", page.to_string()));
-        Self {
-            path: self.path.clone(),
-            query,
-        }
+        Self { query, ..self.clone() }
     }
 }
 
@@ -96,11 +140,11 @@ pub fn descendant_groups(id: u64) -> Request {
 #[must_use]
 pub fn projects(id: u64) -> Request {
     Request {
-        path: format!("/groups/{id}/projects"),
         query: vec![
             ("include_subgroups", "true".to_owned()),
             ("archived", "false".to_owned()),
         ],
+        ..Request::new(format!("/groups/{id}/projects"))
     }
 }
 
@@ -109,6 +153,22 @@ pub fn projects(id: u64) -> Request {
 #[must_use]
 pub fn encode_path(path: &str) -> String {
     path.replace('/', "%2F")
+}
+
+/// A query value with every byte but the unreserved ones of RFC 3986
+/// percent-encoded, such as a time stamp's `:` and `+`.
+#[must_use]
+pub fn encode_value(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
 }
 
 /// GitLab's answer to one request.
@@ -163,8 +223,8 @@ impl std::fmt::Display for Failure {
 
 /// Sends one request to GitLab.
 pub trait Transport: Sync {
-    /// `GET` of `request`; `Err` only when no answer came.
-    fn get(&self, request: &Request) -> impl Future<Output = Result<Response, String>> + Send;
+    /// Sends `request`; `Err` only when no answer came.
+    fn send(&self, request: &Request) -> impl Future<Output = Result<Response, String>> + Send;
 }
 
 /// The body of a successful answer.
@@ -196,7 +256,7 @@ pub fn parse<T: DeserializeOwned>(request: &Request, body: Value) -> Result<T, F
 ///
 /// When no answer came, the status is no success, or the body is no `T`.
 pub async fn fetch<T: DeserializeOwned>(transport: &impl Transport, request: &Request) -> Result<T, Failure> {
-    let response = transport.get(request).await.map_err(Failure::Unreachable)?;
+    let response = transport.send(request).await.map_err(Failure::Unreachable)?;
     parse(request, success(request, response)?)
 }
 
@@ -213,7 +273,7 @@ pub async fn fetch_all<T: DeserializeOwned>(transport: &impl Transport, request:
             return Err(Failure::TooLong(request.path.clone()));
         }
         let paged = request.page(page);
-        let response = transport.get(&paged).await.map_err(Failure::Unreachable)?;
+        let response = transport.send(&paged).await.map_err(Failure::Unreachable)?;
         let next = response.next_page;
         let batch: Vec<T> = parse(&paged, success(&paged, response)?)?;
         items.extend(batch);
@@ -229,6 +289,22 @@ mod tests {
     use super::*;
     use crate::recorded::{Recorded, block_on};
     use serde_json::json;
+
+    #[test]
+    fn methods_and_query_values_are_written_as_http_wants_them() {
+        assert_eq!(Method::Get.as_str(), "GET");
+        assert_eq!(Method::Put.as_str(), "PUT");
+        assert_eq!(Method::Post.as_str(), "POST");
+        assert_eq!(metadata().key(), "GET /api/v4/metadata");
+        let write = Request::write(Method::Put, "/projects/1/issues/2", json!({ "title": "x" }));
+        assert_eq!(write.key(), "PUT /api/v4/projects/1/issues/2");
+        assert_eq!(write.body, Some(json!({ "title": "x" })));
+        assert_eq!(
+            encode_value("2026-12-10T08:15:30.123+01:00"),
+            "2026-12-10T08%3A15%3A30.123%2B01%3A00"
+        );
+        assert_eq!(encode_value("ulb:WI-7 a~b_c"), "ulb%3AWI-7%20a~b_c");
+    }
 
     #[test]
     fn requests_are_built_as_gitlab_documents_them() {
@@ -315,8 +391,8 @@ mod tests {
         assert_eq!(
             recorded.seen(),
             vec![
-                "/api/v4/groups/10/projects?include_subgroups=true&archived=false&per_page=100&page=1",
-                "/api/v4/groups/10/projects?include_subgroups=true&archived=false&per_page=100&page=2",
+                "GET /api/v4/groups/10/projects?include_subgroups=true&archived=false&per_page=100&page=1",
+                "GET /api/v4/groups/10/projects?include_subgroups=true&archived=false&per_page=100&page=2",
             ]
         );
     }
@@ -324,7 +400,7 @@ mod tests {
     #[test]
     fn a_page_that_points_back_ends_the_list() {
         let recorded = Recorded::new(vec![(
-            "/api/v4/groups/1/descendant_groups?per_page=100&page=1",
+            "GET /api/v4/groups/1/descendant_groups?per_page=100&page=1",
             Response {
                 status: 200,
                 next_page: Some(1),
@@ -341,7 +417,7 @@ mod tests {
         let pages: Vec<(String, Response)> = (1..=MAX_PAGES + 1)
             .map(|page| {
                 (
-                    format!("/api/v4/groups/1/descendant_groups?per_page=100&page={page}"),
+                    format!("GET /api/v4/groups/1/descendant_groups?per_page=100&page={page}"),
                     Response {
                         status: 200,
                         next_page: Some(page + 1),
@@ -359,7 +435,7 @@ mod tests {
     #[test]
     fn bodies_of_another_shape_and_lost_answers_fail() {
         let recorded = Recorded::new(vec![(
-            "/api/v4/groups/1/descendant_groups?per_page=100&page=1",
+            "GET /api/v4/groups/1/descendant_groups?per_page=100&page=1",
             Response {
                 status: 200,
                 next_page: None,

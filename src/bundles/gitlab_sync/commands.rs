@@ -20,7 +20,7 @@ use crate::org::load_tree;
 use crate::registry::{Call, Command, CommandFuture, CommandSpace, Method, SpaceFuture, SpaceOf, to_json};
 
 /// `403` unless `user` holds [`MANAGE`] on the root unit.
-async fn require_manage(user: &User) -> laravel::Result<()> {
+pub async fn require_manage(user: &User) -> laravel::Result<()> {
     let tree = load_tree().await?;
     let root = tree
         .root()
@@ -36,6 +36,15 @@ async fn stored() -> laravel::Result<Vec<GitLabGroupLink>> {
     GitLabGroupLink::query().order_by(GitLabGroupLink::id).get().await
 }
 
+/// Every stored link as the structure's rules take it.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn stored_links() -> laravel::Result<Vec<Link>> {
+    Ok(links(&stored().await?))
+}
+
 fn links(rows: &[GitLabGroupLink]) -> Vec<Link> {
     rows.iter()
         .map(|row| Link {
@@ -47,7 +56,7 @@ fn links(rows: &[GitLabGroupLink]) -> Vec<Link> {
 
 /// The structure from GitLab: `422` when GitLab is not (correctly)
 /// configured, `502` when it does not answer as expected.
-async fn fetch_structure() -> laravel::Result<Structure> {
+pub async fn fetch_structure() -> laravel::Result<Structure> {
     let (settings, http) = connect().map_err(|health| {
         let problem = health
             .problems

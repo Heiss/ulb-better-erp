@@ -14,8 +14,14 @@ struct Cassette {
     interactions: Vec<Interaction>,
 }
 
+fn get() -> String {
+    "GET".to_owned()
+}
+
 #[derive(Debug, Deserialize)]
 struct Interaction {
+    #[serde(default = "get")]
+    method: String,
     target: String,
     status: u16,
     #[serde(default)]
@@ -29,6 +35,7 @@ struct Interaction {
 pub struct Recorded {
     answers: Vec<(String, Response)>,
     seen: Mutex<Vec<String>>,
+    bodies: Mutex<Vec<Option<Value>>>,
 }
 
 impl Recorded {
@@ -39,6 +46,7 @@ impl Recorded {
                 .map(|(target, response)| (target.into(), response))
                 .collect(),
             seen: Mutex::new(Vec::new()),
+            bodies: Mutex::new(Vec::new()),
         }
     }
 
@@ -57,10 +65,15 @@ impl Recorded {
                         next_page: Response::next_page_of(interaction.next_page.as_deref()),
                         body: interaction.body,
                     };
-                    (interaction.target, response)
+                    (format!("{} {}", interaction.method, interaction.target), response)
                 })
                 .collect(),
         )
+    }
+
+    /// The bodies sent, in order (`None` for reads).
+    pub fn bodies(&self) -> Vec<Option<Value>> {
+        self.bodies.lock().map(|bodies| bodies.clone()).unwrap_or_default()
     }
 
     pub fn seen(&self) -> Vec<String> {
@@ -69,8 +82,11 @@ impl Recorded {
 }
 
 impl Transport for Recorded {
-    fn get(&self, request: &Request) -> impl std::future::Future<Output = Result<Response, String>> + Send {
-        let target = request.target();
+    fn send(&self, request: &Request) -> impl std::future::Future<Output = Result<Response, String>> + Send {
+        let target = request.key();
+        if let Ok(mut bodies) = self.bodies.lock() {
+            bodies.push(request.body.clone());
+        }
         if let Ok(mut seen) = self.seen.lock() {
             seen.push(target.clone());
         }
