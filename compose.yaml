@@ -187,7 +187,7 @@ services:
     seed:
         <<: *app
         profiles: [demo]
-        command: [db:seed, --force]
+        command: [demo:seed]
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:

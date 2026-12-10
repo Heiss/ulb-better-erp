@@ -5,7 +5,7 @@ use laravel::console::{Console, command};
 use laravel::model::create;
 
 /// The shortest password `user:create` and `load:accounts` accept.
-pub(super) const MIN_PASSWORD_CHARS: usize = 12;
+pub(crate) const MIN_PASSWORD_CHARS: usize = 12;
 
 use crate::models::User;
 
@@ -62,7 +62,7 @@ pub async fn user_create(
 /// # Errors
 ///
 /// The file cannot be read.
-pub(super) async fn read_password_file(path: &std::path::Path) -> std::io::Result<String> {
+pub(crate) async fn read_password_file(path: &std::path::Path) -> std::io::Result<String> {
     let content = tokio::fs::read_to_string(path).await?;
     Ok(content
         .strip_suffix("\r\n")

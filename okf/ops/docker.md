@@ -72,7 +72,7 @@ sources:
   renews the runtime login, [database roles](/ops/database-roles.md)), `app`
   (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`); app and
   worker connect as `ulb_app` (`runtime_database_url`), and
-  in the demo profile `seed` (`ulb db:seed --force`). One-shot jobs end
+  in the demo profile `seed` (`ulb demo:seed`, [demo data](/ops/demo-and-maintenance.md)). One-shot jobs end
   with exit code 0; `app` and `worker` wait for `migrate`.
 * **[D]** Only what the code uses today runs. The mail stand-in of
   [deployment](/ops/deployment.md) joins with the mail bundle; TLS at the

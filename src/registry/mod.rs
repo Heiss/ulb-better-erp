@@ -14,6 +14,7 @@
 
 mod commands;
 mod console;
+pub mod demo;
 pub mod limit;
 mod mcp;
 pub mod reader;

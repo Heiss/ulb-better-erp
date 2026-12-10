@@ -6,6 +6,7 @@
 * [CI, gates and ratchets](/ops/ci.md) - The CI jobs, the required CI Gate, coverage and mutation floors, what runs when, and the repository settings only the owner sets.
 * [Code review](/ops/code-review.md) - How a pull request is reviewed before it is marked ready - the mattpocock/skills code-review skill, the standards it checks against, and findings caught by tests first.
 * [Database roles](/ops/database-roles.md) - The owner migrates, the application runs as a login of ulb_runtime that owns nothing; which rights it holds and how the checks prove it (#147).
+* [Demo data, maintenance and backup](/ops/demo-and-maintenance.md) - Every bundle and core part brings a demo set loaded only by `ulb demo:seed`; the operator commands of the scratch image; how PostgreSQL is backed up, verified, restored and migrated.
 * [Deployment with Docker Compose](/ops/deployment.md) - The owner's requirements for images and Compose (scratch base, own CLI, secrets files, SBOM, Trivy, one-command start, demo instance) and how they meet the stack and the zones.
 * [Container image and Compose](/ops/docker.md) - How the scratch image is built and checked, the own CLI as entry point, NAME_FILE secrets, and the single-host Compose setup.
 * [Laravel for Rust](/ops/laravel.md) - Framework version, commands, conventions from the skeleton, the agent skills it ships, and the risks of a beta framework.
