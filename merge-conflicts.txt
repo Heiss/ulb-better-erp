@@ -14,3 +14,4 @@ hotspot .cargo/mutants.toml         # one exclude list (shell glue: name it shel
 hotspot okf/index.md                # one line per OKF page
 hotspot okf/ops/ci.md               # one page for all CI jobs
 hotspot crates/xtask/src/main.rs    # until open PRs from before registration-by-directory are merged
+hotspot okf/log/index.md            # until open PRs from before the fixed log index (#259) are merged (owner, 2026-12-10)
