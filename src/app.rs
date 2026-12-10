@@ -2,7 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
 use crate::config::identity::Identity;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, sign_out_refused_accounts};
+use crate::http::middleware::{HandleInertiaRequests, security_headers, sign_out_refused_accounts};
 use crate::identity::{OIDC, Oidc, check_local_accounts};
 use crate::models::User;
 use crate::routes;
@@ -60,14 +60,19 @@ pub fn configure() -> ApplicationBuilder {
             if let Err(problem) = ulb_core::secure_cookie::check(config.app.env.as_str(), secure, &config.app.url) {
                 panic!("{problem}");
             }
+            // APP_DEBUG renders backtraces and source paths: never outside development (#267).
+            if let Err(problem) = crate::config::production::check_debug(config.app.env.as_str(), config.app.debug) {
+                panic!("{problem}");
+            }
             middleware.prepend(zones::zone_networks);
+            // First of all, so every response carries the headers, refusals included (#267).
+            middleware.prepend(security_headers);
             // Exactly the proxies of TRUSTED_PROXIES, also when none (#160, Z11).
             if let Err(error) = middleware.try_trust_proxies(zones::trusted_proxies(config)) {
                 panic!("{error}");
             }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware)
                     .append(sign_out_refused_accounts)
                     .append(zones::second_factor);
             });
