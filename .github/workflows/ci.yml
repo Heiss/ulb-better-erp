@@ -481,7 +481,9 @@ jobs:
                   ./target/debug/ulb-better-erp key:generate
                   "$RUNNER_TEMP/ulb-release" migrate --force
                   "$RUNNER_TEMP/ulb-release" db:seed --force
-                  ./target/debug/ulb-better-erp migrate:safe
+                  # Backup before migrating (okf/ops/demo-and-maintenance.md): pending migrations, data present.
+                  ./target/debug/ulb-better-erp migrate:safe --backup-dir "$RUNNER_TEMP/pre-migrate"
+                  ./target/debug/ulb-better-erp backup:verify "$(ls -d "$RUNNER_TEMP"/pre-migrate/ulb-backup-* | head -1)"
                   # Captured first: grep -q closing the pipe early would end the command with SIGPIPE.
                   again=$(./target/debug/ulb-better-erp migrate:safe 2>&1)
                   echo "$again"
@@ -490,6 +492,36 @@ jobs:
                   ./target/debug/ulb-better-erp > server.log 2>&1 &
                   for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/up && exit 0; sleep 1; done
                   cat server.log; exit 1
+            # The production path of backups (own connection, REPEATABLE READ snapshot), which
+            # the tests' shared transaction cannot reach: demo data, backup, restore into a
+            # second database migrated by this code, and a second backup with the same checksums.
+            - if: steps.release.outputs.tag == ''
+              run: rustup show active-toolchain || rustup toolchain install
+            - if: steps.release.outputs.tag == ''
+              uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - name: Backup and restore round trip with the binary
+              run: |
+                  cargo build --locked
+                  bin=./target/debug/ulb-better-erp
+                  server=${DATABASE_URL%/*}
+                  psql "$DATABASE_URL" -c 'CREATE DATABASE backup_a' -c 'CREATE DATABASE backup_b'
+                  cp .env.example .env
+                  $bin key:generate
+                  export DATABASE_URL=$server/backup_a
+                  $bin migrate:safe
+                  head -c 24 /dev/urandom | base64 > demo-password
+                  $bin demo:seed --password-file demo-password
+                  $bin backup:create --dir "$RUNNER_TEMP/a"
+                  export DATABASE_URL=$server/backup_b
+                  $bin migrate:safe
+                  # A fresh installation: no stored files either (the default disk, storage/app/private).
+                  rm -rf storage/app/private/files
+                  $bin backup:restore "$(ls -d "$RUNNER_TEMP"/a/ulb-backup-*)"
+                  $bin backup:create --dir "$RUNNER_TEMP/b"
+                  sums() { jq -c '[(.tables[] | [.name, .rows, .sha256]), (.files[] | [.path, .sha256])]' "$(ls -d "$1"/ulb-backup-*)/manifest.json"; }
+                  test "$(sums "$RUNNER_TEMP/a")" = "$(sums "$RUNNER_TEMP/b")"
+                  # A restore never writes over rows.
+                  if $bin backup:restore "$(ls -d "$RUNNER_TEMP"/a/ulb-backup-*)"; then exit 1; fi
 
     # In CI only the release pull request runs the complete mutation run.
     mutation:

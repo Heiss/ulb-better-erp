@@ -4,6 +4,7 @@
 //! `migrate:safe` is the command the deployment runs; the start check runs
 //! at every boot.
 
+pub mod backup;
 mod console;
 pub mod runtime_login;
 
@@ -23,6 +24,15 @@ pub fn unknown<'a>(recorded: &'a [String], known: &BTreeSet<&str>) -> Vec<&'a st
         .map(String::as_str)
         .filter(|name| !known.contains(name))
         .collect()
+}
+
+/// Whether `migrate:safe --backup-dir` backs up first: the database was
+/// migrated before (a fresh one has nothing to save) and this version
+/// brings migrations it has not recorded.
+#[must_use]
+pub fn backup_needed(recorded: &[String], known: &BTreeSet<&str>) -> bool {
+    let recorded: BTreeSet<&str> = recorded.iter().map(String::as_str).collect();
+    !recorded.is_empty() && known.iter().any(|name| !recorded.contains(name))
 }
 
 /// The refusal text for `unknown` migrations.
@@ -113,6 +123,15 @@ mod tests {
              2027_01_02_000000_y. It was migrated by a newer version; run that version or restore the backup \
              (MIG-06, okf/ops/migrations.md)"
         );
+    }
+
+    #[test]
+    fn a_backup_comes_first_only_for_pending_migrations_on_a_used_database() {
+        let known: BTreeSet<&str> = ["a", "b"].into_iter().collect();
+        let names = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        assert!(backup_needed(&names(&["a"]), &known));
+        assert!(!backup_needed(&names(&["a", "b"]), &known));
+        assert!(!backup_needed(&[], &known));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 ---
 type: Policy
 title: Demo data, maintenance and backup
-description: Every bundle and core part brings a demo set loaded only by `ulb demo:seed`; the operator commands of the scratch image; how PostgreSQL is backed up, verified, restored and migrated.
+description: Every bundle and core part brings a demo set loaded only by `ulb demo:seed`; the operator commands of the scratch image; how PostgreSQL is backed up, checked and restored.
 tags: [ops, demo, seed, backup, restore, maintenance, cli, postgres]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-10T12:30:00Z }
@@ -62,38 +62,86 @@ sources:
 * **[E]** The image is `FROM scratch` with the own CLI `/ulb`
   ([Docker](/ops/docker.md)); every maintenance task is a `ulb` command,
   as `nova <command>` in Nova Imperium ([nova]).
-* Planned in the next pull request of this page **[V]**: `backup:create`,
-  `backup:verify`, `backup:restore`, `backup:list`, and a backup before
-  `migrate:safe` applies pending migrations. Section "Backup" below is the
-  design; it becomes [D] with the code and its tests.
 
-# Backup [V]
+| Command | What it does |
+|---|---|
+| `ulb demo:seed` | demo data (above) |
+| `ulb backup:create [--dir D] [--keep N]` | consistent backup, checked after writing, newest N kept (default 7, `storage/backups`) |
+| `ulb backup:verify PATH` | re-reads every file against the manifest; says whether this version can restore it |
+| `ulb backup:list [--dir D]` | backups with time, version, tables, rows |
+| `ulb backup:restore PATH` | loads a backup into an empty database migrated by this version |
+| `ulb migrate:safe --backup-dir D` | backs up first when migrations are pending (Compose does this) |
 
-* **Why not `pg_dump` in the image:** `scratch` has no `pg_dump`, and a
-  copied `pg_dump` must match the server's major version. Nova Imperium
+# Backup
+
+* **Why not `pg_dump` in the image [D]:** `scratch` has no `pg_dump`, and
+  a copied `pg_dump` must match the server's major version. Nova Imperium
   copies its SQLite file; PostgreSQL needs a consistent snapshot instead.
-* **Logical backup in the binary:** one `REPEATABLE READ, READ ONLY`
-  transaction (a consistent snapshot, as `pg_dump` takes it), `COPY ...
-  TO STDOUT` per table of the application schema, written into one
-  archive with a manifest: format version, application version, the
-  applied migrations, per table its columns, row count and SHA-256.
-  Files `0600`, newest N kept (`--keep`).
-* **Restore:** only into an empty database, only by the version whose
-  migrations match the manifest: it migrates the empty database, loads the
-  tables in foreign-key order in one transaction, resets the sequences and
-  compares the row counts. A newer version then upgrades with
-  `migrate:safe`, the normal update path ([migrations](/ops/migrations.md)).
-* **Verify:** `backup:verify` re-reads an archive (checksums, counts,
-  migrations known to this binary); the CI restores a fresh backup into a
-  second database and compares every table (restore test, not only a
-  readable file: an untested backup does not count, [backup-guide]).
-* **Before migrations:** as in Nova Imperium ([nova]), `migrate:safe`
-  writes a verified backup first when migrations are pending and stops
-  without migrating when it cannot.
+* **[D] Logical backup in the binary:** on a connection of its own, one
+  `REPEATABLE READ, READ ONLY` transaction (the consistent snapshot
+  `pg_dump` takes, so the application keeps writing meanwhile), `COPY ...
+  TO STDOUT` (text format) per table of the application schema, without
+  generated columns. A backup is a directory
+  `ulb-backup-<UTC time>` like `pg_dump --format=directory`: one
+  gzip file per table and `manifest.json` (format `ulb-backup/1`, version,
+  time, server version, applied migrations, per table its columns, rows
+  and SHA-256 of the uncompressed data). The default storage disk (the
+  bytes of the files bundle) goes along after the snapshot, numbered under
+  `storage/` with path, size and SHA-256 in the manifest: a file is
+  written before its row commits, so every row of the snapshot finds its
+  file. Directory `0700`, files `0600`.
+  It is written as `<name>.partial`, checked with `backup:verify`'s rule,
+  and renamed only then; retention removes only finished backups.
+* **[D] Restore:** only into a database that holds no row, and only when
+  the backup, the database and this binary name the same migrations;
+  otherwise the message says to restore with the version that made it and
+  then update with `migrate:safe` (the normal update path,
+  [migrations](/ops/migrations.md)). Tables load in foreign-key order in
+  one transaction (a failure leaves the database empty), each `COPY` must
+  load the manifest's row count, then every sequence is set past the
+  largest restored id; the storage files are written after the commit and
+  never over an existing file (refused before anything is loaded).
+* **[D] Before migrations:** as in Nova Imperium ([nova]), `migrate:safe
+  --backup-dir` writes a checked backup first when this version brings
+  migrations the database has not recorded and the database was migrated
+  before; when the backup fails, no migration runs. Compose passes
+  `--backup-dir /app/storage/backups`, a volume `backups` (`backups-v3`
+  in zone V3).
+* **Runbook (Compose):**
+  * backup now: `docker compose run --rm migrate backup:create`
+  * list or check: `docker compose run --rm migrate backup:list`,
+    `... backup:verify /app/storage/backups/ulb-backup-...`
+  * copy off the host: `docker compose cp` or the volume `ulb_backups`
+    (3-2-1 below); keep `/run/ulb-secrets` in a separate backup.
+  * restore: stop `app` and `worker`, start an empty database (new volume
+    `db`), `docker compose up migrate` with the image of the backup's
+    version, then `docker compose run --rm migrate backup:restore PATH`,
+    then start the current image (it migrates with a backup first).
+  * **[U]** In Compose the storage disk (`/app/storage/app/private`) is
+    not a volume yet, so uploads of the files bundle do not survive a
+    container; once it is one, `migrate` mounts it too, so backups and
+    restores reach the files.
+* **Checks:**
+  * `tests/backup.rs` on the demo data of every bundle: backup, empty the
+    tables, restore, back up again: every table has the same rows and
+    checksum (so a new table or bundle is covered without a new test);
+    every stored file comes back byte for byte; every change to a table
+    or storage file, a missing file and a broken manifest
+    are caught, also by `backup:restore`; a restore never writes over rows
+    and refuses other migrations; retention; `0600`/`0700`;
+    `migrate:safe --backup-dir` backs up before pending migrations, not
+    without them, and does not migrate when the backup fails.
+  * CI job "Migrations" with the real binary (the tests' shared
+    transaction cannot reach the snapshot path): demo data, backup,
+    restore into a second database, second backup with the same
+    checksums, second restore refused; after a release exists also the
+    backup of `migrate:safe` on the upgrade from it.
+  * Unit tests: load order and cycles, row counting across chunks,
+    migration match, retention.
 * **Beyond one host [U], for the production HA layout:** continuous WAL
   archiving with point-in-time recovery (WAL-G, or Barman; pgBackRest has
   no active maintainer in 2026, [pgbackrest-state]) as a sidecar of the
   database, plus the logical backup above as the portable fallback.
   3-2-1: three copies, two media, one off site; retention 7 daily,
-  4 weekly, 12 monthly ([backup-guide]). Secrets (`/run/ulb-secrets`) are
-  backed up apart from the data.
+  4 weekly, 12 monthly ([backup-guide]). A scheduled `backup:create` and an
+  off-site copy are open: they need the owner's target storage.

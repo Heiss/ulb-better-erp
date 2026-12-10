@@ -40,7 +40,7 @@ RUN --mount=type=cache,id=ulb-cargo-registry,target=/usr/local/cargo/registry \
     && if ldd target/x86_64-unknown-linux-musl/release/ulb-better-erp 2>&1 | grep '=>'; then \
         echo "ulb is not static" >&2; exit 1; \
     fi \
-    && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework /out/run/ulb-secrets \
+    && mkdir -p /out/app/storage/app/public /out/app/storage/app/private /out/app/storage/logs /out/app/storage/framework /out/app/storage/backups /out/run/ulb-secrets \
     && cp target/x86_64-unknown-linux-musl/release/ulb-better-erp /out/ulb \
     && cp -R resources/views /out/app/views
 

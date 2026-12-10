@@ -68,7 +68,9 @@ sources:
   not read `.env`.
 * **[D]** Services, in start order: `secrets` (`ulb secrets:init`, no
   network), `db` (PostgreSQL 18), `migrate` (`ulb migrate:safe
-  --runtime-login ulb_app ...`, MIG-06, as the owner; it then creates or
+  --runtime-login ulb_app ... --backup-dir /app/storage/backups`, MIG-06, as the owner,
+  backing up into the volume `backups` first when migrations are pending,
+  [backup](/ops/demo-and-maintenance.md); it then creates or
   renews the runtime login, [database roles](/ops/database-roles.md)), `app`
   (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`); app and
   worker connect as `ulb_app` (`runtime_database_url`), and

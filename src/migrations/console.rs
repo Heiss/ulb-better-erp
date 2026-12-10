@@ -25,6 +25,13 @@ async fn migrate_safe(
     /// File with the runtime login's password; required with `--runtime-login`.
     #[arg(long)]
     runtime_password_file: Option<String>,
+    /// Back up into this directory first when migrations are pending and the
+    /// database has data; no migration runs if the backup fails.
+    #[arg(long)]
+    backup_dir: Option<std::path::PathBuf>,
+    /// How many backups to keep in `--backup-dir`.
+    #[arg(long, default_value_t = 7)]
+    backup_keep: usize,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let runtime = match super::runtime_login::pair(runtime_login, runtime_password_file) {
@@ -35,6 +42,15 @@ async fn migrate_safe(
         }
     };
     let known: BTreeSet<&str> = migrations.by_name().into_keys().collect();
+    if let Some(dir) = backup_dir {
+        let recorded = super::recorded().await?;
+        if super::backup_needed(&recorded, &known)
+            && let Err(error) = super::backup::console::take(&dir, backup_keep.max(1), console).await
+        {
+            console.error(format!("no migration ran: the backup before it failed: {error}"));
+            return Ok(1);
+        }
+    }
     let exe = std::env::current_exe().map_err(|error| laravel::abort_with(500, error.to_string()))?;
     let status = db::transaction(async |tx| {
         let key = MIGRATE_LOCK;
