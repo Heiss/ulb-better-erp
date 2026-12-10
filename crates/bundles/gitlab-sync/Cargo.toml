@@ -1,0 +1,19 @@
+[package]
+name = "ulb-bundle-gitlab-sync"
+version = "0.0.0"
+description = "Bundle gitlab-sync: GitLab connection, health and group structure, free of the web framework."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+ulb-core = { path = "../../core" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

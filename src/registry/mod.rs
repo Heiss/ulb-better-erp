@@ -29,7 +29,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use ulb_core::registry::{self as rules, CommandSpec, SpaceSource};
 
-pub use switches::{BundleSwitch, all_switches, set_switch, switches_of};
+pub use switches::{BundleSwitch, all_switches, set_switch, switched_off_view, switches_of};
 
 use crate::models::User;
 
@@ -412,8 +412,8 @@ fn view_param_problems(views: &[&'static Views]) -> Vec<String> {
 /// Runs a command for `user`: refuses (`403`) a command other than `GET`
 /// for a read-only account (#159), counts every other write command against
 /// the account's limit (`429`, #237) and a command whose bundle is switched
-/// off for the instance or for the command's space (path, or the object's
-/// space through its hook, #205), then calls it. REST and MCP both come
+/// off for the instance (before any hook) or for the command's space (path,
+/// or the object's space through its hook, #205), then calls it. REST and MCP both come
 /// here.
 ///
 /// # Errors
@@ -429,6 +429,13 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
     }
     let call = Call { user, input };
     if command.bundle != rules::CORE {
+        let switches = switches_of(command.bundle).await?;
+        // Off for the instance: refused before the hook runs, so a
+        // switched-off bundle touches no object and every object answers
+        // alike (found with #18: an unknown object answered `404`).
+        if !rules::is_on(command.bundle, None, &switches) {
+            return Err(switched_off(command.bundle));
+        }
         let space = match space_of(command.name) {
             Some(SpaceOf::Path) => rules::space_of(&call.input),
             Some(SpaceOf::Object(find)) => find(&call).await?,
@@ -441,7 +448,7 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
                 ));
             }
         };
-        if !rules::is_on(command.bundle, space, &switches_of(command.bundle).await?) {
+        if !rules::is_on(command.bundle, space, &switches) {
             return Err(switched_off(command.bundle));
         }
     }

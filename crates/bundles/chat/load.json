@@ -1,0 +1,15 @@
+{
+    "area": "chat",
+    "steps": [
+        { "name": "page.chat", "weight": 5, "path": "/chat/spaces/{space_id}" },
+        { "name": "api.chat.timeline", "weight": 30, "path": "/api/spaces/{space_id}/chat" },
+        {
+            "name": "api.chat.messages.store",
+            "weight": 10,
+            "method": "POST",
+            "path": "/api/spaces/{space_id}/chat/messages",
+            "body": { "body": "Lasttest {run}-{vu}-{iter}" },
+            "expect": [201]
+        }
+    ]
+}
