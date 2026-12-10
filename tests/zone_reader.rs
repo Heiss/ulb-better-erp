@@ -127,6 +127,23 @@ async fn the_token_reads_with_get_and_runs_as_the_technical_account(app: Applica
     assert_eq!(rest(&app, &token, show).await, (200, json!({ "caller": reader.id })));
 }
 
+/// The path the Compose smoke reads from zone V3 (`zone:n-api
+/// /api/org/kinds` in the CI job "Docker image", #213) answers a fresh
+/// reader account without roles, so the smoke fails only on the way to N.
+#[laravel::test]
+async fn the_path_of_the_compose_smoke_answers_a_fresh_reader(app: Application) {
+    let token = token().await;
+    let kinds = registry::command("org.kinds.index").expect("core command");
+    assert_eq!(kinds.path, "/api/org/kinds");
+    let (status, body) = rest(&app, &token, kinds).await;
+    assert_eq!(status, 200, "{body}");
+    let workflow = std::fs::read_to_string(".github/workflows/ci.yml").expect("workflow");
+    assert!(
+        workflow.contains("zone:n-api /api/org/kinds"),
+        "the smoke reads another path"
+    );
+}
+
 #[laravel::test]
 async fn every_other_method_is_refused_on_both_doors(app: Application) {
     let token = token().await;

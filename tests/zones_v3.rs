@@ -463,6 +463,60 @@ async fn the_client_sends_only_get_below_the_api_of_zone_n(_app: Application) {
     assert_eq!(every, [Method::GET]);
 }
 
+/// V3's server reaches N's API at its own address (#213); the browser
+/// link back stays `ZONE_N_URL`.
+fn with_an_internal_api_address() -> Application {
+    app::testing::configure()
+        .with_env("ZONE_N_API_URL", "http://172.30.231.1:8000")
+        .create()
+}
+
+#[laravel::test(app = with_an_internal_api_address)]
+async fn the_api_of_zone_n_is_called_at_its_own_address(app: Application) {
+    use laravel::http::client;
+
+    let http = client::fake().with("172.30.231.1:8000/api/*", json!({ "kinds": [] }));
+    let value = app::zones::n_api::get("/api/org/kinds", &[]).await;
+    assert_eq!(value.ok(), Some(json!({ "kinds": [] })));
+    http.assert_sent(|request| request.url() == "http://172.30.231.1:8000/api/org/kinds");
+    http.assert_sent_count(1);
+    let settings = app::zones::settings().expect("settings");
+    assert_eq!(settings.n_url.as_deref(), Some("http://localhost:8000"));
+    let user = staff().await;
+    app.get("/")
+        .acting_as(&user)
+        .with_session(session_with_pass(&user))
+        .await
+        .assert_inertia()
+        .equals("zoneLink", "http://localhost:8000");
+}
+
+#[test]
+#[should_panic(
+    expected = "`ZONE_N_API_URL` must be an https:// address (http:// only for localhost or a private IP address)"
+)]
+fn a_plain_http_api_address_on_a_public_name_stops_the_start() {
+    let _app = app::testing::configure()
+        .with_env("ZONE_N_API_URL", "http://n.example.test")
+        .create();
+}
+
+#[laravel::test]
+async fn the_console_reads_one_path_of_zone_n(app: Application) {
+    use laravel::http::client;
+
+    let http = client::fake().with("localhost:8000/api/*", json!({ "kinds": ["team"] }));
+    app.command_args(["zone:n-api", "/api/org/kinds"])
+        .await
+        .assert_successful()
+        .assert_output_contains(r#"{"kinds":["team"]}"#);
+    app.command_args(["zone:n-api", "/login"])
+        .await
+        .assert_failed()
+        .assert_error_output_contains("zone N's API:");
+    http.assert_sent_count(1);
+}
+
 #[laravel::test]
 async fn a_refusal_of_zone_n_is_a_bad_gateway(_app: Application) {
     use laravel::http::client;

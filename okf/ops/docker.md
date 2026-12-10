@@ -113,11 +113,15 @@ sources:
   `docker compose run --rm -T app zone:reader-token <email> >
   storage/app/zone-n-api-token`. A host file, not a volume, because no volume may be
   shared between the zones; `compose-zones` refuses a secret mounted in
-  both zones. The CI smoke writes a random stand-in of the right form (N's
-  API is not called there). Open [U]: in Compose V3 reaches N only through
-  its gateway, while `ZONE_N_URL` is also the browser link
-  (`http://localhost:8000`), so V3's API calls to N need a separate address
-  setting (#213).
+  both zones. The CI smoke starts zone N first, issues the token with
+  `zone:reader-token` into that file and then starts zone V3.
+* **[D] V3 reaches N's API at the gateway (#213):** `ZONE_N_URL` stays the
+  browser link (`http://localhost:8000`); V3's server calls N's API at
+  `ZONE_N_API_URL`, by default `http://172.30.231.1:8000`, the gateway of
+  the V3 network and the host's published port of zone N. Change it
+  together with `ULB_V3_GATEWAY` and `ULB_PORT`. The CI smoke runs
+  `docker compose --profile v3 run --rm --no-deps -T app-v3 zone:n-api
+  /api/org/kinds` and fails unless N answers with JSON.
 * **[D] Labels:** every service, network and named volume carries
   `ulb.zone` (`n` or `v3`); the proxies also `ulb.role: proxy`.
   `cargo xtask compose-zones` refuses a service on a network or volume of
@@ -134,8 +138,8 @@ sources:
   the V3 port on both gateways are unreachable; from `ulb-zone-v3` the
   same probes reach the services. Zone V3 reaches the host's published
   port of zone N through its gateway (`172.30.231.1:8000`), which is the
-  one-way direction V3 to N; N's API is not called from V3 in Compose yet
-  (#159).
+  one-way direction V3 to N; since #213 the Compose smoke in CI calls N's
+  API from `app-v3` there (`ZONE_N_API_URL`).
 * **[D]** Settings: environment variables or a `.env` file next to
   `compose.yaml`: `ULB_IMAGE` (default `ulb-better-erp:local`, built from
   the `Dockerfile` on first `up`), `ULB_PORT`, `APP_ENV` (default

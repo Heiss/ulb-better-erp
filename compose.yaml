@@ -76,6 +76,10 @@ x-zone-v3-env: &zone-v3-env
     # published port arrive from the gateway of the V3 network.
     ZONE_V3_ALLOWED_IPS: ${ZONE_V3_ALLOWED_IPS:-172.30.231.1}
     ZONE_N_URL: ${ZONE_N_URL:-http://localhost:8000}
+    # V3's server reaches N's API only through the gateway of the V3 network,
+    # at the host's published port of zone N (#213); the browser keeps
+    # ZONE_N_URL. Change it with ULB_V3_GATEWAY and ULB_PORT.
+    ZONE_N_API_URL: ${ZONE_N_API_URL:-http://172.30.231.1:8000}
     # V3's read-only token for N's API (#159): zone N prints it with
     # `docker compose run --rm -T app zone:reader-token <email> > storage/app/zone-n-api-token`.
     ZONE_N_API_TOKEN_FILE: /run/secrets/n_api_token
