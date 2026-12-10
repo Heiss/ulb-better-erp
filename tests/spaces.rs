@@ -326,8 +326,14 @@ async fn the_space_page_shows_sections_and_slots(app: Application) -> laravel::R
         .equals("space.sections.0.name", "Katalog")
         // Slot order puts the board first; real bundles add their slots after it.
         .equals(
-            "space.slots.0",
-            json!({ "slot": "board", "href": format!("/demo-board/spaces/{}", central.id) }),
+            "space.slots",
+            json!([
+                { "slot": "board", "href": format!("/demo-board/spaces/{}", central.id) },
+                // The real files bundle fills its slot too (#33).
+                { "slot": "files", "href": format!("/files/spaces/{}", central.id) },
+                // So does the chat bundle (#30).
+                { "slot": "chat", "href": format!("/chat/spaces/{}", central.id) },
+            ]),
         );
     app.get(format!("/spaces/{}", central.id))
         .acting_as(&org.stranger)
@@ -344,19 +350,18 @@ async fn a_slot_of_a_switched_off_bundle_is_hidden(app: Application) -> laravel:
     let org = org().await?;
     let central = space(&org.team, "Discovery", "V2").await?;
     let other = space(&org.institute_team, "Institutsraum", "V2").await?;
-    // Only the fixture's slot: real bundles linked into the test binary add
-    // their own, each with its own switch.
+    // Only the fixture's slot; the real chat bundle fills its own (#30).
     let slots = |space: &Space, user: &User| {
         let request = app.get(format!("/api/spaces/{}", space.id)).acting_as(user);
         async move {
-            let slots = request.await.assert_ok().json()["slots"].clone();
-            json!(
-                slots
-                    .as_array()
+            let all = request.await.assert_ok().json()["slots"].clone();
+            Value::Array(
+                all.as_array()
                     .into_iter()
                     .flatten()
                     .filter(|slot| slot["slot"] == "board")
-                    .collect::<Vec<_>>()
+                    .cloned()
+                    .collect(),
             )
         }
     };

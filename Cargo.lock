@@ -4370,8 +4370,19 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "ulb-bundle-chat",
  "ulb-bundle-files",
  "ulb-bundle-gitlab-sync",
+ "ulb-core",
+]
+
+[[package]]
+name = "ulb-bundle-chat"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
  "ulb-core",
 ]
 
