@@ -11,6 +11,6 @@ function mailboxes read through the EWS adapter by watermark without
 changing the mailbox, each new mail stored once and handed to every
 subscriber through the outbox (kind `mail.inbound`) for the bundle tickets
 (#49). Loop protection marks robot mail. Operator commands with the
-root-only key `mail_gateway.manage`. Open [U]: which login the
-organisation's EWS accepts (Basic over HTTPS implemented). Page:
+root-only key `mail_gateway.manage`. EWS login: Basic over HTTPS [E]
+(owner, 2026-12-10). Page:
 [mail gateway](/architecture/mail-gateway.md).

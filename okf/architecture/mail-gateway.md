@@ -18,6 +18,9 @@ sources:
   - id: rfc3834
     resource: https://www.rfc-editor.org/rfc/rfc3834
     title: RFC 3834 - Recommendations for automatic responses to electronic mail
+  - id: owner-0912
+    resource: project chat, 2026-12-10 09:12 UTC
+    title: "basic über https."
   - id: laravel-mail
     resource: laravel-rust 0.2.0 docs/mail.md, "Writing a transport"
     title: Laravel for Rust ships no SMTP transport
@@ -76,10 +79,9 @@ sources:
   2016 schema, on premises [E]); a Graph adapter comes later behind the
   same calls. The codec is framework-free (`crates/bundles/mail-gateway`),
   the HTTP call uses Laravel's client, faked in tests.
-* **[U] EWS login.** The adapter sends HTTP Basic over HTTPS. Whether the
-  organisation's Exchange allows Basic for EWS, or needs NTLM, Kerberos or
-  OAuth, is not known; NTLM and Kerberos are not supported by Laravel's
-  HTTP client. Open for the owner.
+* **[E] EWS login: HTTP Basic over HTTPS** (owner, project chat
+  2026-12-10 09:12: "basic über https."). NTLM and Kerberos are not needed;
+  Laravel's HTTP client would not support them.
 * **[U]** More than 50 mails within the same second in one mailbox would
   hold the watermark; not expected for function mailboxes.
 
