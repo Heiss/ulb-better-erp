@@ -78,9 +78,13 @@ async fn the_shell_lists_exactly_the_accounts_that_may_sign_in_locally(app: Appl
         .iter()
         .map(|account| account["id"].as_u64().expect("id"))
         .collect();
-    assert!(ids.contains(&staff.id), "{accounts}");
+    assert!(ids.contains(&staff.id), "a staff account is not offered");
     for refused in [&disabled, &requester, &without_password] {
-        assert!(!ids.contains(&refused.id), "{} in {accounts}", refused.id);
+        // Fixed messages only: the list holds e-mail addresses (CodeQL "cleartext logging").
+        assert!(
+            !ids.contains(&refused.id),
+            "an account that may not sign in locally is offered"
+        );
         app.post("/demo/switch")
             .form([("account", refused.id.to_string())])
             .await
