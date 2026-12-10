@@ -15,6 +15,7 @@ inventory::submit! {
                 route.get("/", show);
             });
         },
+        params: &[],
     }
 }
 

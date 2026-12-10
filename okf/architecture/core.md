@@ -48,4 +48,4 @@ pages go deeper; this table names the risks that cross parts.
 | C13 | Insecure production start: session cookie without Secure, local accounts | The start stops | `an_explicitly_insecure_cookie_stops_the_production_start`, `local_accounts_in_production_stop_the_start` |
 | C14 | V3 secrets or networks in zone N | The start of zone N stops | `a_v3_credential_in_zone_n_stops_the_start`, `zone_v3_holds_no_setting_of_zone_n` |
 | C15 | A possibly V4 artifact stays visible | The flag hides it for everyone but the reviewer | `a_flag_hides_the_artifact_for_everyone_but_the_reviewer` |
-| C16 | A view addressed by object id passes the switch of its space | Commands are closed (#205), views not yet | Open, #216 |
+| C16 | A view addressed by object id passes the switch of its space | Views declare how each parameter finds its space, as commands (#205, #216) | `a_space_switch_blocks_views_of_objects_of_that_space`, `every_view_parameter_of_a_bundle_declares_its_space` |

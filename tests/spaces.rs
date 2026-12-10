@@ -26,6 +26,7 @@ inventory::submit! {
         routes: |route| {
             route.get("/spaces/{space_id}", async || "board");
         },
+        params: &[],
     }
 }
 inventory::submit! {

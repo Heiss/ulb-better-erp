@@ -74,8 +74,21 @@ Decided by Claude under the owner's delegation; overridable.
   that space (else `404`). Spaces: [spaces](/architecture/spaces.md); bundles call `spaces::require_visible`. `tools/list` reflects only instance
   switches (the endpoint is stateless and knows no current space).
 * **Views:** a bundle registers its pages as `Views { bundle, prefix,
-  routes }`; every route lives under its prefix and answers `404` while the
-  bundle is off (instance, or the route's `{space_id}`). Prefixes must not
+  routes, params }`; every route lives under its prefix and answers `404` while the
+  bundle is off (instance, or the route's space). **[V] Space of a view
+  (#216):** the route's `{space_id}`; else every other route parameter is
+  declared in `params` as `ViewParam { name, space }` with
+  `SpaceOf::Object(hook)` (the same hook type as commands; the hook gets
+  the signed-in caller and the route parameters, answers `404` for an
+  unknown or invisible object) or `SpaceOf::Instance` (addresses nothing
+  in a space). A route without parameters counts for the instance. A
+  guest is sent to sign in before a hook runs. An undeclared parameter, or
+  two object parameters without `{space_id}`, answers `500` (fail closed;
+  `the_view_finds_one_object_or_fails_closed`); the generic test
+  `every_view_parameter_of_a_bundle_declares_its_space` walks every view
+  route of every bundle; the start check refuses `params` on core views,
+  `space_id` or `SpaceOf::Path` as a declared parameter, and a name
+  declared twice. The core's views have no switch and declare nothing. Prefixes must not
   overlap or touch `/api` and `/mcp`. Hiding navigation entries comes with
   the first bundle that has one.
 * **Who switches:** the console (`bundle:switch <key> on|off [--space N]`,
@@ -124,7 +137,7 @@ Decided by Claude under the owner's delegation; overridable.
 | R11 | An input relies on request-level `authorize`, which `Call::valid` cannot run without an HTTP request | Rights checks only in `run`; `no_input_relies_on_request_authorization` scans `src/` |
 | R12 | A tool result breaks MCP clients: `structuredContent` must be an object | Only object values go into `structuredContent`, lists and empty results stay in the text block; the shared test helper asserts it for every call |
 | R13 | A command addresses an object by its own id (`/api/tickets/{ticket}`) and passes the switch of the object's space (security audit 2026-12-09, #205) | Every bundle command declares `Path`, `Object(hook)` or `Instance`; start check refuses a missing declaration and `Instance` with an object id; `execute` asks the hook; test `a_space_switch_blocks_commands_on_objects_of_that_space` (REST + MCP) |
-| R14 | The same gap for views: a view route with an object parameter but no `{space_id}` is checked only against the instance switch | Open, #216 |
+| R14 | The same gap for views: a view route with an object parameter but no `{space_id}` is checked only against the instance switch (#216) | Every view parameter declares `Object(hook)` or `Instance`; the middleware asks the hook and fails closed on an undeclared one; tests `a_space_switch_blocks_views_of_objects_of_that_space`, `every_view_parameter_of_a_bundle_declares_its_space`, `the_view_finds_one_object_or_fails_closed` |
 | R4 | Tool list leaks commands of switched-off bundles | Not listed; calling them returns the switch refusal |
 | R5 | Server errors leak internals through MCP | `5xx` maps to `-32603` without message (test) |
 | R6 | DNS rebinding against the endpoint | Origin check; session cookie needed |
