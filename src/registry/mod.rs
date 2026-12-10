@@ -14,6 +14,7 @@
 
 mod commands;
 mod console;
+pub mod limit;
 mod mcp;
 pub mod reader;
 mod rest;
@@ -409,7 +410,8 @@ fn view_param_problems(views: &[&'static Views]) -> Vec<String> {
 }
 
 /// Runs a command for `user`: refuses (`403`) a command other than `GET`
-/// for a read-only account (#159) and a command whose bundle is switched
+/// for a read-only account (#159), counts every other write command against
+/// the account's limit (`429`, #237) and a command whose bundle is switched
 /// off for the instance or for the command's space (path, or the object's
 /// space through its hook, #205), then calls it. REST and MCP both come
 /// here.
@@ -420,6 +422,10 @@ fn view_param_problems(views: &[&'static Views]) -> Vec<String> {
 pub async fn execute(command: &'static Command, user: User, input: Map<String, Value>) -> laravel::Result<Value> {
     if !may_run(&user, command) {
         return Err(read_only(command));
+    }
+    // One limit per account on every write command, both doors (#237).
+    if command.method != Method::Get {
+        limit::count(user.id).await?;
     }
     let call = Call { user, input };
     if command.bundle != rules::CORE {

@@ -108,6 +108,6 @@ Registry commands (REST and MCP, same name), signed-in users only:
 | S7 | Navigation cost under 2,000 users: the shared prop loads the tree and the spaces on every page | a few hundred rows; cache when the load test shows a need |
 | S8 | A plain member of a team cannot add its own services | intended until #9: roles decide who keeps sections |
 | S9 | `spaces.store` answers `404` for an unknown team and `403` for a foreign one, so unit ids can be probed | no leak: the organisation chart is readable by every signed-in user ([organisation](/architecture/organisation.md)) |
-| S10 | Mass creation of sections | open: rate limits for write commands come with the registry's rate limiting; only managers can write today |
+| S10 | Mass creation of sections | one limit per account on every write command over REST and MCP (`WRITE_LIMIT_PER_MINUTE`, #237, `every_write_command_is_limited_per_account_on_both_doors`); only managers can write today |
 | S11 | Rows of a V3 space declared V2 (`Classified` is static) | holds while zone N refuses V3 spaces; #16 must declare the rows of zone V3 as V3 |
 | S12 | REST and MCP differ in a rights check | `every_spaces_command_refuses_alike_on_both_doors` runs every spaces command through both doors and fails for a new command without a case |

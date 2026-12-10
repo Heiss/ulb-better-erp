@@ -91,6 +91,16 @@ Decided by Claude under the owner's delegation; overridable.
   declared twice. The core's views have no switch and declare nothing. Prefixes must not
   overlap or touch `/api` and `/mcp`. Hiding navigation entries comes with
   the first bundle that has one.
+* **[V] Write limit (#237):** `registry::execute` counts every command
+  other than `GET` of an account against one limit, the same for REST and
+  MCP (`src/registry/limit.rs`): `WRITE_LIMIT_PER_MINUTE`, default 60, a
+  whole number from 1 to 10000, else the start stops. It is checked after
+  the read-only refusal and before the space hook and `run`, so a refused
+  call has no side effect; REST answers `429` with `Retry-After`, MCP the
+  tool error with status `429`. The counter is the framework's rate
+  limiter in the cache store (per account, a sliding minute). The load
+  test (#184) writes about 20 a minute per user at its shortest think
+  time.
 * **Who switches:** the console (`bundle:switch <key> on|off [--space N]`,
   `bundle:list`) until the operator role of #9 exists; then a command
   `core.switches.update` follows. `core.registry.show` (`GET

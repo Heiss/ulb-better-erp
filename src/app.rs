@@ -47,6 +47,10 @@ pub fn configure() -> ApplicationBuilder {
             if let Err(problems) = checked.and_then(|settings| zones::n_api::check_token_file(&settings)) {
                 panic!("{problems}");
             }
+            // An invalid limit on write commands stops the start (#237).
+            if let Err(problem) = config.section::<crate::registry::limit::WriteLimit>().check() {
+                panic!("{problem}");
+            }
             // A production session cookie must be Secure off loopback (#204).
             // Same rule as `laravel::cookie` 0.2: `SESSION_SECURE_COOKIE`, else an https `APP_URL`.
             let secure = config

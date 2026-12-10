@@ -550,6 +550,86 @@ async fn every_view_parameter_of_a_bundle_declares_its_space(app: Application) {
     assert!(seen >= 2, "the fixture's object and instance parameters are walked");
 }
 
+/// Three write commands a minute per account, so the limit is reached fast (#237).
+fn with_a_low_write_limit() -> Application {
+    app::testing::configure()
+        .with_env("WRITE_LIMIT_PER_MINUTE", "3")
+        .create()
+}
+
+/// #237, generic over every registered write command: the fourth write of
+/// one account in a minute is refused with `429` on both doors, a `GET` of
+/// the same account is not, and another account is not affected.
+#[laravel::test(app = with_a_low_write_limit)]
+async fn every_write_command_is_limited_per_account_on_both_doors(app: Application) {
+    let writes: Vec<&Command> = registry::commands()
+        .into_iter()
+        .filter(|command| command.method != Method::Get)
+        .collect();
+    assert!(writes.len() > 5, "the core and the fixture have write commands");
+    let show = fixture("demo_notes.show");
+    for command in writes {
+        let user = User::factory().create().await.unwrap();
+        // Every path parameter is filled, so the route is found.
+        let mut input = generic_input(command);
+        for param in ulb_core::registry::path_params(command.path) {
+            if input.get(param).is_none() {
+                input[param] = json!(1);
+            }
+        }
+        for (round, by_mcp) in [false, true, false].into_iter().enumerate() {
+            let status = if by_mcp {
+                tool(&app, &user, command, &input).await.0
+            } else {
+                rest(&app, &user, command, &input).await.0
+            };
+            assert_ne!(status, 429, "{} call {} is within the limit", command.name, round + 1);
+        }
+        let (status, body) = rest(&app, &user, command, &input).await;
+        assert_eq!(status, 429, "{} over REST: {body}", command.name);
+        let (status, body) = tool(&app, &user, command, &input).await;
+        assert_eq!(status, 429, "{} over MCP: {body}", command.name);
+        assert_eq!(
+            rest(&app, &user, show, &json!({ "note": 1 })).await.0,
+            200,
+            "a GET is not limited"
+        );
+        let other = User::factory().create().await.unwrap();
+        assert_ne!(
+            rest(&app, &other, command, &input).await.0,
+            429,
+            "{}: another account",
+            command.name
+        );
+    }
+}
+
+/// #237: a refused write runs nothing; the fixture's note 500 would fail
+/// with a server error if the command ran.
+#[laravel::test(app = with_a_low_write_limit)]
+async fn a_write_over_the_limit_runs_nothing(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let echo = fixture("demo_notes.echo");
+    for _ in 0..3 {
+        assert_eq!(rest(&app, &user, echo, &json!({ "note": 1 })).await.0, 201);
+    }
+    assert_eq!(rest(&app, &user, echo, &json!({ "note": 500 })).await.0, 429);
+    let response = app.post("/api/demo-notes/1").acting_as(&user).json(json!({})).await;
+    response.assert_status(429);
+    assert!(
+        response.headers().contains_key("retry-after"),
+        "REST says when to retry"
+    );
+}
+
+#[test]
+#[should_panic(expected = "`WRITE_LIMIT_PER_MINUTE` must be a whole number from 1 to 10000, not `0`")]
+fn a_write_limit_of_zero_stops_the_start() {
+    let _app = app::testing::configure()
+        .with_env("WRITE_LIMIT_PER_MINUTE", "0")
+        .create();
+}
+
 /// #205: a command that addresses an object by its own id, without
 /// `{space_id}`, obeys the switch of the object's space on both doors.
 #[laravel::test]
