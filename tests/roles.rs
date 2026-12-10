@@ -834,6 +834,14 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ("core.permissions.index", "permission keys only"),
     ("core.registry.show", "bundles, switches and commands"),
     ("core.roles.index", "role names and keys, no holders"),
+    (
+        "gitlab_sync.health",
+        "the GitLab connection: URL, version, edition, problems (#18)",
+    ),
+    (
+        "gitlab_sync.structure",
+        "GitLab groups and projects with linked unit ids, no members (#18)",
+    ),
     ("org.kinds.index", "levels of the organisation"),
     ("org.units.index", "the chart: unit names, visible to all (RCH-02 [D])"),
     ("org.units.show", "one unit of the chart"),
