@@ -15,5 +15,5 @@ dependency. Generic test over every pair of registered bundles in
 tests/registry.rs with a fixture bundle `demo-dependent`. [V] following
 the owner's message of 2026-12-10: a dependency is only what a bundle
 cannot work without; tickets' links to work-items, mail-gateway and
-sla-workflows are optional uses (okf/architecture/bundles.md), to be
+sla-workflows are optional uses (okf/architecture/bundle-dependencies.md), to be
 confirmed by the owner.
