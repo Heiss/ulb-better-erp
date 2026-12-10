@@ -23,6 +23,7 @@ serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
+ulb-bundle-chat = { path = "crates/bundles/chat" }
 ulb-bundle-gitlab-sync = { path = "crates/bundles/gitlab-sync" }
 ulb-core = { path = "crates/core" }
 
