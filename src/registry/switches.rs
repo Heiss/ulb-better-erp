@@ -112,6 +112,12 @@ pub async fn require_bundle(
     views: &'static Views,
 ) -> laravel::Result<Response> {
     let bundle = views.bundle;
+    let switches = switches_of(bundle).await?;
+    // The instance switch first, before a hook loads an object (see
+    // `registry::execute`).
+    if !rules::is_on(bundle, None, &switches) {
+        return Err(switched_off_view(bundle));
+    }
     let space = if bundle == rules::CORE || params.contains_key(rules::SPACE) {
         params.get(rules::SPACE).and_then(|raw| raw.parse::<u64>().ok())
     } else {
@@ -135,8 +141,19 @@ pub async fn require_bundle(
             }
         }
     };
-    laravel::abort_unless(rules::is_on(bundle, space, &switches_of(bundle).await?), 404)?;
+    if !rules::is_on(bundle, space, &switches) {
+        return Err(switched_off_view(bundle));
+    }
     Ok(next.run(request).await)
+}
+
+/// The refusal of a view whose bundle is off: `404` like a missing page, with
+/// a message that tells it apart from the bundle's own `404` (an unknown
+/// space or object), so the generic switch tests can see which one answered.
+/// It names the bundle only; a hidden object answers its hook's plain `404`
+/// before the switch is read.
+pub fn switched_off_view(bundle: &str) -> laravel::Error {
+    laravel::abort_with(404, format!("bundle `{bundle}` is switched off"))
 }
 
 /// The hook of the route's one object parameter, `None` when every

@@ -12,11 +12,17 @@ use serde_json::Value;
 
 /// Routes that answer in HTML but are no page of the application, with the
 /// reason. Each entry is a known gap, listed in `okf/architecture/zones.md`.
-pub const NOT_PAGES: &[(&str, &str)] = &[(
-    "/_workflow/resume",
-    "framework route of laravel-rust outside the web group; a broken signature \
-     answers with the framework's plain 403 page, without shared props",
-)];
+pub const NOT_PAGES: &[(&str, &str)] = &[
+    (
+        "/_workflow/resume",
+        "framework route of laravel-rust outside the web group; a broken signature \
+         answers with the framework's plain 403 page, without shared props",
+    ),
+    (
+        "/files/spaces/{space_id}/{file_id}",
+        "the download of a file (#33): an attachment, never a page",
+    ),
+];
 
 /// A path no route answers; the fallback renders the error page.
 pub const MISSING: &str = "/no-such-page";

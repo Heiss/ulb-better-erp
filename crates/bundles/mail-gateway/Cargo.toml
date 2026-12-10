@@ -1,0 +1,27 @@
+[package]
+name = "ulb-bundle-mail-gateway"
+version = "0.1.0"
+description = "Bundle mail-gateway: rules of outgoing and incoming mail and the EWS codec, free of the web framework."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# EWS hands a mail over as base64 MIME (`MimeContent`).
+base64 = "0.22"
+# RFC 5322 / MIME parsing of incoming mail (Stalwart's parser).
+mail-parser = "1"
+# EWS answers are SOAP XML; read-only DOM, no entity expansion.
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+# A stable ID for a mail without Message-ID; the version ulb-core builds.
+sha2 = "0.11"
+thiserror.workspace = true
+ulb-core = { path = "../../core" }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
