@@ -13,5 +13,5 @@ CSP without script rules, HSTS with an https `APP_URL`); start check
 `local` or `testing`. Generic test `tests/security_headers.rs` walks every
 registered command and view, so later bundles are covered. The unused
 scaffold middleware `example_middleware` is gone. Rules in
-okf/ops/production-checks.md. Other findings of the review became issues #268 to
+okf/architecture/identity.md. Other findings of the review became issues #268 to
 #272.
