@@ -1,19 +1,19 @@
 {
-  "description": "Shapes as documented for GitLab's REST API v4 (metadata, groups, descendant_groups, group projects); ids, names and hosts made up. Request targets are matched exactly. An expired or wrong token.",
-  "interactions": [
-    {
-      "target": "/api/v4/metadata",
-      "status": 401,
-      "body": {
-        "message": "401 Unauthorized"
-      }
-    },
-    {
-      "target": "/api/v4/groups/ulb%2Fit",
-      "status": 401,
-      "body": {
-        "message": "401 Unauthorized"
-      }
-    }
-  ]
+    "description": "Shapes as documented for GitLab's REST API v4 (metadata, groups, descendant_groups, group projects); ids, names and hosts made up. Request targets are matched exactly. An expired or wrong token.",
+    "interactions": [
+        {
+            "target": "/api/v4/metadata",
+            "status": 401,
+            "body": {
+                "message": "401 Unauthorized"
+            }
+        },
+        {
+            "target": "/api/v4/groups/ulb%2Fit",
+            "status": 401,
+            "body": {
+                "message": "401 Unauthorized"
+            }
+        }
+    ]
 }
