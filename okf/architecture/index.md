@@ -19,5 +19,6 @@
 * [Application shell](/architecture/shell.md) - Layout, navigation, chat column, light/dark switch, translation layer and the V3 zone band of the web client (issue 15).
 * [Spaces](/architecture/spaces.md) - Spaces (Räume) of teams with their services as sections, the information class of a space, the slots board, wiki, files and chat that bundles fill, the navigation, and the commands of core slice #10.
 * [Rust stack](/architecture/stack.md) - Proposed libraries and tools for the Rust implementation, each mapped to the requirement or the reference-project practice it serves.
+* [Tickets](/architecture/tickets.md) - Bundle tickets (issue 48, slice 49) - the platform's own ticket store, desks per space, requests from the portal, the team's queue, answers, rights, switch and abuse potential.
 * [Zone network, image and trusted proxies](/architecture/zones-network.md) - How zone V3 is separated in the network (own image, database, secrets, network), how both zones trust exactly their reverse proxy, and the checks for it (#160).
 * [Two zones for information classes](/architecture/zones.md) - The normal zone and the shielded V3 zone for personnel data - one-way data flow, network and build separation, the smooth switch, and the red-team of "users barely notice" against "no leak by operating error".

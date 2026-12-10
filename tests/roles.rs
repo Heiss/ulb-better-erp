@@ -840,6 +840,17 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ),
     ("spaces.index", "spaces with team name and class, no members"),
     ("spaces.show", "a space with sections and slots, no members"),
+    ("tickets.desks.list", "open desks: space id and the name requesters see"),
+    (
+        "tickets.list",
+        "names only each ticket's requester, who wrote to the desk themselves; no team members",
+    ),
+    ("tickets.mine", "the caller's own requests"),
+    (
+        "tickets.show",
+        "the requester and team authors only to who sees the team's persons (tests/tickets.rs \
+         `a_requester_writes_to_an_open_desk_and_the_team_answers`)",
+    ),
     (
         "v4.flags.index",
         "flagged artifact IDs and times; who flagged stays in the audit (#116)",

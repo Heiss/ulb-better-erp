@@ -4370,6 +4370,17 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "ulb-bundle-tickets",
+ "ulb-core",
+]
+
+[[package]]
+name = "ulb-bundle-tickets"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
  "ulb-core",
 ]
 

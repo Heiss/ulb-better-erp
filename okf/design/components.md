@@ -27,6 +27,7 @@ Each registers `{id, label, kind, disabledReason, on, href}` in
 | `ActionLink` | Inertia `<Link>` (no full load); `method` other than GET renders a button | enabled, disabled (plain text with `aria-disabled` and the reason as title, never a dead `href`), current (`aria-current="page"` in navigation) |
 | `ActionAnchor` | `<a>` with a full page load (other zone, identity provider, error page) | enabled, disabled as above |
 | `Field` | `<input>`; name from `<label>` (`labelled`) or `aria-label` | empty, filled, required, invalid (`aria-invalid`), message linked: #228 |
+| `TextArea` | `<textarea>`, registered as a field of type `textarea`; name as `Field` | as `Field` |
 
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
