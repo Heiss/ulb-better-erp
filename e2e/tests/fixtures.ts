@@ -15,7 +15,24 @@ import { account } from './account';
 
 const auth = resolve(dirname(fileURLToPath(import.meta.url)), '../.auth');
 
-export const test = base.extend<object, { workerStorageState: string }>({
+// Every test runs under the application's strict Content-Security-Policy
+// (#272): a script, style, font, image or connection the policy blocks is a
+// console error in the browser, and the test fails on it, whichever page,
+// tab or popup of the test's context it came from.
+export const CSP_VIOLATION = /Content.Security.Policy/i;
+
+export const test = base.extend<{ cspGuard: void }, { workerStorageState: string }>({
+    cspGuard: [
+        async ({ context }, use) => {
+            const violations: string[] = [];
+            context.on('console', (message) => {
+                if (CSP_VIOLATION.test(message.text())) violations.push(message.text());
+            });
+            await use();
+            expect(violations, 'Content-Security-Policy violations').toEqual([]);
+        },
+        { auto: true },
+    ],
     storageState: ({ workerStorageState }, use) => use(workerStorageState),
     workerStorageState: [
         async ({ browser }, use, workerInfo) => {

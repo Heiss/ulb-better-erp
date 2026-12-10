@@ -78,15 +78,18 @@ sources:
   timeline shows it. A failed publish is logged; the message stays stored.
 * The channel check (`src/routes/channels.rs`) asks the same rule as
   reading: sees the space and the bundle is on for it.
-* Browser: Echo over the Pusher protocol to Reverb (`resources/js/shell/live.ts`)
-  when `VITE_REVERB_APP_KEY` is set; without it (local, CI, demo with
-  `BROADCAST_CONNECTION=log`) the chat reloads every 15 s.
+* Browser: Echo over the Pusher protocol (`resources/js/shell/live.ts`)
+  to the page's own origin, where the proxy hands `/app/...` to the live
+  server, when the shared prop `live` carries the server's public key (set
+  at run time, #277); without it (local, CI, `BROADCAST_CONNECTION=log`)
+  the chat reloads every 15 s.
 * **[E]** Production live server (Q14, owner 2026-12-10): a self-hosted
   Pusher-compatible server that scales over Redis, so several app and
   socket instances share the channels (HA). The application and the
   browser speak the Pusher protocol and need no change for it; the
   framework's `reverb:start` (one process, no HA) stays for local work.
-  Adding the server to Compose and the deployment is a follow-up issue.
+  Built in #277: Sockudo with Redis in `compose.yaml`
+  ([image and Compose](/ops/docker.md)).
   The 1 s budget for 2,000 users is measured once it runs; the load test
   (`crates/bundles/chat/load.json`) covers the HTTP side (reading the
   timeline, writing).

@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use ulb_bundle_chat::rules::Message;
 
 use crate::models::User;
-use crate::registry::switches_of;
+use crate::registry::{all_switches, depends_on};
 
 /// A message was written; its payload is the message as the timeline
 /// shows it. The channel pattern is `rules::channel` (test
@@ -66,7 +66,7 @@ pub async fn authorize_channel(user: &User, space_id: u64) -> laravel::Result<bo
         Err(error) => return Err(error),
     };
     Ok(
-        ulb_core::registry::is_on(super::KEY, Some(space_id), &switches_of(super::KEY).await?)
+        ulb_core::registry::is_on(super::KEY, Some(space_id), &all_switches().await?, &depends_on)
             && super::sees_authors(user.id, &space).await?,
     )
 }
