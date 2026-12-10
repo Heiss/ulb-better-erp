@@ -125,7 +125,10 @@ for (const visitor of ['signed in', 'signed out'] as const) {
             browser,
             storageState,
         }, info) => {
-            const problems = await walk(browser, contextOptions(info, storageState), async (page, path) => {
+            // The spacing is a user stylesheet (bookmarklet, browser extension), which the page's
+            // Content-Security-Policy does not govern; an injected <style> it would refuse (#272).
+            const options = { ...contextOptions(info, storageState), bypassCSP: true };
+            const problems = await walk(browser, options, async (page, path) => {
                 await page.addStyleTag({ content: TEXT_SPACING });
                 const found = await page.evaluate(() => {
                     const controls = [...document.querySelectorAll<HTMLElement>('[data-ui-id]')].filter(
