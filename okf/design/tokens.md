@@ -52,7 +52,7 @@ Canvas, panel and sheet are the class lists of `resources/js/ui/surfaces.ts`.
 | DS-COL-04 | Text and controls reach WCAG contrast (4.5:1 text, 3:1 large text and UI parts) in both themes | CI axe in `shell.spec.ts` (shell pages, light + dark), `spaces.spec.ts`, `references.spec.ts`; all pages: `design-walk.spec.ts` | AXE | dark-mode, sign-in |
 | DS-THM-01 | Light by default; dark only by the switch; never the system mode; choice kept (`ulb.theme`) and applied before the first render | CI `theme.test.ts`, `shell.spec.ts` "light by default, ignores the system mode"; every page light and dark: `design-walk.spec.ts` | TS, CLS | dark-mode |
 | DS-THM-02 | Every page follows the theme, pages without the shell too (sign-in, second factor, error) | CI DS-COL-03 (static); browser: `design-walk.spec.ts` | AXE | dark-mode, sign-in |
-| DS-THM-03 | `color-scheme` follows the theme (`html.dark` → `dark`), so native controls, scrollbars and the default focus outline match the page | CI `standards.test.ts` (CSS); computed value: #239 | AXE | dark-mode |
+| DS-THM-03 | `color-scheme` follows the theme (`html.dark` → `dark`), so native controls, scrollbars and the default focus outline match the page | CI `standards.test.ts` (CSS); computed value: CI `preferences-walk.spec.ts` | AXE | dark-mode |
 
 | DS-SUR-01 | Three surfaces: a grey canvas, white panels at its edges, a white sheet for content; each with its dark partner; `body` has the canvas colours | CI `surfaces.test.ts`; contrast on them: DS-COL-04 | AXE, CLS | all |
 | DS-SUR-02 | The content of a page sits on a sheet: shell pages through `Page`, pages without the shell on their own | CI `surfaces.test.ts` | L | all |
@@ -72,7 +72,7 @@ page in dark mode. Fixed in the same PR; DS-COL-01..03 keep it fixed.
 | DS-SPC-01 | Spacing in Tailwind steps (`p-3`, `gap-2` …), no arbitrary spacing except the shell grid columns (`16rem`, `20rem`, `3rem`, `85%`) | [U] review; arbitrary colour is CI, arbitrary spacing is not checked [D] (grid needs it) | CLS | - |
 | DS-RAD-01 | `rounded-md` for controls and cards, `rounded-full` for the switch, `rounded-lg` for dialogs | [U] review | - | - |
 | DS-MOT-01 | Motion only as `transition` on state change (switch); no animation that blocks input | [U] review; INP catches blocking work | INP | dark-mode |
-| DS-MOT-02 | With `prefers-reduced-motion: reduce` every transition and animation is off (WCAG 2.3.3, AAA, adopted: one CSS block; EN 301 549 5.2) | CI `standards.test.ts` (CSS); effect: #239 | INP | dark-mode |
+| DS-MOT-02 | With `prefers-reduced-motion: reduce` every transition and animation is off (WCAG 2.3.3, AAA, adopted: one CSS block; EN 301 549 5.2) | CI `standards.test.ts` (CSS); effect: CI `preferences-walk.spec.ts` (no element with a transition or animation) | INP | dark-mode |
 
 # From the design study [D]
 

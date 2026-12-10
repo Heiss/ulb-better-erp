@@ -18,6 +18,7 @@ pub const SECRET_NAMES: &[&str] = &[
     "OIDC_CLIENT_SECRET",
     "REVERB_APP_KEY",
     "REVERB_APP_SECRET",
+    "METRICS_TOKEN",
 ];
 
 /// Why the secret files cannot be resolved; the start must fail.

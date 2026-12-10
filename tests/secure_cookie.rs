@@ -12,6 +12,12 @@ fn production(url: &str) -> laravel::foundation::ApplicationBuilder {
         ("APP_DEBUG", "false"),
         ("APP_URL", url),
         ("AUTH_LOCAL_ACCOUNTS", "false"),
+        // A public production start needs the identity provider (#270).
+        ("OIDC_AUTHORIZE_URL", "https://idp.example.test/authorize"),
+        ("OIDC_TOKEN_URL", "https://idp.example.test/token"),
+        ("OIDC_USERINFO_URL", "https://idp.example.test/userinfo"),
+        ("OIDC_CLIENT_ID", "platform"),
+        ("OIDC_CLIENT_SECRET", "test-secret"),
         ("CACHE_STORE", "memory"),
         ("FEATURE_STORE", "memory"),
         ("INERTIA_SSR", "false"),
@@ -61,5 +67,13 @@ fn production_on_loopback_http_still_starts() {
 fn production_on_public_http_with_secure_cookie_starts() {
     let _app = production("http://erp.example.test")
         .with_env("SESSION_SECURE_COOKIE", "true")
+        .create();
+}
+
+#[test]
+#[should_panic(expected = "without a sign-in: set OIDC_AUTHORIZE_URL")]
+fn production_on_a_public_address_without_a_sign_in_stops_the_start() {
+    let _app = production("https://erp.example.test")
+        .with_env("OIDC_CLIENT_ID", "")
         .create();
 }

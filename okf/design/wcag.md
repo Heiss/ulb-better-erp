@@ -47,7 +47,7 @@ on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 | 1.3.1 | A | Info and Relationships | CI | DS-A11Y-06, DS-FRM-01, DS-LAY-02, DS-TBL-01 | Landmarks, labels, headings, table headers |
 | 1.3.2 | A | Meaningful Sequence | CI | DS-A11Y-02 | DOM order = reading and focus order |
 | 1.3.3 | A | Sensory Characteristics | [U] | DS-EMP-01 | Texts may name a place ("links") only together with the name of the thing; review |
-| 1.3.4 | AA | Orientation | #239 | DS-A11Y-08 | Nothing locks orientation today |
+| 1.3.4 | AA | Orientation | CI | DS-A11Y-08 | Nothing locks orientation today |
 | 1.3.5 | AA | Identify Input Purpose | CI | DS-FRM-06 | `autoComplete` on e-mail, password, one-time code |
 | 1.4.1 | A | Use of Color | CI | DS-FBK-01, DS-NAV-02, DS-BRD-01 | Text or role besides colour; current-page style by review |
 | 1.4.2 | A | Audio Control | n/a | | No audio |
@@ -55,8 +55,8 @@ on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 | 1.4.4 | AA | Resize Text | CI | DS-A11Y-04 | |
 | 1.4.5 | AA | Images of Text | [U] | DS-TYP-01 | No images at all today; review |
 | 1.4.10 | AA | Reflow | CI | DS-LAY-04, DS-A11Y-04 | |
-| 1.4.11 | AA | Non-text Contrast | CI | DS-COL-04 | Borders and switch; focus outline by #239 |
-| 1.4.12 | AA | Text Spacing | #239 | DS-A11Y-08 | |
+| 1.4.11 | AA | Non-text Contrast | CI | DS-COL-04 | Borders and switch; focus outline in forced colours by the preference walk |
+| 1.4.12 | AA | Text Spacing | CI | DS-A11Y-08 | |
 | 1.4.13 | AA | Content on Hover or Focus | [U] | DS-REF-02 | Short info opens on press, not on hover; a tooltip bundle adds a check |
 | 2.1.1 | A | Keyboard | CI | DS-A11Y-02, DS-BRD-02 | |
 | 2.1.2 | A | No Keyboard Trap | CI | DS-CMP-04, DS-A11Y-02 | Native `<dialog>`; Escape and focus return in the keyboard walk |
@@ -70,7 +70,7 @@ on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 | 2.4.4 | A | Link Purpose (In Context) | CI | DS-CMP-03 | |
 | 2.4.5 | AA | Multiple Ways | CI | DS-NAV-01, DS-NAV-04 | Navigation plus search |
 | 2.4.6 | AA | Headings and Labels | CI | DS-LAY-02, DS-FRM-01, DS-TYP-02 | |
-| 2.4.7 | AA | Focus Visible | CI | DS-A11Y-07, DS-A11Y-02 | Static: no outline removed; browser: #239 |
+| 2.4.7 | AA | Focus Visible | CI | DS-A11Y-07, DS-A11Y-02 | Static: no outline removed; browser: keyboard and preference walks |
 | 2.4.11 | AA | Focus Not Obscured (Minimum) | CI | DS-CHT-01, DS-A11Y-02 | Chat never covers; keyboard walk checks every focused control; V3 band not walked |
 | 2.5.1 | A | Pointer Gestures | n/a | DS-BRD-02 | No path gesture today; board drags get a single-press action (DS-BRD-02, #220/#222) |
 | 2.5.2 | A | Pointer Cancellation | CI | DS-CMP-01 | Native buttons and links fire on release |

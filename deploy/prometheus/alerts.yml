@@ -1,0 +1,48 @@
+# Alert rules for Prometheus (okf/ops/monitoring.md, #269). Load them with
+# `rule_files: [alerts.yml]`; scrape `https://<host>/metrics` with
+# `authorization: { credentials_file: <file with METRICS_TOKEN> }`.
+# tests/metrics.rs checks that every ulb_ metric named here exists.
+groups:
+    - name: ulb-better-erp
+      rules:
+          - alert: UlbDown
+            expr: up{job="ulb-better-erp"} == 0
+            for: 2m
+            labels: { severity: critical }
+            annotations:
+                summary: The platform does not answer the metrics scrape.
+          - alert: UlbOutboxFailed
+            expr: sum by (kind) (ulb_outbox_entries{status="failed"}) > 0
+            for: 5m
+            labels: { severity: warning }
+            annotations:
+                summary: 'Outbox entries of {{ $labels.kind }} failed for good (mail not sent?); see `ulb outbox:failed`.'
+          - alert: UlbOutboxStuck
+            expr: ulb_outbox_oldest_due_seconds > 600
+            for: 5m
+            labels: { severity: warning }
+            annotations:
+                summary: An outbox entry has been due for more than 10 minutes; is the worker running?
+          - alert: UlbQueueStuck
+            expr: ulb_queue_oldest_seconds > 300
+            for: 5m
+            labels: { severity: warning }
+            annotations:
+                summary: A queued job has waited more than 5 minutes; is the worker running?
+          - alert: UlbJobsFailed
+            expr: increase(ulb_queue_failed_jobs[1h]) > 0
+            labels: { severity: warning }
+            annotations:
+                summary: Jobs failed for good in the last hour.
+          - alert: UlbServerErrors
+            expr: sum(rate(ulb_http_requests_total{class="5xx"}[5m])) / sum(rate(ulb_http_requests_total[5m])) > 0.05
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+                summary: More than 5 % of requests answer with a server error.
+          - alert: UlbSlowRequests
+            expr: histogram_quantile(0.95, sum by (le) (rate(ulb_http_request_duration_seconds_bucket[5m]))) > 1
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+                summary: The 95th percentile of request time is above 1 s.

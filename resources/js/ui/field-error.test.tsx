@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { Field, FieldError } from './controls';
+import { Field, FieldError, TextArea } from './controls';
 
 // DS-FRM-02 (#228): a field with an error names its message, the message comes from FieldError.
 
@@ -33,5 +33,20 @@ describe('Field and FieldError', () => {
     it('refuses a field that shows an error without the id of its message', () => {
         const props = { uiId: 'test.code', label: 'Code', error: 'Falsch.', errorId: '' };
         expect(() => renderToStaticMarkup(<Field {...props} />)).toThrow(/without the id of its FieldError/);
+    });
+});
+
+describe('every field control links its error', () => {
+    it('TextArea names its FieldError like Field', () => {
+        const html = renderToStaticMarkup(
+            <TextArea uiId="test.body" label="Text" error="Zu lang." errorId="body-error" name="body" />,
+        );
+        expect(html).toContain('aria-invalid="true"');
+        expect(html).toContain('aria-describedby="body-error"');
+    });
+
+    it('TextArea refuses an error without the id of its message', () => {
+        const props = { uiId: 'test.body', label: 'Text', error: 'Zu lang.', errorId: '' };
+        expect(() => renderToStaticMarkup(<TextArea {...props} />)).toThrow(/without the id of its FieldError/);
     });
 });
