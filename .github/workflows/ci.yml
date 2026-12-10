@@ -289,6 +289,16 @@ jobs:
             - run: npm test
             - run: npm run check
             - run: npm run build
+            - name: JavaScript and CSS size budget (DS-PERF-01, okf/design/checks.md)
+              run: |
+                  # Budgets only fall: compare with the base's budgets.json.
+                  base="${GITHUB_BASE_REF:-main}"
+                  git fetch --quiet --depth=1 origin "$base" || true
+                  if git show "FETCH_HEAD:budgets.json" > "$RUNNER_TEMP/base-budgets.json" 2>/dev/null; then
+                    node resources/js/build/web-size.ts --base "$RUNNER_TEMP/base-budgets.json"
+                  else
+                    node resources/js/build/web-size.ts
+                  fi
             - name: No UI bridge in the release build (okf/ai-control/ui-bridge.md)
               run: |
                   if grep -rl '__ulbUi' public/build; then
