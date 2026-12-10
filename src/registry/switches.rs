@@ -32,21 +32,6 @@ impl Classified for BundleSwitch {
     const CLASS: InformationClass = InformationClass::V2;
 }
 
-/// The stored switches of one bundle.
-///
-/// # Errors
-///
-/// A database error.
-pub async fn switches_of(bundle: &str) -> laravel::Result<Vec<Switch>> {
-    Ok(BundleSwitch::query()
-        .filter(BundleSwitch::bundle.eq(bundle))
-        .get()
-        .await?
-        .into_iter()
-        .map(to_switch)
-        .collect())
-}
-
 /// Every stored switch.
 ///
 /// # Errors
@@ -112,10 +97,10 @@ pub async fn require_bundle(
     views: &'static Views,
 ) -> laravel::Result<Response> {
     let bundle = views.bundle;
-    let switches = switches_of(bundle).await?;
+    let switches = all_switches().await?;
     // The instance switch first, before a hook loads an object (see
     // `registry::execute`).
-    if !rules::is_on(bundle, None, &switches) {
+    if !rules::is_on(bundle, None, &switches, &super::depends_on) {
         return Err(switched_off_view(bundle));
     }
     let space = if bundle == rules::CORE || params.contains_key(rules::SPACE) {
@@ -141,7 +126,7 @@ pub async fn require_bundle(
             }
         }
     };
-    if !rules::is_on(bundle, space, &switches) {
+    if !rules::is_on(bundle, space, &switches, &super::depends_on) {
         return Err(switched_off_view(bundle));
     }
     Ok(next.run(request).await)

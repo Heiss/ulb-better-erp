@@ -2,7 +2,8 @@ import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
-import { ActionAnchor, ActionButton, Field } from '../../ui/controls';
+import AccessibilityLink from '../../shell/AccessibilityLink';
+import { ActionAnchor, ActionButton, Field, FieldError } from '../../ui/controls';
 
 interface Props {
     localAccounts: boolean;
@@ -55,6 +56,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                             label={t('login.email')}
                                             labelled
                                             error={errors.email ?? null}
+                                            errorId="login-error"
                                             name="email"
                                             type="email"
                                             autoComplete="username"
@@ -69,6 +71,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                             label={t('login.password')}
                                             labelled
                                             error={errors.password ?? null}
+                                            errorId="login-error"
                                             name="password"
                                             type="password"
                                             autoComplete="current-password"
@@ -76,11 +79,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                             className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900"
                                         />
                                     </label>
-                                    {(errors.email ?? errors.password) && (
-                                        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                                            {errors.email ?? errors.password}
-                                        </p>
-                                    )}
+                                    <FieldError id="login-error" error={errors.email ?? errors.password} />
                                     <ActionButton
                                         uiId="login.submit"
                                         label={t('login.submit')}
@@ -94,6 +93,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                     )}
 
                     {!oidc && !localAccounts && <p className="text-sm">{t('login.none')}</p>}
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

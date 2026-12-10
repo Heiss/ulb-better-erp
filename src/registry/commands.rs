@@ -34,7 +34,9 @@ fn show(_call: Call) -> CommandFuture {
                     "key": bundle.key,
                     "description": bundle.description,
                     "depends_on": bundle.depends_on,
-                    "on": rules::is_on(bundle.key, None, &switches),
+                    "on": rules::is_on(bundle.key, None, &switches, &super::depends_on),
+                    // The bundle that keeps it off: itself or a dependency (#268).
+                    "off_by": rules::first_off(bundle.key, None, &switches, &super::depends_on),
                     "spaces": spaces,
                 })
             })

@@ -25,13 +25,55 @@ pub struct Switch {
     pub enabled: bool,
 }
 
-/// Whether `bundle` is on in `space` (`None` = no space).
+/// The dependencies a bundle declares (`BundleEntry::depends_on`); an
+/// unknown key has none.
+pub type DependsOn<'a> = &'a dyn Fn(&str) -> &'static [&'static str];
+
+/// Whether `bundle` is on in `space` (`None` = no space): its own stored
+/// switches and those of every bundle it depends on, directly or through
+/// another (#268). Switching off gitlab-sync switches off, in effect, every
+/// bundle that cannot work without it; their own stored switches stay as
+/// they are. An optional integration is not a dependency: its caller asks
+/// `is_on` for the other bundle itself.
+#[must_use]
+pub fn is_on(bundle: &str, space: Option<u64>, switches: &[Switch], depends_on: DependsOn<'_>) -> bool {
+    first_off(bundle, space, switches, depends_on).is_none()
+}
+
+/// The bundle that keeps `bundle` off in `space`: `bundle` itself when its
+/// own switch is off, else the first switched-off bundle of its dependency
+/// closure in key order; `None` when it is on. The core is always on and
+/// has no dependencies. A cycle (refused at start)
+/// ends the walk instead of looping.
+#[must_use]
+pub fn first_off(bundle: &str, space: Option<u64>, switches: &[Switch], depends_on: DependsOn<'_>) -> Option<String> {
+    if bundle == CORE {
+        return None;
+    }
+    if !stored_on(bundle, space, switches) {
+        return Some(bundle.to_owned());
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut next: BTreeSet<&str> = depends_on(bundle).iter().copied().collect();
+    while let Some(dependency) = next.pop_first() {
+        if !seen.insert(dependency) || dependency == bundle {
+            continue;
+        }
+        if !stored_on(dependency, space, switches) {
+            return Some(dependency.to_owned());
+        }
+        next.extend(depends_on(dependency).iter().copied().filter(|key| !seen.contains(key)));
+    }
+    None
+}
+
+/// Whether the stored switches of `bundle` alone leave it on in `space`.
 ///
 /// The core is always on. Without a stored switch a bundle is on. An
 /// instance switch that is off wins over every space; a space can only
 /// switch off a bundle the instance has on.
 #[must_use]
-pub fn is_on(bundle: &str, space: Option<u64>, switches: &[Switch]) -> bool {
+fn stored_on(bundle: &str, space: Option<u64>, switches: &[Switch]) -> bool {
     if bundle == CORE {
         return true;
     }

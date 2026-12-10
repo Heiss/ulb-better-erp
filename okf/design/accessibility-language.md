@@ -34,8 +34,9 @@ the boards need.
 | DS-A11Y-04 | Reflow at 320 CSS px and text zoom 200 % without loss (1.4.4, 1.4.10) | CI `design-walk.spec.ts` (320 CSS px = 400 % zoom of 1280 px, covers 200 %) | AXE | phone-ticket-glance |
 | DS-A11Y-05 | Page language `de` on `<html>` | CI `tests/shell.rs`, `shell.spec.ts` | AXE | - |
 | DS-A11Y-06 | Landmarks: one `main`, `nav` "Hauptnavigation", `aside` "Chat", `search` form | CI axe default rules incl. `region` in `shell.spec.ts`; `spaces.spec.ts` (region "Räume") | L | all |
-| DS-A11Y-07 | Focus is never hidden: `outline-none`, `outline-hidden` or `outline-0` only with a `focus-visible:outline-*` partner in the same class list; focus is an outline, a `ring` (box shadow) only in addition, because forced-colours mode removes shadows (2.4.7) | CI `standards.test.ts`; forced colours in the browser: #239 | AXE, KLM | sign-in |
-| DS-A11Y-08 | Text spacing per WCAG 1.4.12 and both phone orientations (1.3.4) lose no content or function | #239 | AXE | phone-ticket-glance |
+| DS-A11Y-07 | Focus is never hidden: `outline-none`, `outline-hidden` or `outline-0` only with a `focus-visible:outline-*` partner in the same class list; focus is an outline, a `ring` (box shadow) only in addition, because forced-colours mode removes shadows (2.4.7) | CI `standards.test.ts`; forced colours in the browser: CI `preferences-walk.spec.ts` | AXE, KLM | sign-in |
+| DS-A11Y-08 | Text spacing per WCAG 1.4.12 and both phone orientations (1.3.4) lose no content or function | CI `preferences-walk.spec.ts` (no clipped or overlapping control, no sideways scroll; portrait and landscape) | AXE | phone-ticket-glance |
+| DS-A11Y-09 | The statement on accessibility (`/barrierefreiheit`, signed out too) lists exactly the WCAG criteria that the [WCAG matrix](/design/wcag.md) marks `[U]` or with an open issue, each with a German title and reason (`accessibility.gaps` in `de.ts`) | CI `standards.test.ts` (keys = matrix rows), `tests/accessibility.rs` (guest and signed in) | - | - |
 
 Not measurable by tooling: whether screen-reader users understand a flow,
 cognitive load. Needs people; the report says so ([metrics] "Not

@@ -30,6 +30,19 @@ x-env: &env
     QUEUE_CONNECTION: database
     MAIL_MAILER: ${MAIL_MAILER:-log}
 
+# Live delivery (#277, Q14): the app and the worker of zone N publish
+# broadcasts to the Pusher-compatible server `live` inside the network; the
+# browser reaches it through the proxy at `/app/...`. Key and secret are files
+# of `secrets:init`; zone V3 has no live server yet and reloads instead.
+x-live-env: &live-env
+    BROADCAST_CONNECTION: reverb
+    REVERB_APP_ID: ulb
+    REVERB_APP_KEY_FILE: /run/ulb-secrets/live_app_key
+    REVERB_APP_SECRET_FILE: /run/ulb-secrets/live_app_secret
+    REVERB_HOST: live
+    REVERB_PORT: '6001'
+    REVERB_SCHEME: http
+
 # The server and the worker connect as the runtime login (#147): a member of
 # ulb_runtime that owns nothing, so it cannot disable the append-only trigger
 # of the event log or drop a table. `migrate` (the owner) creates it.
@@ -169,7 +182,7 @@ services:
 
     app:
         <<: *app
-        environment: { <<: [*runtime-db, *app-env] }
+        environment: { <<: [*runtime-db, *app-env, *live-env] }
         depends_on:
             migrate: { condition: service_completed_successfully }
         restart: unless-stopped
@@ -177,7 +190,7 @@ services:
 
     worker:
         <<: *app
-        environment: { <<: [*runtime-db, *app-env] }
+        environment: { <<: [*runtime-db, *app-env, *live-env] }
         command: [queue:work]
         # The image's health check asks the HTTP server, which the worker does not run.
         healthcheck: { disable: true }
@@ -186,13 +199,84 @@ services:
         restart: unless-stopped
         deploy: { resources: { limits: { memory: 256m } } }
 
+    # Redis for the live server, which scales over it (Q14): several `live`
+    # replicas share channels and presence through it. Nothing is stored.
+    redis:
+        image: redis:8-alpine
+        labels: { ulb.zone: n }
+        user: '999:1000'
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        # The password comes from the file on stdin, so it shows in no process list.
+        command:
+            - sh
+            - -c
+            - printf 'requirepass %s\nsave ""\nappendonly no\n' "$$(cat /run/ulb-secrets/redis_password)" | exec redis-server -
+        volumes:
+            - secrets:/run/ulb-secrets:ro
+        tmpfs:
+            - /data:uid=999,gid=1000
+        healthcheck:
+            test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/ulb-secrets/redis_password)" redis-cli ping | grep -q PONG']
+            interval: 5s
+            timeout: 5s
+            retries: 20
+        depends_on:
+            secrets: { condition: service_completed_successfully }
+        restart: unless-stopped
+        deploy: { resources: { limits: { memory: 128m } } }
+
+    # The Pusher-compatible live server (#277, Q14 [E]): the app publishes
+    # at http://live:6001, browsers subscribe through the proxy. Private
+    # channels are granted by the app (`/broadcasting/auth`).
+    live:
+        image: sockudo/sockudo:5.3.0
+        labels: { ulb.zone: n }
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        entrypoint:
+            - sh
+            - -c
+            - >-
+                SOCKUDO_DEFAULT_APP_KEY="$$(cat /run/ulb-secrets/live_app_key)"
+                SOCKUDO_DEFAULT_APP_SECRET="$$(cat /run/ulb-secrets/live_app_secret)"
+                DATABASE_REDIS_PASSWORD="$$(cat /run/ulb-secrets/redis_password)"
+                exec sockudo --config /app/config/config.json
+        environment:
+            SOCKUDO_DEFAULT_APP_ID: ulb
+            ADAPTER_DRIVER: redis
+            CACHE_DRIVER: redis
+            RATE_LIMITER_DRIVER: redis
+            QUEUE_DRIVER: memory
+            DATABASE_REDIS_HOST: redis
+            METRICS_ENABLED: 'false'
+        volumes:
+            - secrets:/run/ulb-secrets:ro
+        tmpfs:
+            - /app/logs
+        healthcheck:
+            test: [CMD, curl, -fsS, 'http://127.0.0.1:6001/up']
+            interval: 5s
+            timeout: 5s
+            retries: 20
+        depends_on:
+            redis: { condition: service_healthy }
+        restart: unless-stopped
+        deploy: { resources: { limits: { memory: 256m } } }
+
     # The only way in: a reverse proxy at a fixed address, so the app can
     # trust exactly that address. Caddy replaces any X-Forwarded-For of its
-    # clients with the address it sees.
+    # clients with the address it sees. `/app/...` (the browser's WebSocket)
+    # goes to the live server, everything else to the app.
     proxy:
         <<: *proxy
         labels: { ulb.zone: n, ulb.role: proxy }
-        command: [caddy, reverse-proxy, --from, ':8080', --to, 'app:8000']
+        command: [caddy, run, --adapter, caddyfile, --config, /etc/caddy/Caddyfile]
+        configs:
+            - source: proxy-n
+              target: /etc/caddy/Caddyfile
         ports:
             - ${ULB_PORT:-8000}:8080
         networks:
@@ -302,6 +386,12 @@ services:
                 ipv4_address: ${ULB_V3_PROXY_IP:-172.30.231.10}
         depends_on:
             app-v3: { condition: service_healthy }
+
+configs:
+    # A file, not inline content: Compose cannot write inline content into a
+    # read-only container (found in the CI Compose smoke, #277).
+    proxy-n:
+        file: ./docker/proxy-n.Caddyfile
 
 secrets:
     # A host file, mounted into zone V3 only (compose-zones refuses it in both zones).
