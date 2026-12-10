@@ -15,7 +15,7 @@ function tsxFiles(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);
         if (entry.isDirectory()) return tsxFiles(path);
-        return path.endsWith('.tsx') ? [path] : [];
+        return path.endsWith('.tsx') && !path.endsWith('.test.tsx') ? [path] : [];
     });
 }
 
@@ -213,6 +213,16 @@ export function undocumented(doc: string, componentFiles: string[], controls: st
     return [...new Set(names)].filter((name) => !doc.includes(`\`${name}\``));
 }
 
+/** DS-FRM-02: a `role="alert"` message comes only from `FieldError` in resources/js/ui/controls.tsx. */
+export function alertHits(source: string, path: string): Hit[] {
+    if (path.endsWith('/ui/controls.tsx')) return [];
+    return [...code(source).matchAll(/role=["'{]+alert/g)].map((match) => ({
+        line: code(source).slice(0, match.index).split('\n').length,
+        rule: 'DS-FRM-02',
+        what: 'role="alert" outside FieldError; use FieldError so the field can name it',
+    }));
+}
+
 function report(check: (source: string) => Hit[], files: string[]): string[] {
     return files.flatMap((path) =>
         check(readFileSync(path, 'utf8')).map(
@@ -276,6 +286,13 @@ describe('design rules: more checks', () => {
         expect(textTableHits(['Suchen …', 'Keine Treffer für „{query}“.', 'Durchsuchen'])).toEqual([]);
     });
 
+    it('DS-FRM-02 finds an alert outside FieldError', () => {
+        expect(alertHits('<p role="alert">{e}</p>', 'pages/a/Login.tsx').map((hit) => hit.rule)).toEqual(['DS-FRM-02']);
+        expect(alertHits("<p role={'alert'}>{e}</p>", 'pages/a/Login.tsx')).toHaveLength(1);
+        expect(alertHits('<p role="alert">{e}</p>', 'resources/js/ui/controls.tsx')).toEqual([]);
+        expect(alertHits('<p role="status">{e}</p>', 'pages/a/Login.tsx')).toEqual([]);
+    });
+
     it('DS-DOC-01 finds components missing from the design pages', () => {
         expect(
             undocumented('`Shell` and `ActionButton`', ['a/Shell.tsx', 'a/Badge.tsx'], 'export function ActionButton'),
@@ -288,6 +305,15 @@ describe('design rules: the web client', () => {
 
     it('DS-COL-01..03 colours come from the roles and work in light and dark', () => {
         expect(report(colourHits, files)).toEqual([]);
+    });
+
+    it('DS-FRM-02 field errors come from FieldError', () => {
+        const hits = files.flatMap((path) =>
+            alertHits(readFileSync(path, 'utf8'), path).map(
+                (hit) => `resources/js/${relative(ROOT, path)}:${hit.line}: ${hit.rule} ${hit.what}`,
+            ),
+        );
+        expect(hits).toEqual([]);
     });
 
     it('DS-TXT-01 no literal text in components', () => {

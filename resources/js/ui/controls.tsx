@@ -168,14 +168,18 @@ export function ActionAnchor({ uiId, label, disabledReason = null, children, hre
     );
 }
 
-type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'aria-label' | 'aria-invalid'> & {
+/**
+ * The validation message of a field and the id of its `FieldError` (DS-FRM-02): a field that can show
+ * an error names the element that says why, so a screen reader on the field hears it.
+ */
+type FieldErrorLink = { error?: undefined; errorId?: undefined } | { error: string | null; errorId: string };
+
+type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'aria-label' | 'aria-invalid' | 'aria-describedby'> & {
     uiId: string;
     /** Accessible name; set as `aria-label` unless `labelled` says a `<label>` around the field names it. */
     label: string;
     labelled?: boolean;
-    /** The validation message shown for this field, if any. */
-    error?: string | null;
-};
+} & FieldErrorLink;
 
 /** A text-like input. Its value is read from the element; its state from the registry. */
 export function Field({
@@ -183,10 +187,12 @@ export function Field({
     label,
     labelled = false,
     error = null,
+    errorId,
     type = 'text',
     required = false,
     ...rest
 }: FieldProps) {
+    if (error !== null && !errorId) throw new Error(`Field ${uiId} shows an error without the id of its FieldError`);
     const ref = useRef<HTMLInputElement>(null);
     const spec: FieldSpec = { id: uiId, label, type, required, error };
     useRegistration(uiRegistry.fields, spec, ref);
@@ -198,6 +204,25 @@ export function Field({
             required={required}
             aria-label={labelled ? undefined : label}
             aria-invalid={error !== null ? true : undefined}
+            aria-describedby={error !== null ? errorId : undefined}
         />
+    );
+}
+
+/** The one place a form says why a field is invalid (DS-FRM-02): `role="alert"`, with the id its fields name. */
+export function FieldError({
+    id,
+    error,
+    className = '',
+}: {
+    id: string;
+    error: string | null | undefined;
+    className?: string;
+}) {
+    if (error === null || error === undefined || error === '') return null;
+    return (
+        <p id={id} role="alert" className={`text-sm text-red-700 dark:text-red-300 ${className}`.trim()}>
+            {error}
+        </p>
     );
 }
