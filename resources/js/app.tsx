@@ -1,6 +1,7 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
+import { configureLive } from './shell/live';
 import { applyTheme, storedTheme } from './shell/theme';
 import { installBridge } from './ui/bridge';
 import { uiRegistry } from './ui/registry';
@@ -12,6 +13,8 @@ applyTheme(document.documentElement, storedTheme(window.localStorage));
 // the bridge with it; CI checks the release bundle for `__ulbUi`. Before the app, so the first
 // page's navigate event is seen.
 if (import.meta.env.VITE_TEST_ENV === '1') installBridge(window, router, uiRegistry);
+
+configureLive();
 
 void createInertiaApp({
     serverHead: true,

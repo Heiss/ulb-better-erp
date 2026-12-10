@@ -325,6 +325,7 @@ fn view_paths(app: &Application, prefix: &str) -> Vec<(String, bool)> {
 #[laravel::test]
 async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Application) {
     let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
     for bundle in registry::bundles() {
         let commands: Vec<&Command> = registry::commands()
             .into_iter()
@@ -387,12 +388,61 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
     }
 }
 
+/// Spaces 7 and 8, both visible to `user`, so a bundle's views in a space
+/// answer when on (they check the space themselves, as the chat page does).
+async fn spaces_7_and_8(user: &User) {
+    use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
+    use laravel::model::create;
+    let kind = create!(OrgUnitKind {
+        key: "team",
+        label: "Team",
+        isolated: false,
+        owns_services: true
+    })
+    .await
+    .unwrap();
+    laravel::db::query!("ALTER SEQUENCE spaces_id_seq RESTART WITH 7")
+        .statement()
+        .await
+        .unwrap();
+    let root = create!(OrgUnit {
+        parent_id: None::<u64>,
+        kind_id: kind.id,
+        name: "Wurzel"
+    })
+    .await
+    .unwrap();
+    for name in ["Raum 7", "Raum 8"] {
+        let team = create!(OrgUnit {
+            parent_id: Some(root.id),
+            kind_id: kind.id,
+            name: name
+        })
+        .await
+        .unwrap();
+        create!(OrgUnitMember {
+            org_unit_id: team.id,
+            user_id: user.id
+        })
+        .await
+        .unwrap();
+        create!(app::spaces::Space {
+            team_id: team.id,
+            name: name,
+            class: "V2"
+        })
+        .await
+        .unwrap();
+    }
+}
+
 /// Input for a generic call: `note` 1, and `space_id` 7 for commands in a
 /// space.
 fn generic_input(command: &Command) -> Value {
     let mut input = json!({ "note": 1 });
-    if ulb_core::registry::path_params(command.path).contains(&"space_id") {
-        input["space_id"] = json!(7);
+    // Every path parameter is set, so the route matches (`{artifact}` of chat).
+    for param in ulb_core::registry::path_params(command.path) {
+        input[param] = if param == "space_id" { json!(7) } else { json!(1) };
     }
     input
 }
