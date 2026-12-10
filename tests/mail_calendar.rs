@@ -543,3 +543,42 @@ async fn without_the_key_or_with_the_switch_off_the_calendar_is_refused(_app: Ap
     assert_eq!(doors::rest(app, &operator, index, &json!({})).await.0, 403);
     assert_eq!(doors::tool(app, &operator, index, &json!({})).await.0, 403);
 }
+
+// --- Demo data -------------------------------------------------------------------
+
+/// Generic: every demo row of the gateway reads back as a valid mail or
+/// appointment, as the platform's own code reads it.
+#[laravel::test]
+async fn the_demo_rows_read_back_as_valid_mails_and_appointments(app: Application) {
+    app.command_args(["demo:seed", "--only", "mail-gateway"])
+        .await
+        .assert_successful();
+    let mails = app::bundles::mail_gateway::MailMessage::query().get().await.unwrap();
+    assert!(!mails.is_empty());
+    for row in mails {
+        assert!(
+            Address::parse(&row.reply_to).is_ok(),
+            "reply_to of {}: {}",
+            row.id,
+            row.reply_to
+        );
+        for list in [&row.to_addresses, &row.cc_addresses] {
+            serde_json::from_str::<Vec<Address>>(list).unwrap_or_else(|error| panic!("{list}: {error}"));
+        }
+        let inbound = gateway::load(row.id).await.unwrap().expect("loads");
+        assert_eq!(inbound.mail.reply_to.as_str(), row.reply_to);
+    }
+    let appointments = MailAppointment::query().get().await.unwrap();
+    assert_eq!(appointments.len(), 2);
+    for row in appointments {
+        let appointment = gateway::appointment_of(&row);
+        assert_eq!(appointment.check(), Ok(()), "{}", row.key);
+        assert_eq!(
+            serde_json::to_string(&appointment.attendees).unwrap(),
+            row.attendees,
+            "attendees of {} read back unchanged",
+            row.key
+        );
+        assert!(ulb_bundle_mail_gateway::calendar::check_key(&row.key).is_ok());
+    }
+}
