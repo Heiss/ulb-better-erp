@@ -89,7 +89,7 @@ standards of [Standards](/design/standards.md):
 | Light by default, dark by a switch, never the system mode | was already so (DS-THM-01) | UX-02 |
 | Chat on the right, collapsible, never covered | was already so (DS-CHT-01) | WI-02, CHT-02 |
 | Status chips in green, amber, red, violet | not yet: a `success` role comes with the first bundle that needs it; violet for code with the flows (#81) | no unused colour role (DS-COL-02) |
-| IBM Plex Sans and Mono as web fonts | not taken, owner asked | DS-TYP-01: no web font to load; loading it from a font service would also send every visitor's address to a third party |
+| IBM Plex Sans and Mono as web fonts | not taken **[E]** (owner, 2026-12-10: "Systemschrift behalten") | DS-TYP-01: no web font to load; loading it from a font service would also send every visitor's address to a third party |
 | 14 px base size, 11.5 to 12.5 px small print | not taken | body text stays at the browser default (16 px), small print `text-sm`; resize and reflow (WCAG 1.4.4, 1.4.10) are checked on these sizes |
 | Search and theme switch in a top bar | not taken | DS-NAV-01: search at the top left, as the owner rated it in round 1C |
 | Primary action as a black button | not taken | DS-CMP-05: the one primary action is accent filled; a second filled colour blurs it |
