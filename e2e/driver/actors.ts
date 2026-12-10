@@ -144,16 +144,21 @@ export class Driver {
         this.actors.set(id, actor);
         try {
             await page.goto(resolvePath(this.base, '/login'));
-            // The bridge is the attestation of a test-env build: without it the driver refuses.
-            await page
-                .waitForFunction(() => (window as unknown as { __ulbUi?: unknown }).__ulbUi !== undefined, null, {
-                    timeout: 5_000,
-                })
-                .catch(() => {
-                    throw new Error(
-                        'the app has no UI bridge: not a test-env build (VITE_TEST_ENV=1), refusing to drive it',
-                    );
-                });
+            // The bridge is the attestation of a test-env build: without it the driver refuses. The entry
+            // module installs it before the app starts, and module scripts run before `load`, which `goto`
+            // waits for: so its absence is decided now, not after a timeout that a slow runner can miss.
+            // When the page itself failed (an asset that did not load, a script error), say so instead
+            // (a CI run once read a slow or failed load as "not a test-env build").
+            const bridged = await page.evaluate(
+                () => (window as unknown as { __ulbUi?: unknown }).__ulbUi !== undefined,
+            );
+            if (!bridged) {
+                throw new Error(
+                    problems.length > 0
+                        ? `the app did not start, so its UI bridge is missing: ${problems.join('; ')}`
+                        : 'the app has no UI bridge: not a test-env build (VITE_TEST_ENV=1), refusing to drive it',
+                );
+            }
             if (persona === 'staff') {
                 const account = createAccount('driver');
                 await fillTrusted(page, 'login.email', account.email);
