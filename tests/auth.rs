@@ -337,6 +337,7 @@ async fn requesters_are_stored_without_password_or_provider(app: Application) ->
 fn local_accounts_in_production_stop_the_start() {
     let _app = app::testing::configure()
         .with_env("APP_ENV", "production")
+        .with_env("APP_DEBUG", "false")
         .with_env("AUTH_LOCAL_ACCOUNTS", "true")
         .create();
 }

@@ -9,6 +9,7 @@ use laravel::testing::prelude::*;
 fn production(url: &str) -> laravel::foundation::ApplicationBuilder {
     app::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
         ("APP_ENV", "production"),
+        ("APP_DEBUG", "false"),
         ("APP_URL", url),
         ("AUTH_LOCAL_ACCOUNTS", "false"),
         ("CACHE_STORE", "memory"),
