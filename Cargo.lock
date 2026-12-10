@@ -4370,7 +4370,17 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "ulb-bundle-files",
  "ulb-core",
+]
+
+[[package]]
+name = "ulb-bundle-files"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "infer",
+ "thiserror",
 ]
 
 [[package]]

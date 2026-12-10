@@ -318,6 +318,14 @@ fn view_paths(app: &Application, prefix: &str) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// Whether the view at `path` answers with its bundle's switch refusal
+/// (`404` with the switch's message), as opposed to a page or the bundle's
+/// own `404` for a space or object that does not exist.
+async fn switch_refuses_view(app: &Application, user: &User, path: &str) -> bool {
+    let response = app.get(path).acting_as(user).header("accept", "application/json").await;
+    response.status().as_u16() == 404 && response.text().contains("is switched off")
+}
+
 /// Generic over every registered bundle: switched off, each of its
 /// commands is refused on both doors, its tools disappear and each of its
 /// views is gone; switched on again, none of that holds. A bundle whose
@@ -361,7 +369,7 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             );
         }
         for (path, _) in &views {
-            app.get(path).acting_as(&user).await.assert_not_found();
+            assert!(switch_refuses_view(&app, &user, path).await, "{path} while off");
         }
 
         registry::set_switch(bundle.key, 0, true).await.unwrap();
@@ -378,11 +386,7 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
             assert!(listed.contains(&command.name.to_owned()));
         }
         for (path, _) in &views {
-            assert_ne!(
-                app.get(path).acting_as(&user).await.status().as_u16(),
-                404,
-                "{path} when on"
-            );
+            assert!(!switch_refuses_view(&app, &user, path).await, "{path} when on");
         }
     }
 }
@@ -431,9 +435,9 @@ async fn assert_space_switch_blocks(
         );
     }
     for (path, _) in views.iter().filter(|(_, in_space)| *in_space) {
-        app.get(path).acting_as(user).await.assert_not_found();
+        assert!(switch_refuses_view(app, user, path).await, "{path}");
         let other = path.replacen("/7", "/8", 1);
-        assert_ne!(app.get(&other).acting_as(user).await.status().as_u16(), 404, "{other}");
+        assert!(!switch_refuses_view(app, user, &other).await, "{other}");
     }
     registry::set_switch(bundle, 7, true).await.unwrap();
 }
