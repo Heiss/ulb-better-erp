@@ -1,0 +1,24 @@
+# Shared files (okf/architecture/patterns.md, #279), checked by
+# `cargo xtask shared-files` in the CI job "Fragments and OKF log".
+# A pull request fails when it edits a file that more than `limit` of the
+# last `window` merges on main edited too: such a file is a shared list that
+# makes independent pull requests conflict. Split it so each feature adds its
+# own file, or list it here with a reason. New lines only by the owner
+# (label owner-review); the check notes lines no merge needs any more.
+window 40
+limit 5
+
+shared .github/workflows/ci.yml        # one job list for every check
+shared okf/ops/ci.md                   # one page for all CI jobs
+shared okf/index.md                    # top-level OKF index, one line per directory
+shared okf/log/index.md                # fixed text since #259; the line goes once older edits leave the window
+shared okf/architecture/index.md       # fixed text since #279; the line goes once older edits leave the window
+shared Cargo.lock                      # generated; resolved by cargo, not by hand
+shared crates/xtask/src/main.rs        # mod lines of command logic (cargo-mutants needs real mod lines)
+shared src/registry/mod.rs             # the core registry types; grows with the core, not with bundles
+shared src/app.rs                      # provider list until it is generated from crates/bundles/* (#129)
+shared tests/roles.rs                  # WITHOUT_PERSONS until read commands declare it themselves (#279)
+shared tests/registry.rs               # registry rules of the core
+shared resources/js/i18n/de.ts         # one translation file until texts are split per bundle
+shared resources/js/shell/Shell.tsx    # the application shell
+shared okf/ops/docker.md               # one page for the container setup

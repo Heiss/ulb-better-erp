@@ -74,7 +74,11 @@ Decided by Claude under the owner's delegation; overridable.
   commands declare none [D] (#205). A command whose input has `space_id`
   must take it from the path (start check), so a caller cannot leave it
   out to pass a space switch; the command checks that its resource lies in
-  that space (else `404`). Spaces: [spaces](/architecture/spaces.md); bundles call `spaces::require_visible`. `tools/list` reflects only instance
+  that space (else `404`). **[V] A space switch refuses with `403` only a
+  caller who sees the space;** for anyone else a space switched off
+  answers `404` like an unknown space, so the switch does not reveal a
+  hidden space (#276, test `a_hidden_space_answers_like_an_unknown_one`).
+  Spaces: [spaces](/architecture/spaces.md); bundles call `spaces::require_visible`. `tools/list` reflects only instance
   switches (the endpoint is stateless and knows no current space).
 * **Views:** a bundle registers its pages as `Views { bundle, prefix,
   routes, params }`; every route lives under its prefix and answers `404` while the
