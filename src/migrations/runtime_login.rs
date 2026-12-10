@@ -106,28 +106,42 @@ pub async fn db_runtime_login(
     password_file: String,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let password = match read_password(&password_file) {
-        Ok(password) => password,
+    match read_password(&password_file) {
+        Ok(password) => Ok(create(&login, &password, console).await),
         Err(problem) => {
             console.error(problem);
-            return Ok(1);
+            Ok(1)
         }
-    };
-    match ensure(&login, &password).await {
+    }
+}
+
+/// The pair `--runtime-login` and `--runtime-password-file` of `migrate:safe`:
+/// both or neither; the password is read from the file.
+pub fn pair(login: Option<String>, password_file: Option<String>) -> Result<Option<(String, String)>, String> {
+    match (login, password_file) {
+        (None, None) => Ok(None),
+        (Some(login), Some(file)) => read_password(&file).map(|password| Some((login, password))),
+        _ => Err("--runtime-login and --runtime-password-file go together".into()),
+    }
+}
+
+/// Create or renew the login and report it on the console; the exit code.
+pub async fn create(login: &str, password: &str, console: &mut Console) -> u8 {
+    match ensure(login, password).await {
         Ok(()) => {
             console.success(format!("Runtime login `{login}` is a member of ulb_runtime only."));
-            Ok(0)
+            0
         }
         Err(error) => {
-            console.error(error.to_string());
-            Ok(1)
+            console.error(format!("runtime login: {error}"));
+            1
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_login_name, read_password};
+    use super::{is_login_name, pair, read_password};
 
     #[test]
     fn a_login_is_a_plain_role_name() {
@@ -168,5 +182,15 @@ mod tests {
         assert!(read_password(&file("short", "abc")).is_err());
         assert!(read_password(&file("space", &format!("{password} x"))).is_err());
         assert!(read_password("/nonexistent/ulb-pw").is_err_and(|problem| problem.contains("cannot read")));
+    }
+
+    #[test]
+    fn the_runtime_options_of_migrate_safe_go_together() {
+        assert_eq!(pair(None, None), Ok(None));
+        let together = "--runtime-login and --runtime-password-file go together";
+        assert_eq!(pair(Some("ulb_app".into()), None), Err(together.into()));
+        assert_eq!(pair(None, Some("/run/pw".into())), Err(together.into()));
+        let missing = pair(Some("ulb_app".into()), Some("/nonexistent/ulb-pw".into()));
+        assert!(missing.unwrap_err().contains("cannot read"));
     }
 }

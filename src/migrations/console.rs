@@ -27,17 +27,10 @@ async fn migrate_safe(
     runtime_password_file: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let runtime = match (runtime_login, runtime_password_file) {
-        (None, None) => None,
-        (Some(login), Some(file)) => match super::runtime_login::read_password(&file) {
-            Ok(password) => Some((login, password)),
-            Err(problem) => {
-                console.error(problem);
-                return Ok(1);
-            }
-        },
-        _ => {
-            console.error("--runtime-login and --runtime-password-file go together");
+    let runtime = match super::runtime_login::pair(runtime_login, runtime_password_file) {
+        Ok(runtime) => runtime,
+        Err(problem) => {
+            console.error(problem);
             return Ok(1);
         }
     };
@@ -67,16 +60,7 @@ async fn migrate_safe(
     match status {
         Ok(status) if status.success() => {
             let Some((login, password)) = runtime else { return Ok(0) };
-            match super::runtime_login::ensure(&login, &password).await {
-                Ok(()) => {
-                    console.success(format!("Runtime login `{login}` is a member of ulb_runtime only."));
-                    Ok(0)
-                }
-                Err(error) => {
-                    console.error(format!("runtime login: {error}"));
-                    Ok(1)
-                }
-            }
+            Ok(super::runtime_login::create(&login, &password, console).await)
         }
         Ok(status) => {
             console.error(format!("migrate failed: {status}"));

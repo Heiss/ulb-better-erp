@@ -53,3 +53,23 @@ async fn migrate_safe_refuses_a_database_of_a_newer_version_before_migrating(app
         .assert_error_output_contains(name)
         .assert_error_output_missing("migrate failed");
 }
+
+#[laravel::test]
+async fn migrate_safe_refuses_half_a_runtime_login_before_migrating(app: Application) {
+    app.command_args(["migrate:safe", "--runtime-login", "ulb_app"])
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("go together")
+        .assert_error_output_missing("migrate failed");
+    app.command_args([
+        "migrate:safe",
+        "--runtime-login",
+        "ulb_app",
+        "--runtime-password-file",
+        "/nonexistent/ulb-pw",
+    ])
+    .await
+    .assert_exit_code(1)
+    .assert_error_output_contains("cannot read")
+    .assert_error_output_missing("migrate failed");
+}
