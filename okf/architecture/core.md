@@ -43,7 +43,7 @@ pages go deeper; this table names the risks that cross parts.
 | C8 | Forged or deleted history | The database refuses update, delete and truncate; no write door | `the_database_refuses_to_update_an_event`, `the_database_refuses_to_delete_an_event`, `nobody_can_write_events_through_rest` |
 | C9 | Personal data kept in the history against GDPR | Redaction replaces values and keeps the event | `a_redaction_replaces_the_values_and_keeps_the_history` |
 | C10 | Mass reads through badges | At most fifty ids per request | `one_request_resolves_at_most_fifty_ids` |
-| C11 | Mass actions: a caller runs write commands in a loop | No limit per account yet; only sign-in and the second factor are throttled | Open, #237 |
+| C11 | Mass actions: a caller runs write commands in a loop | One limit per account on every write command, both doors, before hook and `run`: `429` with `Retry-After` (`WRITE_LIMIT_PER_MINUTE`, default 60, #237) | `every_write_command_is_limited_per_account_on_both_doors`, `a_write_over_the_limit_runs_nothing` |
 | C12 | A side effect sent twice (mail, GitLab write) | Dedupe key in the outbox | `the_same_key_is_stored_once` |
 | C13 | Insecure production start: session cookie without Secure, local accounts | The start stops | `an_explicitly_insecure_cookie_stops_the_production_start`, `local_accounts_in_production_stop_the_start` |
 | C14 | V3 secrets or networks in zone N | The start of zone N stops | `a_v3_credential_in_zone_n_stops_the_start`, `zone_v3_holds_no_setting_of_zone_n` |
