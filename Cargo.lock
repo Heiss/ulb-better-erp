@@ -4371,6 +4371,7 @@ dependencies = [
  "tokio",
  "tracing",
  "ulb-bundle-files",
+ "ulb-bundle-gitlab-sync",
  "ulb-core",
 ]
 
@@ -4381,6 +4382,16 @@ dependencies = [
  "base64 0.22.1",
  "infer",
  "thiserror",
+]
+
+[[package]]
+name = "ulb-bundle-gitlab-sync"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "ulb-core",
 ]
 
 [[package]]

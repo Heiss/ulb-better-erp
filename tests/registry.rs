@@ -391,12 +391,14 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
     }
 }
 
-/// Input for a generic call: `note` 1, and `space_id` 7 for commands in a
-/// space.
+/// Input for a generic call: `note` and every other path parameter 1, and
+/// `space_id` 7 for commands in a space. Every path parameter is set, so
+/// the REST path never has an empty segment (found with #18: an empty
+/// `{link_id}` hit another route and answered `405`).
 fn generic_input(command: &Command) -> Value {
     let mut input = json!({ "note": 1 });
-    if ulb_core::registry::path_params(command.path).contains(&"space_id") {
-        input["space_id"] = json!(7);
+    for param in ulb_core::registry::path_params(command.path) {
+        input[param] = if param == "space_id" { json!(7) } else { json!(1) };
     }
     input
 }
@@ -706,6 +708,51 @@ async fn an_off_bundle_refuses_before_its_object_hook_runs(app: Application) {
     registry::set_switch(BUNDLE, ulb_core::registry::INSTANCE, true)
         .await
         .unwrap();
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 404 })).await.0, 404);
+}
+
+/// Every bundle crate's glue registers its `BundleEntry` under the crate's
+/// directory name (registry risk R8, `okf/ops/bundles.md`): a bundle whose
+/// glue is missing or misnamed fails here, not silently at run time.
+#[test]
+fn every_bundle_crate_registers_its_bundle() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/bundles");
+    let registered: Vec<&str> = registry::bundles().into_iter().map(|bundle| bundle.key).collect();
+    let mut crates = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("crates/bundles").flatten() {
+        if entry.path().join("Cargo.toml").is_file() {
+            crates.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    let missing: Vec<&String> = crates
+        .iter()
+        .filter(|key| !registered.contains(&key.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "bundle crates without a registered BundleEntry: {missing:?}"
+    );
+    assert!(
+        crates.iter().any(|key| key == "gitlab-sync"),
+        "the walk sees the crates: {crates:?}"
+    );
+}
+
+/// Off for the instance, a command is refused before its hook runs: an
+/// unknown object answers like a known one (found with #18).
+#[laravel::test]
+async fn an_instance_switch_refuses_before_the_hook(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let show = fixture("demo_notes.show");
+    registry::set_switch(BUNDLE, 0, false).await.unwrap();
+    for note in [404, 701] {
+        assert_eq!(
+            rest(&app, &user, show, &json!({ "note": note })).await.0,
+            403,
+            "note {note}"
+        );
+    }
+    registry::set_switch(BUNDLE, 0, true).await.unwrap();
     assert_eq!(rest(&app, &user, show, &json!({ "note": 404 })).await.0, 404);
 }
 

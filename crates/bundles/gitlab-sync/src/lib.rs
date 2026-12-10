@@ -1,0 +1,26 @@
+//! Bundle `gitlab-sync` (#17, GRD-01, GRD-03, GRD-10): the framework-free
+//! part of the platform's connection to the organisation's self-managed
+//! GitLab (`okf/architecture/gitlab-sync.md`). The application's glue
+//! (`app::bundles::gitlab_sync`) reads the settings, sends the requests this
+//! crate describes and stores the links; this crate decides.
+//!
+//! * [`settings`]: the instance URL, the token file and the root group,
+//!   checked; the token read from its file.
+//! * [`api`]: the requests to GitLab's REST API v4, paging, and the
+//!   [`api::Transport`] that sends them.
+//! * [`health`]: what the operator sees about the connection.
+//! * [`structure`]: GitLab groups as the organisation's structure,
+//!   department -> team -> projects, and its links to organisation units.
+
+pub mod api;
+pub mod health;
+pub mod settings;
+pub mod structure;
+
+/// Replays recorded GitLab answers in the tests.
+#[cfg(test)]
+#[path = "recorded_tests.rs"]
+mod recorded;
+
+/// The bundle's key, as registered and switched.
+pub const KEY: &str = "gitlab-sync";

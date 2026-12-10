@@ -412,8 +412,8 @@ fn view_param_problems(views: &[&'static Views]) -> Vec<String> {
 /// Runs a command for `user`: refuses (`403`) a command other than `GET`
 /// for a read-only account (#159), counts every other write command against
 /// the account's limit (`429`, #237) and a command whose bundle is switched
-/// off for the instance or for the command's space (path, or the object's
-/// space through its hook, #205), then calls it. REST and MCP both come
+/// off for the instance (before any hook) or for the command's space (path,
+/// or the object's space through its hook, #205), then calls it. REST and MCP both come
 /// here.
 ///
 /// # Errors
@@ -430,8 +430,9 @@ pub async fn execute(command: &'static Command, user: User, input: Map<String, V
     let call = Call { user, input };
     if command.bundle != rules::CORE {
         let switches = switches_of(command.bundle).await?;
-        // The instance switch first: it says nothing about an object, so an
-        // off bundle refuses alike before a hook loads (and `404`s) one.
+        // Off for the instance: refused before the hook runs, so a
+        // switched-off bundle touches no object and every object answers
+        // alike (found with #18: an unknown object answered `404`).
         if !rules::is_on(command.bundle, None, &switches) {
             return Err(switched_off(command.bundle));
         }
