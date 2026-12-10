@@ -1,0 +1,4 @@
+{
+    "area": "mail-gateway",
+    "reason": "The commands are root-only operator tools; the load comes from mail volume, measured by the outbox delivery (okf/architecture/outbox.md, I5), not from virtual users."
+}
