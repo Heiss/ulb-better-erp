@@ -30,7 +30,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use ulb_core::registry::{self as rules, CommandSpec, SpaceSource};
 
-pub use switches::{BundleSwitch, all_switches, set_switch, switches_of};
+pub use switches::{BundleSwitch, all_switches, set_switch, switched_off_view, switches_of};
 
 use crate::models::User;
 
