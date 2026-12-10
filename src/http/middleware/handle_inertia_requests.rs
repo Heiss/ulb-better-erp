@@ -44,6 +44,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             zoneLink => zone["zoneLink"].clone(),
             // Key of the newest changelog version, for the dot on "Änderungen" (#175).
             changelogNewest => crate::changelog::newest(),
+            // The live server's public key, or null: the chat then reloads on a timer (#277).
+            live => crate::config::live::browser(&laravel::config()),
         })
     }
 

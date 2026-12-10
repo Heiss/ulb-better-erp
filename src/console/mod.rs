@@ -1,5 +1,6 @@
 mod healthcheck;
 mod inspire;
+mod live_check;
 mod secrets_init;
 
 use laravel::schedule::{self, Schedule};
