@@ -165,23 +165,6 @@ sources:
   TLS proxy. `docker compose up` with its loopback default still starts.
   Rule: `ulb_core::secure_cookie`. Only `production`, as #204 asks;
   `staging` and other names are not checked yet.
-* **[V]** `APP_DEBUG=true` stops the start unless `APP_ENV` is `local`
-  or `testing` (#267): the framework's debug page shows backtraces and
-  source paths. Rule and test: `src/config/production.rs`,
-  `tests/security_headers.rs`.
-* **[V]** Every response carries security headers (#267): the framework's
-  `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff`,
-  plus ours from `src/http/middleware/headers.rs`: `Referrer-Policy:
-  same-origin`, a `Permissions-Policy` denying camera, microphone,
-  geolocation, payment and USB, and a `Content-Security-Policy` with
-  `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`;
-  `Strict-Transport-Security: max-age=31536000` only with an https
-  `APP_URL`. A strict `script-src` follows with #272. The generic test
-  `every_response_carries_the_security_headers` walks fixed pages, errors,
-  the static files, `/mcp`, every registered command over REST and every
-  registered view prefix. Only `/up` has none: the framework answers it
-  before any middleware; the test pins it as a page without form or
-  script.
 * **[D]** Hardening of our containers: read-only root file system,
   `tmpfs` for `storage/framework` and `storage/logs`, all capabilities
   dropped, `no-new-privileges`.
