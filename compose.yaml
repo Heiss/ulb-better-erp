@@ -30,6 +30,12 @@ x-env: &env
     QUEUE_CONNECTION: database
     MAIL_MAILER: ${MAIL_MAILER:-log}
 
+# The server and the worker connect as the runtime login (#147): a member of
+# ulb_runtime that owns nothing, so it cannot disable the append-only trigger
+# of the event log or drop a table. `migrate` (the owner) creates it.
+x-runtime-db: &runtime-db
+    DATABASE_URL_FILE: /run/ulb-secrets/runtime_database_url
+
 x-app: &app
     image: ${ULB_IMAGE:-ulb-better-erp:local}
     build: .
@@ -37,7 +43,7 @@ x-app: &app
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     labels: { ulb.zone: n }
-    environment:
+    environment: &app-env
         <<: *env
         APP_URL: ${APP_URL:-http://localhost:8000}
         # Exactly the address of `proxy` (Z11); a forged X-Forwarded-For from anyone else counts for nothing.
@@ -94,7 +100,7 @@ x-app-v3: &app-v3
         args: { FEATURES: zone-v3 }
     profiles: [v3]
     labels: { ulb.zone: v3 }
-    environment:
+    environment: &app-v3-env
         <<: [*env, *zone-v3-env]
         APP_URL: ${ULB_V3_URL:-http://localhost:8003}
         TRUSTED_PROXIES: ${ULB_V3_PROXY_IP:-172.30.231.10}
@@ -137,7 +143,7 @@ services:
 
     migrate:
         <<: *app
-        command: [migrate:safe]
+        command: [migrate:safe, --runtime-login, ulb_app, --runtime-password-file, /run/ulb-secrets/runtime_db_password]
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:
@@ -146,6 +152,7 @@ services:
 
     app:
         <<: *app
+        environment: { <<: [*runtime-db, *app-env] }
         depends_on:
             migrate: { condition: service_completed_successfully }
         restart: unless-stopped
@@ -153,6 +160,7 @@ services:
 
     worker:
         <<: *app
+        environment: { <<: [*runtime-db, *app-env] }
         command: [queue:work]
         # The image's health check asks the HTTP server, which the worker does not run.
         healthcheck: { disable: true }
@@ -223,7 +231,7 @@ services:
     migrate-v3:
         <<: *app-v3
         networks: [zone-v3]
-        command: [migrate:safe]
+        command: [migrate:safe, --runtime-login, ulb_app, --runtime-password-file, /run/ulb-secrets/runtime_db_password]
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:
@@ -232,6 +240,7 @@ services:
 
     app-v3:
         <<: *app-v3
+        environment: { <<: [*runtime-db, *app-v3-env] }
         networks: [zone-v3]
         depends_on:
             migrate-v3: { condition: service_completed_successfully }
@@ -240,6 +249,7 @@ services:
 
     worker-v3:
         <<: *app-v3
+        environment: { <<: [*runtime-db, *app-v3-env] }
         networks: [zone-v3]
         command: [queue:work]
         healthcheck: { disable: true }

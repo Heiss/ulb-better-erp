@@ -92,6 +92,44 @@ pub fn missing(
     Some(files)
 }
 
+/// The runtime login of the application (#147): `<name>_app`, a member of
+/// the NOLOGIN role `ulb_runtime` that owns nothing. `db:runtime-login`
+/// creates it from these files after the migrations.
+#[must_use]
+pub fn runtime_login(database: &Database<'_>) -> String {
+    format!("{}_app", database.name)
+}
+
+/// The missing files of the runtime login: its password and the URL the
+/// application and the worker connect with. `None` when only one of the
+/// two exists, as for the migrating account's pair.
+#[must_use]
+pub fn missing_runtime(
+    exists: impl Fn(&str) -> bool,
+    password: &[u8; 32],
+    database: &Database<'_>,
+) -> Option<Vec<SecretFile>> {
+    match (exists("runtime_db_password"), exists("runtime_database_url")) {
+        (true, true) => Some(Vec::new()),
+        (true, false) | (false, true) => None,
+        (false, false) => {
+            let password = hex(password);
+            let login = runtime_login(database);
+            let Database { host, name } = database;
+            Some(vec![
+                SecretFile {
+                    name: "runtime_database_url",
+                    content: format!("postgres://{login}:{password}@{host}:5432/{name}"),
+                },
+                SecretFile {
+                    name: "runtime_db_password",
+                    content: password,
+                },
+            ])
+        }
+    }
+}
+
 /// 32 bytes from the kernel's random source.
 ///
 /// # Errors
@@ -111,9 +149,10 @@ pub fn random32() -> std::io::Result<[u8; 32]> {
 /// Why `secrets:init` wrote nothing or stopped.
 #[derive(Debug, thiserror::Error)]
 pub enum InitError {
-    /// Only one of `db_password` and `database_url` exists.
+    /// Only one of `db_password` and `database_url` exists, or of
+    /// `runtime_db_password` and `runtime_database_url`.
     #[error(
-        "only one of db_password and database_url exists; restore the other or remove both and the database volume"
+        "only one of db_password and database_url (or of runtime_db_password and runtime_database_url) exists; restore the other or remove both and the database volume"
     )]
     HalfDatabase,
     /// Reading random bytes or writing a file failed.
@@ -136,8 +175,9 @@ pub fn write_missing(
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::create_dir_all(dir)?;
-    let files =
+    let mut files =
         missing(|name| dir.join(name).exists(), &random()?, &random()?, database).ok_or(InitError::HalfDatabase)?;
+    files.extend(missing_runtime(|name| dir.join(name).exists(), &random()?, database).ok_or(InitError::HalfDatabase)?);
     let mut written = Vec::new();
     for file in files {
         // 0o444: the PostgreSQL image reads its password file as another user.
@@ -176,7 +216,16 @@ mod tests {
     fn write_missing_creates_read_only_files_once() {
         let dir = fresh_dir("once");
         let written = write_missing(&dir, || Ok([7; 32]), &DB).unwrap();
-        assert_eq!(written, vec!["app_key", "database_url", "db_password"]);
+        assert_eq!(
+            written,
+            vec![
+                "app_key",
+                "database_url",
+                "db_password",
+                "runtime_database_url",
+                "runtime_db_password"
+            ]
+        );
         let key = std::fs::read_to_string(dir.join("app_key")).unwrap();
         assert_eq!(key, format!("base64:{}", base64(&[7; 32])));
         let mode = std::fs::metadata(dir.join("db_password")).unwrap().permissions().mode();
@@ -195,6 +244,50 @@ mod tests {
         let error = write_missing(&dir, || Ok([7; 32]), &DB).unwrap_err();
         assert!(matches!(error, InitError::HalfDatabase), "{error}");
         assert!(!dir.join("app_key").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_runtime_login_gets_its_own_password_and_url() {
+        let password = random32().unwrap();
+        let files = missing_runtime(|_| false, &password, &DB).unwrap();
+        let hex = hex(&password);
+        assert_eq!(
+            files,
+            vec![
+                SecretFile {
+                    name: "runtime_database_url",
+                    content: format!("postgres://ulb_app:{hex}@db:5432/ulb")
+                },
+                SecretFile {
+                    name: "runtime_db_password",
+                    content: hex
+                },
+            ]
+        );
+        assert_eq!(runtime_login(&DB), "ulb_app");
+        assert_eq!(missing_runtime(|_| true, &password, &DB), Some(Vec::new()));
+        assert_eq!(
+            missing_runtime(|name| name == "runtime_db_password", &password, &DB),
+            None
+        );
+        assert_eq!(
+            missing_runtime(|name| name == "runtime_database_url", &password, &DB),
+            None
+        );
+    }
+
+    #[test]
+    fn an_existing_installation_gets_only_the_runtime_files() {
+        // Installed before #147: key and owner pair exist, the runtime pair is added.
+        let dir = fresh_dir("upgrade");
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["app_key", "database_url", "db_password"] {
+            std::fs::write(dir.join(name), "kept").unwrap();
+        }
+        let written = write_missing(&dir, random32, &DB).unwrap();
+        assert_eq!(written, vec!["runtime_database_url", "runtime_db_password"]);
+        assert_eq!(std::fs::read_to_string(dir.join("db_password")).unwrap(), "kept");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -13,9 +13,34 @@ use laravel::db::{self, Migrations};
 use super::MIGRATE_LOCK;
 
 /// Run the pending migrations: one process at a time, never onto a database
-/// that a newer version migrated (okf/ops/migrations.md, MIG-06).
+/// that a newer version migrated (okf/ops/migrations.md, MIG-06). With
+/// `--runtime-login`, then create or renew the application's runtime login
+/// (#147, `okf/ops/database-roles.md`).
 #[command("migrate:safe")]
-async fn migrate_safe(migrations: Inject<Migrations>, console: &mut Console) -> laravel::Result<u8> {
+async fn migrate_safe(
+    migrations: Inject<Migrations>,
+    /// The runtime login to create or renew afterwards, such as `ulb_app`.
+    #[arg(long)]
+    runtime_login: Option<String>,
+    /// File with the runtime login's password; required with `--runtime-login`.
+    #[arg(long)]
+    runtime_password_file: Option<String>,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let runtime = match (runtime_login, runtime_password_file) {
+        (None, None) => None,
+        (Some(login), Some(file)) => match super::runtime_login::read_password(&file) {
+            Ok(password) => Some((login, password)),
+            Err(problem) => {
+                console.error(problem);
+                return Ok(1);
+            }
+        },
+        _ => {
+            console.error("--runtime-login and --runtime-password-file go together");
+            return Ok(1);
+        }
+    };
     let known: BTreeSet<&str> = migrations.by_name().into_keys().collect();
     let exe = std::env::current_exe().map_err(|error| laravel::abort_with(500, error.to_string()))?;
     let status = db::transaction(async |tx| {
@@ -40,7 +65,19 @@ async fn migrate_safe(migrations: Inject<Migrations>, console: &mut Console) -> 
     })
     .await;
     match status {
-        Ok(status) if status.success() => Ok(0),
+        Ok(status) if status.success() => {
+            let Some((login, password)) = runtime else { return Ok(0) };
+            match super::runtime_login::ensure(&login, &password).await {
+                Ok(()) => {
+                    console.success(format!("Runtime login `{login}` is a member of ulb_runtime only."));
+                    Ok(0)
+                }
+                Err(error) => {
+                    console.error(format!("runtime login: {error}"));
+                    Ok(1)
+                }
+            }
+        }
         Ok(status) => {
             console.error(format!("migrate failed: {status}"));
             Ok(1)

@@ -38,6 +38,12 @@ async fn secrets_init_takes_host_and_database_name(app: Application) {
         url.starts_with("postgres://erp:") && url.ends_with("@pg:5432/erp"),
         "{url}"
     );
+    // The runtime login of #147 reaches the same database.
+    let runtime = std::fs::read_to_string(format!("{dir}/runtime_database_url")).unwrap();
+    assert!(
+        runtime.starts_with("postgres://erp_app:") && runtime.ends_with("@pg:5432/erp"),
+        "{runtime}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -49,7 +55,7 @@ async fn secrets_init_refuses_half_a_database_secret(app: Application) {
     app.command_args(["secrets:init", "--dir", &dir])
         .await
         .assert_exit_code(1)
-        .assert_error_output_contains("only one of db_password and database_url exists");
+        .assert_error_output_contains("only one of db_password and database_url");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
