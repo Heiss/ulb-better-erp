@@ -36,6 +36,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-10T17:10:00Z }
   `src/identity/environments.rs`): local accounts are refused there, so
   nobody could sign in. A loopback `APP_URL` (the minimal `docker compose
   up`) still starts.
+* **[V]** Monitoring: `METRICS_TOKEN_PATH` (token for `/metrics`) and
+  `LOG_FORMAT=json` ([monitoring](/ops/monitoring.md), #269).
 * **[V]** The live server for chat and Redis come with #277; HA (several
   hosts, Helm) is a later step ([deployment](/ops/deployment.md)).
 
