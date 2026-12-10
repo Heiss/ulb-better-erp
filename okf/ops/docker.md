@@ -42,8 +42,11 @@ sources:
   resolves this before the framework reads its configuration, because the
   image has no shell to do it.
 * **[D]** Only the names in `SECRET_NAMES` of `crates/core/src/env_files.rs`
-  (`APP_KEY`, `DATABASE_URL`, `REDIS_URL`, `OIDC_CLIENT_SECRET`); a new secret setting is added
-  there with a test. Reason: other `*_FILE` variables belong to other
+  (`APP_KEY`, `DATABASE_URL`, `REDIS_URL`, `OIDC_CLIENT_SECRET`, `REVERB_APP_KEY`,
+  `REVERB_APP_SECRET`); a new secret setting is added there with a test.
+  `cargo xtask compose-secrets` refuses a `NAME_FILE` of the app image in
+  the secrets volume whose `NAME` is not in that list: the binary would
+  leave `NAME` empty without a word (#277). Reason: other `*_FILE` variables belong to other
   programs (`SSL_CERT_FILE` of the image, `PIP_CONFIG_FILE` of a host) and
   stopped the start when every `*_FILE` was read (found 2026-12-08, test
   `file_variables_of_other_programs_are_left_alone`).
@@ -54,7 +57,12 @@ sources:
   #147 the runtime login's `runtime_db_password` and `runtime_database_url`),
   mode 0444 because the PostgreSQL image reads them as another user; it never
   overwrites and refuses when only one of a password and its URL exists. An
-  installation from before #147 gets only the two runtime files.
+  installation from before #147 gets only the two runtime files. Since #277
+  also the live server's `live_app_key` (public, 16 bytes) and
+  `live_app_secret` and `redis_password`; each stands alone, an existing
+  installation gets just these three. `cargo xtask compose-secrets` refuses
+  a service that reads any other file of the volume
+  (`ulb_core::secrets::FILES`).
 
 # Compose, single host (DEP-01, DEP-05, DEP-06, DEP-07)
 
@@ -72,12 +80,33 @@ sources:
   renews the runtime login, [database roles](/ops/database-roles.md)), `app`
   (`ulb serve`, port `${ULB_PORT:-8000}`), `worker` (`ulb queue:work`); app and
   worker connect as `ulb_app` (`runtime_database_url`), and
-  in the demo profile `seed` (`ulb db:seed --force`). One-shot jobs end
+  in the demo profile `seed` (`ulb demo:seed`, [demo data](/ops/demo-and-maintenance.md)). One-shot jobs end
   with exit code 0; `app` and `worker` wait for `migrate`.
+* **[V] Live server (#277, Q14 [E]):** `live` (Sockudo 5.3, a
+  Pusher-compatible server in Rust, MIT, `ADAPTER_DRIVER=redis`, read-only,
+  256 MB) and `redis` (Redis 8, password from `redis_password` on stdin, no
+  persistence, user 999, 128 MB). `app` and `worker` publish to
+  `http://live:6001` (`BROADCAST_CONNECTION=reverb`, `REVERB_*`, key and
+  secret as `NAME_FILE`); the proxy hands the browser's WebSocket path
+  `/app/...` to `live` and everything else to `app`, so browsers connect to
+  the page's own origin and no other port opens. The browser gets only the
+  public key, as the shared prop `live`, at run time (`src/config/live.rs`);
+  the image stays the same for every installation. Without the live
+  server the app logs a failed publish and the chat reloads every 15 s.
+  More `live` replicas share channels through Redis (HA, a later step
+  with #270). Zone V3 has no live server yet.
+* **[V] Checking the connection:** `docker compose exec app /ulb live:check`
+  publishes `live.check` on `private-live-check`; `tests/live/smoke.py`
+  subscribes through the proxy with the key and secret and must receive it
+  (CI Compose smoke). Without a subscriber, `live:check` still reports
+  whether the app reaches the server (exit code 1 and the reason if not).
 * **[D]** Only what the code uses today runs. The mail stand-in of
   [deployment](/ops/deployment.md) joins with the mail bundle; TLS at the
   proxy joins with a real host name.
-* **[D] Reverse proxy (#160):** `proxy` (Caddy 2.11, `caddy reverse-proxy`,
+* **[D] Reverse proxy (#160):** `proxy` (Caddy 2.11; zone N with the
+  Caddyfile `docker/proxy-n.Caddyfile` (a Compose `configs` file; inline
+  content cannot enter a read-only container), which routes `/app/...` to the
+  live server since #277; zone V3 `caddy reverse-proxy`,
   read-only, user 65532, 64 MB) is the only service that publishes a port
   (`${ULB_PORT:-8000}` to its 8080). It has a fixed address in a fixed
   subnet (`ULB_N_PROXY_IP`, default `172.30.230.10` in `ULB_N_SUBNET`
@@ -165,6 +194,12 @@ sources:
   TLS proxy. `docker compose up` with its loopback default still starts.
   Rule: `ulb_core::secure_cookie`. Only `production`, as #204 asks;
   `staging` and other names are not checked yet.
+* **[D] Storage disk (found 2026-12-10):** the root file system is
+  read-only, so the default storage disk `/app/storage/app` is the named
+  volume `storage` (`storage-v3` in zone V3) in every app service. Without
+  it the files bundle could not store an upload, and the demo seed of the
+  files bundle failed in the Compose smoke; the smoke now prints the logs
+  of the services whenever a service ends in a wrong state.
 * **[D]** Hardening of our containers: read-only root file system,
   `tmpfs` for `storage/framework` and `storage/logs`, all capabilities
   dropped, `no-new-privileges`.
@@ -197,10 +232,14 @@ sources:
   one builder recompiles only what the feature changes.
 * `cargo xtask compose-limits`: every service of the demo configuration
   with zone V3 has a memory limit, and the sum stays within the budget;
-  `cargo xtask compose-zones` on the same configuration (see Labels).
+  no read-only service gets a config or secret as inline `content` or
+  `environment`, which `config` accepts and `up` refuses (#277);
+  `cargo xtask compose-zones` and `cargo xtask compose-secrets` on the
+  same configuration (see Labels and Secrets as files).
 * Compose smoke on the built image: minimal `up`, then demo `up` twice on
   the same volumes; `cargo xtask compose-state` until every container is
-  running and healthy or exited with code 0, `/up` answers 200, memory per
+  running and healthy or exited with code 0, `/up` answers 200, the live
+  smoke receives `live:check` through the proxy (#277), memory per
   container is printed.
 * Zone V3 smoke (`--profile v3`): all containers healthy, `/up` and
   `/login` answer the host on port 8003; a probe from `ulb-zone-n` reaches

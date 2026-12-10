@@ -170,6 +170,19 @@ jobs:
               run: |
                   git diff --name-status "$BASE" HEAD > name-status.txt
                   cargo xtask central-lists "$PR" name-status.txt
+            - name: No file becomes a shared list (shared-files.txt)
+              if: github.event_name == 'pull_request'
+              env:
+                  BASE: ${{ needs.changes.outputs.base }}
+                  LABELS: ${{ steps.labels.outputs.names }}
+              run: |
+                  git log --first-parent -n 40 --format='commit %H' --name-status "$BASE" > history.txt
+                  git diff --name-status "$BASE" HEAD > name-status.txt
+                  git diff --numstat "$BASE" HEAD > numstat.txt
+                  git show "$BASE:shared-files.txt" > base-shared-files.txt 2>/dev/null || cp shared-files.txt base-shared-files.txt
+                  owner=()
+                  [[ "$LABELS" == *",owner-review,"* ]] && owner=(--owner-review)
+                  cargo xtask shared-files history.txt name-status.txt shared-files.txt --base-config base-shared-files.txt --numstat numstat.txt "${owner[@]}"
             - name: Log entries are append-only, a fragment exists where needed
               if: needs.changes.outputs.base != ''
               env:
@@ -277,6 +290,16 @@ jobs:
             - run: npm test
             - run: npm run check
             - run: npm run build
+            - name: JavaScript and CSS size budget (DS-PERF-01, okf/design/checks.md)
+              run: |
+                  # Budgets only fall: compare with the base's budgets.json.
+                  base="${GITHUB_BASE_REF:-main}"
+                  git fetch --quiet --depth=1 origin "$base" || true
+                  if git show "FETCH_HEAD:budgets.json" > "$RUNNER_TEMP/base-budgets.json" 2>/dev/null; then
+                    node resources/js/build/web-size.ts --base "$RUNNER_TEMP/base-budgets.json"
+                  else
+                    node resources/js/build/web-size.ts
+                  fi
             - name: No UI bridge in the release build (okf/ai-control/ui-bridge.md)
               run: |
                   if grep -rl '__ulbUi' public/build; then
@@ -585,6 +608,7 @@ jobs:
                   docker compose --profile demo --profile v3 config --format json > compose.json
                   cargo xtask compose-limits compose.json budgets.json
                   cargo xtask compose-zones compose.json
+                  cargo xtask compose-secrets compose.json
             - name: Compose smoke, minimal then demo twice (seed runs again)
               env:
                   ULB_IMAGE: ulb-better-erp:ci
@@ -598,14 +622,54 @@ jobs:
                       cargo xtask compose-state ps.json 2> /dev/null && break
                       sleep 2
                     done
-                    cargo xtask compose-state ps.json
+                    cargo xtask compose-state ps.json || { docker compose $args logs --no-color; exit 1; }
                     curl -fsS http://127.0.0.1:8000/up
+                    # Live delivery (#277): a Pusher client subscribes through the proxy, the app publishes.
+                    docker compose $args exec -T live cat /run/ulb-secrets/live_app_key > live-key
+                    docker compose $args exec -T live cat /run/ulb-secrets/live_app_secret > live-secret
+                    python3 tests/live/smoke.py ws://127.0.0.1:8000 live-key live-secret -- docker compose $args exec -T app /ulb live:check
+                    rm live-key live-secret
                     # The app runs as the runtime login, which cannot touch the log's trigger (#147).
                     docker compose $args exec -T db sh -c 'psql -q "$(sed "s/@[^:]*:/@127.0.0.1:/" /run/ulb-secrets/runtime_database_url)"' < tests/sql/runtime-role-check.sql
                     docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
                     docker compose $args down
                     echo "::endgroup::"
                   done
+            - name: Production smoke, TLS at the proxy, http redirects, Secure cookie, metrics (#270, #269)
+              env:
+                  ULB_IMAGE: ulb-better-erp:ci
+              run: |
+                  mkdir -p ci-prod
+                  printf 'ci-client-secret' > ci-prod/oidc_client_secret
+                  printf 'ci-metrics-token' > ci-prod/metrics_token
+                  # The template as an operator fills it in, with Caddy's own CA instead of a real certificate,
+                  # on high host ports: the runner's 443 was taken in the merge queue (PR 301).
+                  sed -e 's#^ULB_HOST=.*#ULB_HOST=localhost#' -e 's#^ULB_TLS_MODE=.*#ULB_TLS_MODE=internal#' \
+                    -e 's#^ULB_HTTP_PORT=.*#ULB_HTTP_PORT=18080#' -e 's#^ULB_HTTPS_PORT=.*#ULB_HTTPS_PORT=18443#' \
+                    -e "s#^OIDC_CLIENT_SECRET_PATH=.*#OIDC_CLIENT_SECRET_PATH=$PWD/ci-prod/oidc_client_secret#" \
+                    -e "s#^METRICS_TOKEN_PATH=.*#METRICS_TOKEN_PATH=$PWD/ci-prod/metrics_token#" \
+                    production.env.example > ci-prod/production.env
+                  args="-f compose.yaml -f compose.production.yaml --env-file ci-prod/production.env"
+                  docker compose $args config --format json > compose-prod.json
+                  cargo xtask compose-limits compose-prod.json budgets.json
+                  cargo xtask compose-zones compose-prod.json
+                  docker compose $args up -d --no-build
+                  for _ in $(seq 1 60); do
+                    docker compose $args ps -a --format json > ps.json
+                    cargo xtask compose-state ps.json 2> /dev/null && break
+                    sleep 2
+                  done
+                  cargo xtask compose-state ps.json || { docker compose $args logs --no-color; exit 1; }
+                  curl -fsSk https://localhost:18443/up
+                  curl -fsSk -D headers.txt -o /dev/null https://localhost:18443/login
+                  grep -qi '^set-cookie:.*; *secure' headers.txt || { cat headers.txt; echo "::error::session cookie not Secure behind TLS"; exit 1; }
+                  grep -qi '^strict-transport-security:' headers.txt || { cat headers.txt; echo "::error::no HSTS behind TLS"; exit 1; }
+                  redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:18080/login)
+                  [ "$redirect" = "301 https://localhost/login" ] || { echo "::error::http answered $redirect"; exit 1; }
+                  # Metrics only with the token (#269); the app started with LOG_FORMAT=json from the template.
+                  [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:18443/metrics)" = 404 ] || { echo "::error::/metrics answered without the token"; exit 1; }
+                  curl -fsSk -H "Authorization: Bearer $(cat ci-prod/metrics_token)" https://localhost:18443/metrics | grep -q '^ulb_outbox_entries{'
+                  docker compose $args down -v
             - name: Zone V3 smoke, V3 reads N's API, N cannot reach V3, forged X-Forwarded-For refused (Z5, Z11)
               env:
                   ULB_IMAGE: ulb-better-erp:ci
@@ -619,7 +683,7 @@ jobs:
                     cargo xtask compose-state ps.json 2> /dev/null && break
                     sleep 2
                   done
-                  cargo xtask compose-state ps.json
+                  cargo xtask compose-state ps.json || { docker compose logs --no-color; exit 1; }
                   # The token is the last line on stdout; nothing else may reach the file.
                   docker compose run --rm -T app zone:reader-token ci-v3-reader@technical.example.test > reader.out
                   tail -n 1 reader.out | tr -d '\r\n' > storage/app/zone-n-api-token
@@ -629,7 +693,7 @@ jobs:
                     cargo xtask compose-state ps.json 2> /dev/null && break
                     sleep 2
                   done
-                  cargo xtask compose-state ps.json
+                  cargo xtask compose-state ps.json || { docker compose --profile v3 logs --no-color; exit 1; }
                   # Zone V3 runs as its own runtime login too (#147).
                   docker compose --profile v3 exec -T db-v3 sh -c 'psql -q "$(sed "s/@[^:]*:/@127.0.0.1:/" /run/ulb-secrets/runtime_database_url)"' < tests/sql/runtime-role-check.sql
                   # The host is admitted (default ZONE_V3_ALLOWED_IPS = gateway of the V3 network).

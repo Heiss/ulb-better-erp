@@ -45,7 +45,7 @@ pub async fn switch(
 pub async fn list(console: &mut Console) -> laravel::Result<()> {
     let switches = super::all_switches().await?;
     for bundle in bundles() {
-        let instance = ulb_core::registry::is_on(bundle.key, None, &switches);
+        let instance = ulb_core::registry::first_off(bundle.key, None, &switches, &super::depends_on);
         let spaces: Vec<String> = switches
             .iter()
             .filter(|switch| switch.bundle == bundle.key && switch.space != ulb_core::registry::INSTANCE)
@@ -54,7 +54,11 @@ pub async fn list(console: &mut Console) -> laravel::Result<()> {
         console.line(format!(
             "{} {} {}{}",
             bundle.key,
-            if instance { "on" } else { "off" },
+            match &instance {
+                None => "on".to_owned(),
+                Some(off) if off == bundle.key => "off".to_owned(),
+                Some(dependency) => format!("off (needs {dependency})"),
+            },
             bundle.description,
             if spaces.is_empty() {
                 String::new()

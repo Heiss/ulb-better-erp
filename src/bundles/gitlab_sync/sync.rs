@@ -376,8 +376,8 @@ pub struct PullGitLabIssues;
 #[job(name = "gitlab_sync.pull", timeout = 4.minutes())]
 impl PullGitLabIssues {
     async fn handle(self) -> laravel::Result<()> {
-        let switches = crate::registry::switches_of(KEY).await?;
-        if connect().is_err() || !ulb_core::registry::is_on(KEY, None, &switches) {
+        let switches = crate::registry::all_switches().await?;
+        if connect().is_err() || !ulb_core::registry::is_on(KEY, None, &switches, &crate::registry::depends_on) {
             return Ok(());
         }
         match pull().await {

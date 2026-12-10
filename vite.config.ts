@@ -50,7 +50,7 @@ export default defineConfig({
         tailwindcss(),
     ]),
     test: {
-        include: ['resources/js/**/*.test.ts'],
+        include: ['resources/js/**/*.test.{ts,tsx}'],
     },
     server: {
         host: 'localhost',

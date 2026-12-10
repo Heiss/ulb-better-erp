@@ -1,0 +1,69 @@
+//! Demo set `chat`: a short conversation in the space chat of each of two
+//! demo spaces. No thread: a thread needs an artifact of another bundle.
+
+use laravel::model::create;
+
+use super::{ChatMessage, KEY};
+use crate::identity::demo::account;
+use crate::registry::demo::{DemoContext, DemoFuture, DemoSet};
+use crate::spaces::Space;
+
+/// Space, then author and text of each message in order.
+const CONVERSATIONS: [(&str, &[(&str, &str)]); 2] = [
+    (
+        "Katalogdienste",
+        &[
+            (
+                "ben.schulz@example.org",
+                "Guten Morgen! Der Import der Neuerwerbungen ist durch.",
+            ),
+            ("clara.hoffmann@example.org", "Danke, ich prüfe nachher die Dubletten."),
+            ("ben.schulz@example.org", "Prima, sag Bescheid, wenn etwas auffällt."),
+        ],
+    ),
+    (
+        "Digitale Sammlungen",
+        &[(
+            "david.krueger@example.org",
+            "Die neuen Scans der Handschriften liegen bereit.",
+        )],
+    ),
+];
+
+inventory::submit! {
+    DemoSet {
+        key: KEY,
+        depends_on: &["core-identity", "core-spaces"],
+        description: "A short conversation in two space chats",
+        seed: seed_chat,
+    }
+}
+
+fn seed_chat(_: &DemoContext) -> DemoFuture<'_> {
+    Box::pin(async {
+        for (space, messages) in CONVERSATIONS {
+            let Some(space) = Space::first_where(Space::name.eq(space)).await? else {
+                return Err(laravel::abort_with(500, format!("demo space `{space}` is missing")));
+            };
+            if ChatMessage::query()
+                .filter(ChatMessage::space_id.eq(space.id))
+                .count()
+                .await?
+                > 0
+            {
+                continue;
+            }
+            for (email, body) in messages {
+                let author = account(email).await?;
+                create!(ChatMessage {
+                    space_id: space.id,
+                    author_id: author.id,
+                    thread: None::<String>,
+                    body: *body
+                })
+                .await?;
+            }
+        }
+        Ok(())
+    })
+}

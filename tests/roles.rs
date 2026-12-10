@@ -818,6 +818,14 @@ fn ids(body: &Value, path: &[&str], key: &str) -> Vec<u64> {
 
 /// Read commands that show no persons, each with the reason.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[
+    (
+        "chat.threads.show",
+        "authors only to who sees the team's persons (tests/chat.rs `authors_are_named_only_to_who_sees_the_team`)",
+    ),
+    (
+        "chat.timeline",
+        "authors only to who sees the team's persons (tests/chat.rs `authors_are_named_only_to_who_sees_the_team`)",
+    ),
     ("core.changelog.list", "release notes of the build, no persons"),
     (
         "core.outbox.failed",
@@ -842,6 +850,14 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
         "gitlab_sync.items.show",
         "one work item: title, state, GitLab link, no persons (#19)",
     ),
+    (
+        "mail_gateway.mailboxes.index",
+        "function mailbox addresses and read state; root-only key (#41)",
+    ),
+    (
+        "mail_gateway.messages.index",
+        "senders of incoming mail, no account ids; root-only key (#41)",
+    ),
     ("org.kinds.index", "levels of the organisation"),
     ("org.units.index", "the chart: unit names, visible to all (RCH-02 [D])"),
     ("org.units.show", "one unit of the chart"),
@@ -862,6 +878,16 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Read commands that name persons of a space rather than of a unit, so the
+/// unit template above does not fit; each with the test that proves RCH-02.
+const PERSONS_TESTED_ELSEWHERE: &[(&str, &str)] = &[
+    (
+        "files.index",
+        "tests/files.rs uploaders_are_named_only_to_who_sees_them",
+    ),
+    ("files.show", "tests/files.rs uploaders_are_named_only_to_who_sees_them"),
+];
+
 #[test]
 fn every_read_command_is_classified_for_persons() {
     for command in app::registry::commands()
@@ -869,11 +895,12 @@ fn every_read_command_is_classified_for_persons() {
         .filter(|c| c.method == app::registry::Method::Get)
     {
         let listed = PERSON_VIEWS.iter().any(|(name, _, _)| *name == command.name)
-            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name);
+            || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name)
+            || PERSONS_TESTED_ELSEWHERE.iter().any(|(name, _)| *name == command.name);
         assert!(
             listed,
-            "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test) or in \
-             WITHOUT_PERSONS with a reason",
+            "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test), in \
+             PERSONS_TESTED_ELSEWHERE with its test, or in WITHOUT_PERSONS with a reason",
             command.name
         );
     }

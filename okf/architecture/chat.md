@@ -1,0 +1,115 @@
+---
+type: Architecture
+title: Chat
+description: Bundle chat (issue 29, slice 30) - a chat per space, a thread per artifact shown as a block in the space chat, live delivery over the space's private channel, rights, switch and abuse potential.
+tags: [architecture, bundle, chat, realtime, spaces]
+status: draft
+generated: { by: claude-code/opus-5.5, at: 2026-12-10T06:30:00Z }
+sources:
+  - id: issue-30
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/30
+    title: "chat: Space chat and threads per artifact"
+  - id: broadcasting
+    resource: https://github.com/laravel/rust-framework/blob/eb0a7ab/docs/broadcasting.md
+    title: Laravel for Rust - broadcasting (read 2026-12-10)
+---
+
+# Requirements
+
+| ID | Requirement | Where |
+|---|---|---|
+| CHT-01 | Chat per space; thread per artifact; threads appear in the space chat as expandable blocks; messages arrive within 1 s for 2,000 concurrent users | this page |
+| CHT-02 | Chat column right, always visible, collapsible; nothing covers it | [shell](/architecture/shell.md), `resources/js/shell/chat.ts` (built before this bundle) |
+
+# Model [V]
+
+* Layout as decided in [bundles](/ops/bundles.md) "First bundle": rules in
+  `crates/bundles/chat` (`ulb_bundle_chat::rules`), glue in
+  `src/bundles/chat/`, table `chat_messages` (space, author, `thread`,
+  body). Class V2 like the space rows: zone N holds V1 and V2 spaces, a V3
+  space's messages exist only in zone V3.
+* A thread is keyed by an artifact ID (`WI-405`, `ORG-3`): one thread per
+  artifact and space, no own table. Writing in a thread needs an artifact
+  the writer sees (references resolver, else `404` like every hidden ID);
+  reading it needs only the space, since its block and the broadcast reach
+  every reader of the space anyway (found in review: a reader without the
+  artifact saw the block but could not open it).
+* The space timeline holds messages outside threads and each thread as one
+  block (artifact, count, latest message) at the place of its latest
+  message, newest last; `before` (a message id) pages back, also in a
+  thread, and the column offers "Ältere Nachrichten laden". Two indexed
+  queries load at most `limit + 1` of each; `rules::page` cuts the page (test
+  `a_page_of_partial_loads_equals_the_timeline_over_all_messages`).
+* A message is plain text, trimmed, 1 to 4,000 characters; IDs in it become
+  badges in the browser (references).
+* Commands (REST and MCP, space from the path, so the space switch counts):
+  `chat.timeline`, `chat.threads.show`, `chat.messages.store`.
+* Page `/chat/spaces/{space_id}` fills the slot "Chat" of the space page
+  and names the space in the prop `chat`; the chat column shows the chat
+  of the page's space (prop `chat` or `space`), else the space shown last.
+  A page of an artifact names `chat: { space_id, thread }` to show its
+  thread (comes with the first bundle that has artifact pages).
+
+# Rights [V]
+
+* Everyone who sees the space (`spaces::require_visible`, organisation
+  rule) reads and writes its chat; read-only accounts only read (registry).
+  No own permission key: the chat is the team's conversation, CHT-03
+  "jeder kriegt es mit". An owner can narrow this later with a key.
+* RCH-02 [V]: authors are named only to whoever sees the persons of the
+  space's team (its members, units it was released to, holders of
+  `org.people.view`; `org::sees_persons_in`), and everyone sees their own
+  name. A unit above that sees the space reads the messages without
+  authors. The live channel names authors, so only those readers may
+  subscribe; the others reload every 60 s (found in review via
+  `every_read_command_is_classified_for_persons`).
+* Hidden or unknown space: `404` on both doors and the page; switch off for
+  the instance or the space: commands `403`, page `404`, slot hidden,
+  channel refused; the column says the chat is switched off and stops
+  reloading.
+* A hidden space answers `404` also when the chat is switched off there:
+  the registry checks visibility before it names the switch (#276).
+
+# Live delivery [V]
+
+* The framework's broadcasting: each new message is published immediately
+  (not through the queue, so no worker delay) on the private channel
+  `spaces.{id}.chat` as `chat.message`, payload the message as the
+  timeline shows it. A failed publish is logged; the message stays stored.
+* The channel check (`src/routes/channels.rs`) asks the same rule as
+  reading: sees the space and the bundle is on for it.
+* Browser: Echo over the Pusher protocol (`resources/js/shell/live.ts`)
+  to the page's own origin, where the proxy hands `/app/...` to the live
+  server, when the shared prop `live` carries the server's public key (set
+  at run time, #277); without it (local, CI, `BROADCAST_CONNECTION=log`)
+  the chat reloads every 15 s.
+* **[E]** Production live server (Q14, owner 2026-12-10): a self-hosted
+  Pusher-compatible server that scales over Redis, so several app and
+  socket instances share the channels (HA). The application and the
+  browser speak the Pusher protocol and need no change for it; the
+  framework's `reverb:start` (one process, no HA) stays for local work.
+  Built in #277: Sockudo with Redis in `compose.yaml`
+  ([image and Compose](/ops/docker.md)).
+  The 1 s budget for 2,000 users is measured once it runs; the load test
+  (`crates/bundles/chat/load.json`) covers the HTTP side (reading the
+  timeline, writing).
+
+# Abuse potential [V]
+
+| # | Risk | Answer | Test |
+|---|---|---|---|
+| C1 | Reading or writing the chat of a space one may not see | `require_visible` first, `404` like an unknown space | `who_cannot_see_the_space_neither_reads_nor_writes` |
+| C2 | Listening on another space's channel | channel check asks the same rule | `who_cannot_see_the_space_neither_reads_nor_writes` |
+| C3 | Thread on a hidden artifact reveals or probes it | resolver must answer for the writer; unknown and hidden alike `404`; reading answers only from the space's own messages | `a_thread_needs_an_artifact_the_writer_sees` |
+| C4 | REST and MCP differ | one command each, both doors tested | `rest_and_mcp_answer_alike` |
+| C5 | Switch bypassed | registry switch per instance and space, page and channel too | `the_switch_of_the_space_blocks_the_chat`, `every_switch_blocks_every_command_and_view_of_its_bundle` |
+| C6 | Flooding a space (mass messages) | write limit per account on every write command (#237), 4,000 characters per message | `empty_and_too_long_messages_are_refused` |
+| C8 | The division learns who works in a team (RCH-02) | authors hidden without sight of the team's persons, channel only with it | `authors_are_named_only_to_who_sees_the_team`, `authors_are_hidden_from_who_does_not_see_the_team` |
+| C7 | Broadcast carries more than readers may see | payload is the message only; only readers who may see its author subscribe | `a_new_message_is_published_on_the_space_channel` |
+
+* A thread's artifact ID is visible as text to every reader of the space,
+  also to one who may not see the artifact; the badge resolves only for
+  those who may. Who writes about a hidden artifact in a broader space
+  chooses that, as in any text.
+* V3 content in a V2 space is a user's error the chat cannot detect; the
+  V4 flag (#116) applies to artifacts, not to chat text yet.
