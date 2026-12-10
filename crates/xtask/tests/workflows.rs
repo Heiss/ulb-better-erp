@@ -152,3 +152,31 @@ fn preview_tags_and_comments_pass() {
         assert!(release_tag_lines(line).is_empty(), "{line}");
     }
 }
+
+/// A `workflow_run` job runs with the base repository's rights; checking out
+/// a ref taken from the event runs code that `CodeQL` cannot prove trusted (alert
+/// "checkout of untrusted code", found in preview.yml 2026-12-10). Such a
+/// workflow checks out `main` and compares. The one exception is the
+/// release, which must tag exactly the commit that changed VERSION and runs
+/// in the protected environment `release` (okf/ops/release.md).
+#[test]
+fn workflow_run_jobs_do_not_check_out_a_ref_from_the_event() {
+    const EXEMPT: [&str; 1] = ["release.yml"];
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let mut offenders = Vec::new();
+    for entry in fs::read_dir(&folder).expect("workflow folder") {
+        let path = entry.expect("entry").path();
+        let name = path.file_name().expect("name").to_string_lossy().into_owned();
+        let text = fs::read_to_string(&path).expect("workflow");
+        if EXEMPT.contains(&name.as_str()) || !text.contains("workflow_run:") {
+            continue;
+        }
+        offenders.extend(
+            text.lines()
+                .map(str::trim)
+                .filter(|line| line.starts_with("ref:") && line.contains("github.event."))
+                .map(|line| format!("{name}: {line}")),
+        );
+    }
+    assert_eq!(offenders, Vec::<String>::new());
+}
