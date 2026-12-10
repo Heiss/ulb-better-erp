@@ -12,6 +12,7 @@
 mod classes;
 mod commands;
 mod console;
+mod demo;
 mod models;
 mod page;
 

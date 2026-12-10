@@ -2,12 +2,13 @@
 //! the accounts the provider creates (okf/architecture/identity.md).
 
 pub mod account;
+pub mod demo;
 mod endpoints;
-mod environments;
+pub mod environments;
 mod load_accounts;
 mod oidc;
 mod throttle;
-mod user_create;
+pub(crate) mod user_create;
 
 pub use endpoints::{OidcConfigError, OidcEndpoints, oidc_endpoints};
 pub use environments::{LOCAL_ACCOUNT_ENVIRONMENTS, check_local_accounts};

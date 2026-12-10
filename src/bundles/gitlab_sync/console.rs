@@ -2,6 +2,11 @@
 //! `gitlab_sync.health` (#18), for an operator without a browser.
 
 use laravel::console::{Console, command};
+
+// The bundle's demo set (`okf/ops/demo-and-maintenance.md`). Declared here
+// and not in `mod.rs`, which the open slice #19 changes: no shared line.
+#[path = "demo.rs"]
+mod demo;
 use ulb_bundle_gitlab_sync::health::State;
 
 use super::commands::current_health;
