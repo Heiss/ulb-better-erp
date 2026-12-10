@@ -97,7 +97,12 @@ pub fn bisect(commits: &[String], mut is_bad: impl FnMut(&str) -> bool) -> (Opti
     }
     let (mut low, mut high) = (0, commits.len() - 1);
     // Invariant: commits[high] is bad, everything before commits[low] is good.
-    while low < high {
+    // Halving needs fewer rounds than there are commits; the bound keeps a
+    // wrong midpoint from looping for ever.
+    for _ in 0..commits.len() {
+        if low >= high {
+            break;
+        }
         let middle = low + (high - low) / 2;
         if test(&commits[middle]) {
             high = middle;

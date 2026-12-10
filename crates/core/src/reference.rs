@@ -136,23 +136,23 @@ fn is_word(character: char) -> bool {
 #[must_use]
 pub fn scan(text: &str) -> Vec<Found> {
     let mut found = Vec::new();
-    let mut start = 0;
-    while start < text.len() {
-        let rest = &text[start..];
-        let Some(word_start) = rest.find(is_word) else { break };
-        let word_start = start + word_start;
-        let word_len = text[word_start..]
-            .find(|character: char| !is_word(character))
-            .unwrap_or(text.len() - word_start);
-        let end = word_start + word_len;
-        if let Ok(id) = text[word_start..end].parse() {
-            found.push(Found {
-                start: word_start,
-                end,
-                id,
-            });
+    let mut word_start = None;
+    // One pass over the characters, closed by a non-word end marker: no index
+    // arithmetic, so the loop always ends.
+    let characters = text
+        .char_indices()
+        .map(|(index, character)| (index, is_word(character)));
+    for (index, word) in characters.chain(std::iter::once((text.len(), false))) {
+        match (word_start, word) {
+            (None, true) => word_start = Some(index),
+            (Some(start), false) => {
+                word_start = None;
+                if let Ok(id) = text[start..index].parse() {
+                    found.push(Found { start, end: index, id });
+                }
+            }
+            _ => {}
         }
-        start = end;
     }
     found
 }

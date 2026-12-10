@@ -110,47 +110,44 @@ pub fn exceptions(text: &str) -> Result<Vec<Exception>, Vec<String>> {
 #[must_use]
 pub fn satisfied(expression: &str, allowed: &[&str]) -> bool {
     let spaced = expression.replace('(', " ( ").replace(')', " ) ");
-    let tokens: Vec<&str> = spaced.split_whitespace().collect();
-    let mut position = 0;
-    let result = or_expression(&tokens, &mut position, allowed);
-    result == Some(true) && position == tokens.len()
+    let list: Vec<&str> = spaced.split_whitespace().collect();
+    // An iterator, not an index: each step consumes a token, so the parser
+    // always ends.
+    let mut tokens = list.iter().copied().peekable();
+    let result = or_expression(&mut tokens, allowed);
+    result == Some(true) && tokens.next().is_none()
 }
 
-fn or_expression(tokens: &[&str], position: &mut usize, allowed: &[&str]) -> Option<bool> {
-    let mut value = and_expression(tokens, position, allowed)?;
-    while tokens.get(*position) == Some(&"OR") {
-        *position += 1;
-        value |= and_expression(tokens, position, allowed)?;
+type Tokens<'a, 'b> = std::iter::Peekable<std::iter::Copied<std::slice::Iter<'a, &'b str>>>;
+
+fn or_expression(tokens: &mut Tokens, allowed: &[&str]) -> Option<bool> {
+    let mut value = and_expression(tokens, allowed)?;
+    while tokens.next_if_eq(&"OR").is_some() {
+        value |= and_expression(tokens, allowed)?;
     }
     Some(value)
 }
 
-fn and_expression(tokens: &[&str], position: &mut usize, allowed: &[&str]) -> Option<bool> {
-    let mut value = term(tokens, position, allowed)?;
-    while tokens.get(*position) == Some(&"AND") {
-        *position += 1;
-        value &= term(tokens, position, allowed)?;
+fn and_expression(tokens: &mut Tokens, allowed: &[&str]) -> Option<bool> {
+    let mut value = term(tokens, allowed)?;
+    while tokens.next_if_eq(&"AND").is_some() {
+        value &= term(tokens, allowed)?;
     }
     Some(value)
 }
 
-fn term(tokens: &[&str], position: &mut usize, allowed: &[&str]) -> Option<bool> {
-    let token = *tokens.get(*position)?;
-    *position += 1;
+fn term(tokens: &mut Tokens, allowed: &[&str]) -> Option<bool> {
+    let token = tokens.next()?;
     if token == "(" {
-        let value = or_expression(tokens, position, allowed)?;
-        if tokens.get(*position) != Some(&")") {
-            return None;
-        }
-        *position += 1;
+        let value = or_expression(tokens, allowed)?;
+        tokens.next_if_eq(&")")?;
         return Some(value);
     }
     if matches!(token, ")" | "AND" | "OR" | "WITH") {
         return None;
     }
-    let licence = if tokens.get(*position) == Some(&"WITH") {
-        let exception = tokens.get(*position + 1)?;
-        *position += 2;
+    let licence = if tokens.next_if_eq(&"WITH").is_some() {
+        let exception = tokens.next()?;
         format!("{token} WITH {exception}")
     } else {
         token.to_owned()

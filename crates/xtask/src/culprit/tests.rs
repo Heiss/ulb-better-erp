@@ -125,7 +125,10 @@ fn plan_fails_without_a_green_night_or_a_run() {
     lonely.0.insert(
         "repos/o/r/actions/workflows/mutation.yml/runs?event=schedule&branch=main&status=success&per_page=30"
             .to_owned(),
-        json!({"workflow_runs": [{"head_sha": "later", "created_at": "2026-12-10T02:23:00Z"}]}),
+        json!({"workflow_runs": [
+            {"head_sha": "later", "created_at": "2026-12-10T02:23:00Z"},
+            {"head_sha": "same", "created_at": "2026-12-09T02:23:00Z"}
+        ]}),
     );
     assert_eq!(
         plan(&lonely, "o/r", "7"),
@@ -215,4 +218,10 @@ fn issue_without_culprit_says_why() {
     );
     let (_, orphan) = issue_text(&outcome(Some("c2"), Vec::new(), None, &["a.rs"]));
     assert!(orphan.contains("First failing commit: c2 (no pull request found for it)."));
+}
+
+#[test]
+fn run_refuses_an_unknown_command() {
+    assert!(run(&[]).is_err());
+    assert!(run(&["guess".to_owned()]).is_err());
 }
