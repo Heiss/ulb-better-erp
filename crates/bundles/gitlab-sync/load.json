@@ -1,0 +1,4 @@
+{
+    "area": "gitlab-sync",
+    "reason": "#18 has only operator commands, each of which calls GitLab; people do not use them under load. The read model of work items (#19) brings the load steps."
+}
