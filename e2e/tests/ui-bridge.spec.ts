@@ -93,7 +93,10 @@ test.describe('as a guest', () => {
 
 // Generic (#49: the bridge could not fill a textarea): every field the bridge lists on any page can
 // be filled through it, whatever element renders it. A new control kind fails here, not in a session.
-test('the bridge fills every field on every page', async ({ page }) => {
+test('the bridge fills every field on every page', async ({ page }, testInfo) => {
+    // One project is enough: the field kinds do not depend on the viewport, and a second walk only adds
+    // load next to the scenario runs, whose bridge wait has a 5 s limit.
+    test.skip(testInfo.project.name !== 'desktop', 'walked once, on desktop');
     test.setTimeout(120_000);
     const skip = new Set(['hidden', 'file', 'checkbox', 'radio']);
     for (const path of serverPagePaths()) {
