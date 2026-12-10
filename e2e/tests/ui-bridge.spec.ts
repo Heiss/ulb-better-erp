@@ -1,6 +1,7 @@
 import { account } from './account';
 import { expect, test } from './fixtures';
 import { fill, press, uiState } from '../driver/bridge';
+import { serverPagePaths } from './pages';
 
 // Acceptance criteria of issue #189 (AIC-01..03): the AI reads and drives the web client
 // through the bridge only. The DOM is read here only to prove the bridge tells the truth.
@@ -88,4 +89,20 @@ test.describe('as a guest', () => {
         expect(signedIn.state.page.component).not.toBe('auth/Login');
         expect(signedIn.state.user).not.toBeNull();
     });
+});
+
+// Generic (#49: the bridge could not fill a textarea): every field the bridge lists on any page can
+// be filled through it, whatever element renders it. A new control kind fails here, not in a session.
+test('the bridge fills every field on every page', async ({ page }) => {
+    test.setTimeout(120_000);
+    const skip = new Set(['hidden', 'file', 'checkbox', 'radio']);
+    for (const path of serverPagePaths()) {
+        const response = await page.goto(path);
+        if (response === null || !(response.headers()['content-type'] ?? '').includes('text/html')) continue;
+        const fields = (await uiState(page)).fields.filter((field) => field.visible && !skip.has(field.type));
+        for (const field of fields) {
+            const outcome = await fill(page, field.id, 'Brücke');
+            expect(outcome.ok, `${path} ${field.id}`).toBe(true);
+        }
+    }
 });
