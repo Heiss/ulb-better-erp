@@ -42,7 +42,9 @@ builds or on one of his servers that updates itself.
   the image of exactly that commit goes to
   `ghcr.io/ulb-better-erp/ulb-better-erp:sha-<commit>`, and `:main` moves to
   it unless `main` has moved on (a late run never moves `:main` back).
-  Token: the workflow's own `GITHUB_TOKEN` with `packages: write`; no
+  The job checks out `main` itself, never a ref from the event (CodeQL
+  "checkout of untrusted code", found 2026-12-10), and builds nothing when
+  that run's commit is no longer the head of `main`. Token: the workflow's own `GITHUB_TOKEN` with `packages: write`; no
   release app needed.
 * Release tags stay the release's: only `release.yml` writes `<version>`
   and `:latest` ([release](/ops/release.md)). The test

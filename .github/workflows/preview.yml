@@ -34,16 +34,30 @@ jobs:
             contents: read
             packages: write
         steps:
+            # main itself, never a ref from the event: a run whose commit is no
+            # longer the head of main builds nothing (the newer run does).
             - uses: actions/checkout@v7
               with:
-                  ref: ${{ github.event.workflow_run.head_sha }}
+                  ref: main
                   persist-credentials: false
-            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - name: Still the head of main?
+              id: head
+              env:
+                  SHA: ${{ github.event.workflow_run.head_sha }}
+              run: |
+                  if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+                    echo "::notice::main has moved on from $SHA; its own run builds the image."
+                    echo "skip=true" >> "$GITHUB_OUTPUT"
+                  fi
+            - if: steps.head.outputs.skip != 'true'
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
             - name: Log in to ghcr.io
+              if: steps.head.outputs.skip != 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
               run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
             - name: Build and push sha-<commit>
+              if: steps.head.outputs.skip != 'true'
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: .
@@ -57,6 +71,7 @@ jobs:
             # A run of an older commit that finishes late must not move :main
             # backwards: only the newest commit of main gets it.
             - name: Move :main, unless main has moved on
+              if: steps.head.outputs.skip != 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
                   SHA: ${{ github.event.workflow_run.head_sha }}
