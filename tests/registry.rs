@@ -393,7 +393,8 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
 }
 
 /// Spaces 7 and 8, both visible to `user`, so a bundle's views in a space
-/// answer when on (they check the space themselves, as the chat page does).
+/// answer when on (they check the space themselves, as the chat page does),
+/// and space 9 of a sibling team that `user` does not see.
 async fn spaces_7_and_8(user: &User) {
     use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
     use laravel::model::create;
@@ -416,20 +417,31 @@ async fn spaces_7_and_8(user: &User) {
     })
     .await
     .unwrap();
-    for name in ["Raum 7", "Raum 8"] {
+    // Space 9's team is isolated, so it lies in another domain (ORG-01).
+    let isolated = create!(OrgUnitKind {
+        key: "institute",
+        label: "Institut",
+        isolated: true,
+        owns_services: true
+    })
+    .await
+    .unwrap();
+    for name in ["Raum 7", "Raum 8", "Raum 9"] {
         let team = create!(OrgUnit {
             parent_id: Some(root.id),
-            kind_id: kind.id,
+            kind_id: if name == "Raum 9" { isolated.id } else { kind.id },
             name: name
         })
         .await
         .unwrap();
-        create!(OrgUnitMember {
-            org_unit_id: team.id,
-            user_id: user.id
-        })
-        .await
-        .unwrap();
+        if name != "Raum 9" {
+            create!(OrgUnitMember {
+                org_unit_id: team.id,
+                user_id: user.id
+            })
+            .await
+            .unwrap();
+        }
         create!(app::spaces::Space {
             team_id: team.id,
             name: name,
@@ -496,6 +508,7 @@ async fn assert_space_switch_blocks(
 #[laravel::test]
 async fn a_space_switch_blocks_only_that_space(app: Application) {
     let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
     registry::set_switch(BUNDLE, 7, false).await.unwrap();
     let echo = fixture("demo_notes.space_echo");
     assert_eq!(
@@ -685,11 +698,73 @@ fn a_write_limit_of_zero_stops_the_start() {
         .create();
 }
 
+/// #276: generic over every command in a space, of every bundle: a space
+/// the caller does not see answers exactly as an unknown space, on both
+/// doors, whether the bundle is switched off there or not. A refusal that
+/// names the switch would tell that the hidden space exists.
+#[laravel::test]
+async fn a_hidden_space_answers_like_an_unknown_one(app: Application) {
+    const HIDDEN: u64 = 9;
+    const UNKNOWN: u64 = 999;
+    let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
+    let in_space: Vec<&Command> = registry::commands()
+        .into_iter()
+        .filter(|command| command.path.contains("{space_id}"))
+        .collect();
+    assert!(
+        in_space.iter().any(|command| command.bundle != BUNDLE),
+        "the walk reaches real bundles"
+    );
+    for command in in_space {
+        let answers = async |space: u64| {
+            let mut input = generic_input(command);
+            input["space_id"] = json!(space);
+            (
+                rest(&app, &user, command, &input).await,
+                tool(&app, &user, command, &input).await,
+            )
+        };
+        for space in [HIDDEN, UNKNOWN] {
+            registry::set_switch(command.bundle, space, false).await.unwrap();
+        }
+        let (hidden, unknown) = (answers(HIDDEN).await, answers(UNKNOWN).await);
+        assert_eq!(hidden, unknown, "{} switched off", command.name);
+        if command.bundle != ulb_core::registry::CORE {
+            assert_eq!(hidden.1.0, 404, "{} switched off", command.name);
+        }
+        for space in [HIDDEN, UNKNOWN] {
+            registry::set_switch(command.bundle, space, true).await.unwrap();
+        }
+        // The fixture's commands do not check visibility; real ones must.
+        if command.bundle != BUNDLE {
+            assert_eq!(
+                answers(HIDDEN).await,
+                answers(UNKNOWN).await,
+                "{} switched on",
+                command.name
+            );
+        }
+    }
+    // A command that finds the space through its object: the same.
+    registry::set_switch(BUNDLE, HIDDEN, false).await.unwrap();
+    let show = fixture("demo_notes.show");
+    assert_eq!(
+        tool(&app, &user, show, &json!({ "note": 901 })).await,
+        tool(&app, &user, show, &json!({ "note": 404 })).await,
+    );
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 901 })).await.0, 404);
+    // A space the caller sees still names the switch.
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 701 })).await.0, 403);
+}
+
 /// #205: a command that addresses an object by its own id, without
 /// `{space_id}`, obeys the switch of the object's space on both doors.
 #[laravel::test]
 async fn a_space_switch_blocks_commands_on_objects_of_that_space(app: Application) {
     let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
     registry::set_switch(BUNDLE, 7, false).await.unwrap();
     let refusal = json!({ "status": 403, "message": format!("bundle `{BUNDLE}` is switched off") });
     for name in ["demo_notes.show", "demo_notes.echo", "demo_notes.remove"] {
