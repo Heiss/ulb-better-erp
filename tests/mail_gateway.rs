@@ -31,6 +31,11 @@ mod doors;
 /// Listeners bound by the app builders, by port, taken by the test.
 static LISTENERS: Mutex<Option<HashMap<u16, StdListener>>> = Mutex::new(None);
 
+/// The EWS password of the test applications, made at run time.
+fn ews_password() -> String {
+    format!("pw-{}", std::process::id())
+}
+
 /// An application whose gateway sends to a local SMTP server without TLS
 /// and reads `https://exchange.test/EWS/Exchange.asmx` (faked).
 fn with_mail() -> Application {
@@ -50,7 +55,7 @@ fn with_mail() -> Application {
         .with_env("MAIL_GATEWAY_SMTP_TIMEOUT", "5")
         .with_env("MAIL_GATEWAY_EWS_URL", "https://exchange.test/EWS/Exchange.asmx")
         .with_env("MAIL_GATEWAY_EWS_USERNAME", "svc-platform")
-        .with_env("MAIL_GATEWAY_EWS_PASSWORD", "from-the-test")
+        .with_env("MAIL_GATEWAY_EWS_PASSWORD", ews_password())
         .with_env("MAIL_GATEWAY_MAILBOXES", "service@ulb.example, it@ulb.example")
         .create()
 }
@@ -459,7 +464,11 @@ async fn new_mail_is_stored_once_and_handed_to_every_subscriber(app: Application
         (2, 2, 0, 2, 0)
     );
     assert_eq!(report.errors, Vec::<String>::new());
-    http.assert_sent(|request| request.has_header("authorization", "Basic c3ZjLXBsYXRmb3JtOmZyb20tdGhlLXRlc3Q="));
+    let basic = format!(
+        "Basic {}",
+        ulb_core::secrets::base64(format!("svc-platform:{}", ews_password()).as_bytes())
+    );
+    http.assert_sent(|request| request.has_header("authorization", &basic));
 
     let rows = stored().await;
     assert_eq!(rows.len(), 2);

@@ -27,6 +27,11 @@ fn sending() -> MailGateway {
     }
 }
 
+/// A password made at run time, never a literal.
+fn secret(tag: &str) -> String {
+    format!("{tag}-{}", std::process::id())
+}
+
 fn set(value: &str) -> Option<String> {
     Some(value.to_owned())
 }
@@ -106,16 +111,16 @@ fn smtp_settings_are_checked_and_cleaned() {
 #[test]
 fn a_password_file_wins_over_the_variable() {
     let path = std::env::temp_dir().join(format!("mail-gateway-pw-{}", std::process::id()));
-    std::fs::write(&path, "from-file\nsecond line\n").unwrap();
+    std::fs::write(&path, format!("{}\nsecond line\n", secret("file"))).unwrap();
     let with_file = MailGateway {
         smtp_username: set("svc"),
-        smtp_password: set("from-variable"),
+        smtp_password: Some(secret("variable")),
         smtp_password_file: Some(path.display().to_string()),
         ..sending()
     };
     assert_eq!(
         with_file.smtp().unwrap().login,
-        Some(("svc".to_owned(), "from-file".to_owned()))
+        Some(("svc".to_owned(), secret("file")))
     );
     let variable = MailGateway {
         smtp_password_file: None,
@@ -123,7 +128,7 @@ fn a_password_file_wins_over_the_variable() {
     };
     assert_eq!(
         variable.smtp().unwrap().login,
-        Some(("svc".to_owned(), "from-variable".to_owned()))
+        Some(("svc".to_owned(), secret("variable")))
     );
     let no_password = MailGateway {
         smtp_password: None,
@@ -171,7 +176,7 @@ fn ews_is_optional_but_checked_when_set() {
     let ews = MailGateway {
         mailboxes: vec!["it@ulb.example".to_owned()],
         ews_username: set("svc"),
-        ews_password: set("pw"),
+        ews_password: Some(secret("ews")),
         ..no_boxes
     }
     .ews()
@@ -181,7 +186,7 @@ fn ews_is_optional_but_checked_when_set() {
         ews.mailboxes.iter().map(Address::as_str).collect::<Vec<_>>(),
         ["it@ulb.example"]
     );
-    assert_eq!(ews.login, Some(("svc".to_owned(), "pw".to_owned())));
+    assert_eq!(ews.login, Some(("svc".to_owned(), secret("ews"))));
 }
 
 #[test]
