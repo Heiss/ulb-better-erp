@@ -16,7 +16,7 @@ import ZoneBand from './ZoneBand';
 const storage = () => window.localStorage;
 
 /** An entry of the navigation: icon, then text; the current one is tinted with the accent (DS-NAV-02). */
-const ROW = 'flex items-center gap-2.5 rounded-md px-3 py-1.5';
+const ROW = 'flex items-center gap-2 rounded-md px-3 py-1.5';
 const ENTRY = `${ROW} hover:bg-zinc-100 dark:hover:bg-zinc-800`;
 const CURRENT = `${ROW} bg-sky-100 font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-100`;
 
@@ -161,7 +161,7 @@ function TopBar({ children }: { children?: ReactNode }) {
                     uiId="shell.search-submit"
                     label={t('shell.searchSubmit')}
                     type="submit"
-                    className="flex shrink-0 items-center rounded-md border border-zinc-300 px-2.5 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                    className="flex shrink-0 items-center rounded-md border border-zinc-300 px-3 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                 >
                     <Icon name="search" />
                 </ActionButton>
