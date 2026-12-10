@@ -360,20 +360,10 @@ services:
             app-v3: { condition: service_healthy }
 
 configs:
+    # A file, not inline content: Compose cannot write inline content into a
+    # read-only container (found in the CI Compose smoke, #277).
     proxy-n:
-        content: |
-            {
-                admin off
-                auto_https off
-            }
-            :8080 {
-                handle /app/* {
-                    reverse_proxy live:6001
-                }
-                handle {
-                    reverse_proxy app:8000
-                }
-            }
+        file: ./docker/proxy-n.Caddyfile
 
 secrets:
     # A host file, mounted into zone V3 only (compose-zones refuses it in both zones).

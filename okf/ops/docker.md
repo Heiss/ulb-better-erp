@@ -104,7 +104,8 @@ sources:
   [deployment](/ops/deployment.md) joins with the mail bundle; TLS at the
   proxy joins with a real host name.
 * **[D] Reverse proxy (#160):** `proxy` (Caddy 2.11; zone N with the
-  Caddyfile `proxy-n` from `compose.yaml`, which routes `/app/...` to the
+  Caddyfile `docker/proxy-n.Caddyfile` (a Compose `configs` file; inline
+  content cannot enter a read-only container), which routes `/app/...` to the
   live server since #277; zone V3 `caddy reverse-proxy`,
   read-only, user 65532, 64 MB) is the only service that publishes a port
   (`${ULB_PORT:-8000}` to its 8080). It has a fixed address in a fixed
