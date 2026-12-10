@@ -604,13 +604,23 @@ jobs:
                     docker compose $args down
                     echo "::endgroup::"
                   done
-            - name: Zone V3 smoke, N cannot reach V3, forged X-Forwarded-For refused (Z5, Z11)
+            - name: Zone V3 smoke, V3 reads N's API, N cannot reach V3, forged X-Forwarded-For refused (Z5, Z11)
               env:
                   ULB_IMAGE: ulb-better-erp:ci
                   ULB_V3_IMAGE: ulb-better-erp-v3:ci
               run: |
-                  # V3's token for N's API (#159): a random stand-in of the right form; N's API is not called here.
-                  head -c 300 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 48 > storage/app/zone-n-api-token
+                  # Zone N first; it issues V3's token for its API (#159), which V3 checks at its start.
+                  : > storage/app/zone-n-api-token
+                  docker compose up -d --no-build
+                  for _ in $(seq 1 60); do
+                    docker compose ps -a --format json > ps.json
+                    cargo xtask compose-state ps.json 2> /dev/null && break
+                    sleep 2
+                  done
+                  cargo xtask compose-state ps.json
+                  # The token is the last line on stdout; nothing else may reach the file.
+                  docker compose run --rm -T app zone:reader-token ci-v3-reader@technical.example.test > reader.out
+                  tail -n 1 reader.out | tr -d '\r\n' > storage/app/zone-n-api-token
                   docker compose --profile v3 up -d --no-build
                   for _ in $(seq 1 60); do
                     docker compose --profile v3 ps -a --format json > ps.json
@@ -621,6 +631,10 @@ jobs:
                   # The host is admitted (default ZONE_V3_ALLOWED_IPS = gateway of the V3 network).
                   curl -fsS http://localhost:8003/up
                   curl -fsS -o /dev/null http://localhost:8003/login
+                  # V3's server reads N's API with the token at ZONE_N_API_URL, the gateway (#213).
+                  docker compose --profile v3 run --rm --no-deps -T app-v3 zone:n-api /api/org/kinds > n-api.out
+                  cat n-api.out
+                  tail -n 1 n-api.out | jq -e 'type == "object" or type == "array"' > /dev/null
                   # From zone N's network nothing of zone V3 answers: names, addresses, the host's ports.
                   ip() { docker inspect -f "{{(index .NetworkSettings.Networks \"ulb-zone-v3\").IPAddress}}" "ulb-$1-1"; }
                   app_ip=$(ip app-v3); db_ip=$(ip db-v3); proxy_ip=$(ip proxy-v3)

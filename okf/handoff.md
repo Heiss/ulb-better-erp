@@ -185,4 +185,4 @@ Other open follow-ups: #124-#126 conflict patterns, #136 link removal,
 * Stray branch `claude/delivery-licence-policy-check-183` (one commit, no
   PR; the same licence policy landed through #215) is to be deleted.
 * Still open in the design: production HA layout (Compose plus Helm), V3
-  egress firewall, separate V3-to-N API address (#213).
+  egress firewall.

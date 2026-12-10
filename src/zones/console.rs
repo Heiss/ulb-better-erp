@@ -43,3 +43,29 @@ pub async fn zone_second_factor(
     }
     Ok(0)
 }
+
+/// Zone V3: reads one path of zone N's API with V3's read-only token and
+/// prints the answer, so an operator (and the Compose smoke in CI) checks
+/// that V3 reaches N's API at `ZONE_N_API_URL` (#213). Only `GET`, only
+/// below `/api/`, as `zones::n_api::get`.
+#[command("zone:n-api")]
+pub async fn zone_n_api(
+    /// A path below `/api/` of zone N, such as `/api/org/kinds`.
+    path: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    if ZONE == Zone::N {
+        console.error("Zone N does not read its own API this way; run this in zone V3.");
+        return Ok(1);
+    }
+    match super::n_api::get(&path, &[]).await {
+        Ok(answer) => {
+            console.line(answer.to_string());
+            Ok(0)
+        }
+        Err(error) => {
+            console.error(format!("zone N's API: {error}"));
+            Ok(1)
+        }
+    }
+}

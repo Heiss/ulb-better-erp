@@ -205,7 +205,8 @@ Decided by Claude under the owner's delegation; overridable.
 | Variable | Zone | Required | Meaning |
 |---|---|---|---|
 | `ZONE_V3_ALLOWED_IPS` | V3 | yes | networks admitted, CIDR or single addresses, separated by commas or spaces; `/0` and host bits after the prefix are refused |
-| `ZONE_N_URL` | V3 | yes | address of zone N: the link back, and N's API |
+| `ZONE_N_URL` | V3 | yes | browser address of zone N: the link back, and N's API unless `ZONE_N_API_URL` is set |
+| `ZONE_N_API_URL` | V3 | no | address at which V3's server reaches N's API, when it differs from the browser address (#213); default `ZONE_N_URL` |
 | `ZONE_N_API_TOKEN_FILE` | V3 | yes | file with V3's read-only token for N's API (`zone:reader-token` in N); must be readable and hold a token at the start (#159) |
 | `ZONE_V3_URL` | N | no | browser address of zone V3 for the menu entry |
 
@@ -213,6 +214,20 @@ Decided by Claude under the owner's delegation; overridable.
   credential or N-API token, and one environment file cannot serve both
   zones. Addresses must be `https://` (plain `http://` only for
   localhost) without user, query or fragment.
+* **[V] N's API at its own address (#213):** `ZONE_N_API_URL` may also
+  use plain `http://` on a private IP address literal (IPv4 RFC 1918,
+  IPv6 `fc00::/7`), never on a name: it is a server-to-server address
+  inside the operator's network, such as the gateway of the V3 network
+  in Compose (`http://172.30.231.1:8000`), while the browser link
+  `ZONE_N_URL` stays as strict as before (`ulb_core::zone::is_internal_url`,
+  tests in `crates/core/src/zone_tests.rs`). V3 connects to
+  `ZONE_N_API_URL` but sends the `Host` of `ZONE_N_URL`
+  (`ulb_core::zone::reader::host_header`): zone N in production trusts
+  only the host of its `APP_URL` and answers `400` otherwise (found by
+  the first CI run of the Compose smoke), so N needs no V3 setting. The operator command
+  `zone:n-api <path>` in zone V3 reads one path with the token and prints
+  the answer; the CI job "Docker image" uses it in the Compose smoke
+  (zone N issues the token, V3 reads `/api/org/kinds`).
 * **`ZONE_V3_URL` in zone N [D]:** the acceptance criterion says "N holds no
   V3 address". The menu entry (SEC-04) needs the browser to know where V3
   is, so N holds this one address as text for a link; N's server never
@@ -231,7 +246,7 @@ Decided by Claude under the owner's delegation; overridable.
   (`registry::reader::api_caller`, zone N; zone V3 takes no bearer token).
   What the account may read comes from its roles like any account's; it
   has none at first. Zone V3 reads with `zones::n_api::get(path, query)`:
-  only `GET`, only plain paths below `ZONE_N_URL/api/` (no `..`, `//`,
+  only `GET`, only plain paths below `/api/` of `ZONE_N_API_URL` (else `ZONE_N_URL`; no `..`, `//`,
   `%`, query or fragment in the path), token read from the file at each
   call, no redirect followed, a failure or redirect of N is `502`. Path and
   query reach N's logs, so they carry only keys of N's own data, never V3

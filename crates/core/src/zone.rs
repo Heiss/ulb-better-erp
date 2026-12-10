@@ -179,8 +179,13 @@ impl IpRanges {
 
 /// IP networks admitted to zone V3; required there (SEC-03).
 pub const ALLOWED_IPS: &str = "ZONE_V3_ALLOWED_IPS";
-/// Address of zone N as zone V3 reaches it: links back and N's API.
+/// Browser address of zone N in zone V3: the link back, and N's API unless
+/// [`N_API_URL`] is set.
 pub const N_URL: &str = "ZONE_N_URL";
+/// Address at which zone V3's server reaches N's API, when it differs from
+/// the browser address [`N_URL`] (#213): in Compose the gateway of the V3
+/// network, in production an internal name. Optional; default `ZONE_N_URL`.
+pub const N_API_URL: &str = "ZONE_N_API_URL";
 /// File with zone V3's read-only token for N's API ([`reader`], #159).
 pub const N_API_TOKEN_FILE: &str = "ZONE_N_API_TOKEN_FILE";
 /// Browser address of zone V3 for the menu entry in zone N; N never calls it.
@@ -192,9 +197,10 @@ pub const V3_URL: &str = "ZONE_V3_URL";
 pub const TRUSTED_PROXIES: &str = "TRUSTED_PROXIES";
 
 /// Every zone setting, the zone it belongs to, and whether that zone needs it.
-pub const SETTINGS: [(&str, Zone, bool); 4] = [
+pub const SETTINGS: [(&str, Zone, bool); 5] = [
     (ALLOWED_IPS, Zone::V3, true),
     (N_URL, Zone::V3, true),
+    (N_API_URL, Zone::V3, false),
     (N_API_TOKEN_FILE, Zone::V3, true),
     (V3_URL, Zone::N, false),
 ];
@@ -231,6 +237,13 @@ pub enum SettingError {
     /// or carries a user, a query or a fragment.
     #[error("`{0}` must be an https:// address (http:// only for localhost) without user, query or fragment")]
     Url(&'static str),
+    /// The server-side address of N's API is neither `https://` nor plain
+    /// `http://` on the own host or a private address, or carries a user, a
+    /// query or a fragment.
+    #[error(
+        "`{0}` must be an https:// address (http:// only for localhost or a private IP address) without user, query or fragment"
+    )]
+    InternalUrl(&'static str),
     /// A trusted proxy is not one single address: a network, `*` or an
     /// unspecified address would let any client in it forge its address.
     #[error("`{TRUSTED_PROXIES}`: `{0}` is not one address; name exactly the proxy, no network and no `*`")]
@@ -250,8 +263,11 @@ pub struct ZoneSettings {
     pub zone: Zone,
     /// Networks admitted to zone V3; empty in zone N, which admits all.
     pub allowed: IpRanges,
-    /// Zone V3: address of zone N.
+    /// Zone V3: browser address of zone N.
     pub n_url: Option<String>,
+    /// Zone V3: base of the calls to N's API: `ZONE_N_API_URL`, else
+    /// `ZONE_N_URL` (#213).
+    pub n_api_url: Option<String>,
     /// Zone V3: file with the read-only token for N's API.
     pub n_api_token_file: Option<String>,
     /// Zone N: browser address of zone V3 for the menu entry.
@@ -317,16 +333,46 @@ fn checked_proxies(text: Option<&str>, allowed: &IpRanges, errors: &mut Vec<Sett
 /// a query or a fragment.
 #[must_use]
 pub fn is_plain_url(url: &str) -> bool {
+    checked_url(url, is_local_host)
+}
+
+/// Whether `url` is `https://`, or `http://` on localhost or a private IP
+/// address (IPv4 RFC 1918, IPv6 unique local `fc00::/7`), without a user,
+/// a query or a fragment: the address a server reaches inside its own
+/// network, never one a browser is sent to (#213).
+#[must_use]
+pub fn is_internal_url(url: &str) -> bool {
+    checked_url(url, |host| is_local_host(host) || is_private_address(host))
+}
+
+fn is_local_host(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
+}
+
+/// Whether `host` is a private IP address literal; a name never is.
+fn is_private_address(host: &str) -> bool {
+    match host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        Some(v6) => v6
+            .parse::<std::net::Ipv6Addr>()
+            .is_ok_and(|address| address.segments()[0] & 0xfe00 == 0xfc00),
+        None => host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|address| address.is_private()),
+    }
+}
+
+/// `url` is `https://`, or `http://` with a host `http_host` accepts, and
+/// has no user, query, fragment or blank.
+fn checked_url(url: &str, http_host: impl Fn(&str) -> bool) -> bool {
     let rest = if let Some(rest) = url.strip_prefix("https://") {
         rest
     } else if let Some(rest) = url.strip_prefix("http://") {
-        let host_end = rest.find([':', '/']).unwrap_or(rest.len());
-        let host = if rest.starts_with("[::1]") {
-            "[::1]"
+        let host_end = if rest.starts_with('[') {
+            rest.find(']').map_or(rest.len(), |end| end + 1)
         } else {
-            &rest[..host_end]
+            rest.find([':', '/']).unwrap_or(rest.len())
         };
-        if !matches!(host, "localhost" | "127.0.0.1" | "[::1]") {
+        if !http_host(&rest[..host_end]) {
             return false;
         }
         rest
@@ -366,6 +412,7 @@ pub fn check_settings(zone: Zone, value: impl Fn(&str) -> Option<String>) -> Res
     };
     let allowed = get(ALLOWED_IPS);
     let n_url = get(N_URL);
+    let n_api_url = get(N_API_URL);
     let n_api_token_file = get(N_API_TOKEN_FILE);
     let v3_url = get(V3_URL);
     for (name, url) in [(N_URL, &n_url), (V3_URL, &v3_url)] {
@@ -373,12 +420,16 @@ pub fn check_settings(zone: Zone, value: impl Fn(&str) -> Option<String>) -> Res
             errors.push(SettingError::Url(name));
         }
     }
+    if n_api_url.as_deref().is_some_and(|url| !is_internal_url(url)) {
+        errors.push(SettingError::InternalUrl(N_API_URL));
+    }
     let allowed = checked_ranges(allowed.as_deref(), &mut errors);
     let proxies = checked_proxies(value(TRUSTED_PROXIES).as_deref(), &allowed, &mut errors);
     if errors.is_empty() {
         Ok(ZoneSettings {
             zone,
             allowed,
+            n_api_url: n_api_url.or_else(|| n_url.clone()),
             n_url,
             n_api_token_file,
             v3_url,

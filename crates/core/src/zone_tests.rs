@@ -148,6 +148,7 @@ fn zone_n_needs_nothing() {
             zone: Zone::N,
             allowed: IpRanges::default(),
             n_url: None,
+            n_api_url: None,
             n_api_token_file: None,
             v3_url: None,
             proxies: Vec::new(),
@@ -180,6 +181,11 @@ fn zone_v3_needs_its_networks_the_address_of_n_and_the_reader_token() {
     assert_eq!(settings.zone, Zone::V3);
     assert!(settings.allowed.contains(ip("10.20.1.1")));
     assert_eq!(settings.n_url.as_deref(), Some("https://erp.example.test"));
+    assert_eq!(
+        settings.n_api_url.as_deref(),
+        Some("https://erp.example.test"),
+        "N's API defaults to the browser address"
+    );
     assert_eq!(settings.n_api_token_file.as_deref(), Some("/run/secrets/n_api_token"));
     assert_eq!(settings.v3_url, None);
 }
@@ -284,6 +290,73 @@ fn addresses_are_https_or_localhost_without_user_query_or_fragment() {
         check_settings(Zone::N, env(&[(V3_URL, "https://u@v3.example.test")])),
         Err(vec![SettingError::Url(V3_URL)])
     );
+}
+
+#[test]
+fn the_api_of_n_may_have_its_own_internal_address() {
+    // #213: in Compose the browser reaches N at localhost, V3's server only
+    // through the gateway of the V3 network.
+    let pairs = [V3_ENV.as_slice(), &[(N_API_URL, " http://172.30.231.1:8000 ")]].concat();
+    let settings = check_settings(Zone::V3, env(&pairs)).unwrap_or_else(|errors| panic!("{errors:?}"));
+    assert_eq!(settings.n_url.as_deref(), Some("https://erp.example.test"));
+    assert_eq!(settings.n_api_url.as_deref(), Some("http://172.30.231.1:8000"));
+    let refused = [V3_ENV.as_slice(), &[(N_API_URL, "http://erp.internal:8000")]].concat();
+    assert_eq!(
+        check_settings(Zone::V3, env(&refused)),
+        Err(vec![SettingError::InternalUrl(N_API_URL)])
+    );
+    assert!(
+        SettingError::InternalUrl(N_API_URL)
+            .to_string()
+            .contains("private IP address")
+    );
+    // Zone N holds it no more than any other V3 setting.
+    assert_eq!(
+        check_settings(Zone::N, env(&[(N_API_URL, "https://n.example.test")])),
+        Err(vec![SettingError::OtherZone {
+            name: N_API_URL,
+            belongs_to: Zone::V3,
+            zone: Zone::N
+        }])
+    );
+}
+
+#[test]
+fn internal_addresses_allow_http_only_on_private_addresses() {
+    for good in [
+        "https://n-api.internal",
+        "http://localhost:8000",
+        "http://127.0.0.1",
+        "http://[::1]:8000",
+        "http://10.0.0.1:8000",
+        "http://172.16.0.1",
+        "http://172.31.255.254:80/base",
+        "http://192.168.1.1",
+        "http://[fd00::1]:8000",
+        "http://[fc00::1]",
+    ] {
+        assert!(is_internal_url(good), "{good}");
+    }
+    for bad in [
+        "http://n-api.internal",
+        "http://172.32.0.1",
+        "http://172.15.255.255",
+        "http://192.0.2.1",
+        "http://8.8.8.8",
+        "http://[fe80::1]",
+        "http://[2001:db8::1]",
+        "http://[fd00::1",
+        "http://10.0.0.1.evil.test",
+        "http://10.0.0.1@evil.test",
+        "http://10.0.0.1/?x=1",
+        "http://10.0.0.1/#x",
+        "ftp://10.0.0.1",
+    ] {
+        assert!(!is_internal_url(bad), "{bad}");
+    }
+    // The browser link stays stricter: no private address over http.
+    assert!(!is_plain_url("http://10.0.0.1:8000"));
+    assert!(!is_plain_url("http://[fd00::1]"));
 }
 
 #[test]

@@ -146,6 +146,23 @@ fn a_v3_credential_in_zone_n_stops_the_start() {
 }
 
 #[test]
+#[should_panic(expected = "`ZONE_N_API_URL` belongs to zone V3, not to zone N")]
+fn the_api_address_of_zone_n_is_a_v3_setting_too() {
+    // #213: zone N holds no V3 setting, this one included.
+    let _app = app::testing::configure()
+        .with_env("ZONE_N_API_URL", "http://10.0.0.1:8000")
+        .create();
+}
+
+#[laravel::test]
+async fn zone_n_does_not_call_its_own_api_from_the_console(app: Application) {
+    app.command_args(["zone:n-api", "/api/org/kinds"])
+        .await
+        .assert_failed()
+        .assert_error_output_contains("run this in zone V3");
+}
+
+#[test]
 #[should_panic(expected = "`ZONE_V3_ALLOWED_IPS` belongs to zone V3, not to zone N")]
 fn the_networks_of_zone_v3_in_zone_n_stop_the_start() {
     let _app = app::testing::configure()

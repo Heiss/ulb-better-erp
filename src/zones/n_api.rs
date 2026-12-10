@@ -1,13 +1,13 @@
 //! Zone V3's client for zone N's API (#159, design point 3 of
-//! `okf/architecture/zones.md`): `GET` below `ZONE_N_URL/api/` with the
-//! read-only token from `ZONE_N_API_TOKEN_FILE`, nothing else. Zone N has
+//! `okf/architecture/zones.md`): `GET` below `/api/` of N's API address
+//! (`ZONE_N_API_URL`, else `ZONE_N_URL`, #213) with the read-only token from `ZONE_N_API_TOKEN_FILE`, nothing else. Zone N has
 //! no client: it never calls zone V3.
 
 use laravel::http::client::{self, reqwest};
 use serde_json::Value;
 use ulb_core::Zone;
 use ulb_core::zone::ZoneSettings;
-use ulb_core::zone::reader::{api_url, is_token};
+use ulb_core::zone::reader::{api_url, host_header, is_token};
 
 use super::settings;
 
@@ -47,7 +47,7 @@ pub fn check_token_file(settings: &ZoneSettings) -> Result<(), String> {
     }
 }
 
-/// `GET ZONE_N_URL{path}` with `query`, as the read-only account; the
+/// `GET {N's API address}{path}` with `query`, as the read-only account; the
 /// token is read for each call, so a renewed file needs no restart. A
 /// redirect is not followed and counts as a failure.
 ///
@@ -62,16 +62,24 @@ pub fn check_token_file(settings: &ZoneSettings) -> Result<(), String> {
 /// success.
 pub async fn get(path: &str, query: &[(&str, &str)]) -> laravel::Result<Value> {
     let settings = settings()?;
-    let (Zone::V3, Some(n_url), Some(file)) = (settings.zone, &settings.n_url, &settings.n_api_token_file) else {
+    let (Zone::V3, Some(base), Some(n_url), Some(file)) = (
+        settings.zone,
+        &settings.n_api_url,
+        &settings.n_url,
+        &settings.n_api_token_file,
+    ) else {
         return Err(laravel::abort_with(500, "only zone V3 reads zone N's API"));
     };
-    let url = api_url(n_url, path).map_err(|error| laravel::abort_with(500, error.to_string()))?;
+    let url = api_url(base, path).map_err(|error| laravel::abort_with(500, error.to_string()))?;
     let token = read_token(file).map_err(|problem| laravel::abort_with(500, problem))?;
     // No redirect is followed: one would carry the token to another path
     // of N, outside `/api/` (review of #159).
     let response = client::get(url)
         .configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()))
         .token(token)
+        // N's own name, also at the internal address (#213): N trusts only
+        // the host of its APP_URL.
+        .header("host", host_header(n_url))
         .header("accept", "application/json")
         .query(query)
         .await
@@ -106,6 +114,7 @@ mod tests {
             zone: Zone::V3,
             allowed: IpRanges::default(),
             n_url: Some("https://n.example.test".into()),
+            n_api_url: Some("https://n.example.test".into()),
             n_api_token_file: file,
             v3_url: None,
             proxies: Vec::new(),
@@ -131,6 +140,7 @@ mod tests {
         let n = ZoneSettings {
             zone: Zone::N,
             n_url: None,
+            n_api_url: None,
             ..v3(None)
         };
         assert_eq!(check_token_file(&n), Ok(()));

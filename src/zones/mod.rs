@@ -30,9 +30,14 @@ pub struct Zones {
     /// Zone V3: networks admitted, such as `10.20.0.0/16, 192.0.2.7`.
     #[env("ZONE_V3_ALLOWED_IPS")]
     pub allowed_ips: Option<String>,
-    /// Zone V3: address of zone N (links back, N's API).
+    /// Zone V3: browser address of zone N (links back; N's API unless
+    /// `ZONE_N_API_URL` is set).
     #[env("ZONE_N_URL")]
     pub n_url: Option<String>,
+    /// Zone V3: address of N's API for V3's server, when it differs from
+    /// the browser address (#213).
+    #[env("ZONE_N_API_URL")]
+    pub n_api_url: Option<String>,
     /// Zone V3: file with the read-only token for N's API (#159).
     #[env("ZONE_N_API_TOKEN_FILE")]
     pub n_api_token_file: Option<String>,
@@ -50,6 +55,7 @@ impl Zones {
         match name {
             rules::ALLOWED_IPS => self.allowed_ips.clone(),
             rules::N_URL => self.n_url.clone(),
+            rules::N_API_URL => self.n_api_url.clone(),
             rules::N_API_TOKEN_FILE => self.n_api_token_file.clone(),
             rules::V3_URL => self.v3_url.clone(),
             rules::TRUSTED_PROXIES => self.trusted_proxies.clone(),
@@ -149,6 +155,7 @@ mod tests {
         Zones {
             allowed_ips: Some("10.0.0.0/8".into()),
             n_url: Some("https://n.example.test".into()),
+            n_api_url: None,
             n_api_token_file: Some("/run/secrets/n".into()),
             v3_url: None,
             trusted_proxies: None,
@@ -159,10 +166,17 @@ mod tests {
     fn every_setting_is_read_from_its_variable() {
         let settings = zones().check(Zone::V3).unwrap_or_else(|problems| panic!("{problems}"));
         assert_eq!(settings.n_url.as_deref(), Some("https://n.example.test"));
+        let own_api = Zones {
+            n_api_url: Some("http://10.0.0.1:8000".into()),
+            ..zones()
+        };
+        let own_api = own_api.check(Zone::V3).unwrap_or_else(|problems| panic!("{problems}"));
+        assert_eq!(own_api.n_api_url.as_deref(), Some("http://10.0.0.1:8000"));
         assert_eq!(settings.n_api_token_file.as_deref(), Some("/run/secrets/n"));
         let n = Zones {
             allowed_ips: None,
             n_url: None,
+            n_api_url: None,
             n_api_token_file: None,
             v3_url: Some("https://v3.example.test".into()),
             trusted_proxies: Some("192.0.2.9".into()),
@@ -182,6 +196,7 @@ mod tests {
         let n = Zones {
             allowed_ips: None,
             n_url: None,
+            n_api_url: None,
             n_api_token_file: None,
             v3_url: Some("https://v3.example.test".into()),
             trusted_proxies: None,
@@ -205,6 +220,7 @@ mod tests {
         let n_without_link = Zones {
             allowed_ips: None,
             n_url: None,
+            n_api_url: None,
             n_api_token_file: None,
             v3_url: None,
             trusted_proxies: None,
