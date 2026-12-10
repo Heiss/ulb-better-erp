@@ -64,6 +64,10 @@ pub fn configure() -> ApplicationBuilder {
             if let Err(problem) = crate::config::production::check_debug(config.app.env.as_str(), config.app.debug) {
                 panic!("{problem}");
             }
+            // The live server's origin goes into the Content-Security-Policy (#272).
+            if let Err(problem) = config.section::<crate::config::live::LiveServer>().origin() {
+                panic!("{problem}");
+            }
             middleware.prepend(zones::zone_networks);
             // First of all, so every response carries the headers, refusals included (#267).
             middleware.prepend(security_headers);

@@ -622,7 +622,8 @@ pub enum PathKind {
     /// The health check `/up`: answers without data, for the orchestrator,
     /// whose probe comes from the host or the container itself.
     Health,
-    /// Sign-in and sign-out, and the built assets their pages need.
+    /// Sign-in and sign-out, the built assets their pages need and the
+    /// policy violation reports of those pages.
     SignIn,
     /// The second factor's own page.
     Factor,
@@ -647,6 +648,8 @@ impl PathKind {
             || under("/auth/oidc")
             || under("/build")
             || path == "/favicon.ico"
+            // The browser reports policy violations of the sign-in page too (#272).
+            || under(crate::csp::REPORT_PATH)
         {
             Self::SignIn
         } else if under(FACTOR_PATH) {

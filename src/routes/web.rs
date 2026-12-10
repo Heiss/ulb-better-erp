@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{assigned, auth, home, search};
+use crate::http::handlers::{assigned, auth, csp_reports, home, search};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -20,6 +20,13 @@ pub fn routes(route: &mut Router) {
     });
 
     crate::spaces::routes(route);
+
+    // Browsers post violation reports without a session token (#272). The
+    // route stays in the web group (its middleware reads the session); an
+    // anonymous report starts a session like any guest page does.
+    route
+        .post(ulb_core::csp::REPORT_PATH, csp_reports::store)
+        .without_middleware::<PreventRequestForgery>();
 
     route
         .fallback(async || laravel::abort(404))
