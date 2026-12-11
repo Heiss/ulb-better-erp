@@ -14,6 +14,7 @@ use app::registry::Command;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use ulb_core::reference::RefId;
 
 mod admission;
 mod doors;
@@ -42,6 +43,11 @@ async fn delivery(app: &Application, user: &User, item: u64) -> (u16, Value) {
 /// The team Web of the department, linked to group 11, and a work item of
 /// it: issue `iid` of project 101.
 async fn web_item(iid: u64) -> WorkItem {
+    item_in(101, iid, "Katalogexport").await
+}
+
+/// A work item of the team Web: issue `iid` of `project`.
+async fn item_in(project: u64, iid: u64, title: &str) -> WorkItem {
     let root = admission::root().await;
     let web = match OrgUnit::query()
         .filter(OrgUnit::name.eq("Web"))
@@ -75,12 +81,12 @@ async fn web_item(iid: u64) -> WorkItem {
     let issue = NEXT_ISSUE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     create!(WorkItem {
         org_unit_id: web.id,
-        gitlab_project_id: 101_u64,
+        gitlab_project_id: project,
         gitlab_issue_id: Some(issue),
         gitlab_iid: Some(iid),
-        title: "Katalogexport",
+        title: title,
         state: "opened",
-        web_url: Some(format!("https://git.example.test/ulb/it/web/portal/-/issues/{iid}")),
+        web_url: Some(format!("https://git.example.test/projects/{project}/-/issues/{iid}")),
         sync_state: "synced"
     })
     .await
@@ -389,4 +395,151 @@ async fn webhooks_are_capped_in_size_and_number(app: Application) {
         assert!(calls < 2 * webhooks::PER_MINUTE, "never limited");
     }
     assert!(calls > webhooks::PER_MINUTE, "limited after {calls} calls");
+}
+
+/// A merge request of `project` with number `iid`, as GitLab lists it.
+fn merge_request(id: u64, project: u64, iid: u64, title: &str) -> Value {
+    json!({
+        "id": id, "iid": iid, "project_id": project, "title": title, "state": "opened",
+        "source_branch": format!("feature/{id}"),
+        "web_url": format!("https://git.example.test/projects/{project}/-/merge_requests/{iid}"),
+    })
+}
+
+/// GitLab numbers issues and merge requests per project (`#20`, `!5`
+/// exist once per project). The platform's IDs never come from those
+/// numbers: two items with the same issue number in two projects are two
+/// badges, each leading to its own item, and a merge request is matched
+/// by its project and number together (#287).
+#[laravel::test(app = with_gitlab)]
+async fn per_project_numbers_never_make_two_artifacts_one(app: Application) {
+    let gitlab = fake_gitlab::current();
+    let portal = item_in(101, 20, "Portal: Export").await;
+    let tools = item_in(102, 20, "Werkzeuge: Export").await;
+    assert_ne!(portal.id, tools.id);
+
+    let reader = admission::member().await;
+    let ids = [
+        RefId::new("WI", portal.id).expect("id"),
+        RefId::new("WI", tools.id).expect("id"),
+    ];
+    let badges = app::references::resolve(reader.id, &ids).await.expect("badges");
+    let shown: Vec<(String, String)> = badges
+        .iter()
+        .map(|badge| (badge.id.clone(), badge.title.clone()))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            (format!("WI-{}", portal.id), "Portal: Export".to_owned()),
+            (format!("WI-{}", tools.id), "Werkzeuge: Export".to_owned()),
+        ],
+        "same issue number, two badges, each with its own item"
+    );
+    for (item, title) in [(&portal, "Portal: Export"), (&tools, "Werkzeuge: Export")] {
+        let reference = json!({ "reference": format!("WI-{}", item.id) });
+        let (status, shown) = doors::rest(&app, &reader, command("references.show"), &reference).await;
+        assert_eq!(status, 200);
+        assert!(
+            shown.to_string().contains(title),
+            "WI-{} leads to its own item: {shown}",
+            item.id
+        );
+    }
+
+    for (project, id) in [(101, 7101), (102, 7201)] {
+        gitlab.answer(
+            &format!("GET /api/v4/projects/{project}/issues/20/related_merge_requests?per_page=100&page=1"),
+            200,
+            json!([merge_request(id, project, 5, "Export")]),
+        );
+        gitlab.answer(
+            &format!("GET /api/v4/projects/{project}/merge_requests/5/pipelines?per_page=1"),
+            200,
+            json!([]),
+        );
+    }
+    app.job(RefreshOldest).await.assert_succeeded();
+    let (_, portal_view) = delivery(&app, &reader, portal.id).await;
+    let (_, tools_view) = delivery(&app, &reader, tools.id).await;
+    assert_eq!(portal_view["merge_requests"][0]["project_id"], 101);
+    assert_eq!(tools_view["merge_requests"][0]["project_id"], 102);
+
+    // !5 of project 102 changes: its event refreshes the item of project
+    // 102 only, never the one !5 of project 101 belongs to.
+    gitlab.answer(
+        "GET /api/v4/projects/102/issues/20/related_merge_requests?per_page=100&page=1",
+        200,
+        json!([merge_request(7201, 102, 5, "Export, überarbeitet")]),
+    );
+    let token = gitlab.webhook_token.clone();
+    let tools_hook = json!({
+        "object_kind": "merge_request",
+        "project": { "id": 102 },
+        "object_attributes": { "iid": 5, "title": "Export", "description": "" },
+    });
+    let before = gitlab.seen().len();
+    assert_eq!(post_hook(&app, &token, "Merge Request Hook", &tools_hook).await, 204);
+    let asked: Vec<String> = gitlab.seen()[before..].iter().map(|seen| seen.key.clone()).collect();
+    assert!(asked.iter().all(|key| key.contains("/projects/102/")), "{asked:?}");
+    let (_, portal_view) = delivery(&app, &reader, portal.id).await;
+    let (_, tools_view) = delivery(&app, &reader, tools.id).await;
+    assert_eq!(portal_view["merge_requests"][0]["title"], "Export");
+    assert_eq!(tools_view["merge_requests"][0]["title"], "Export, überarbeitet");
+
+    // An event of a project no item lives in names issue #20: nothing of
+    // the known projects is read or changed.
+    let unknown = json!({
+        "object_kind": "merge_request",
+        "project": { "id": 999 },
+        "object_attributes": { "iid": 5, "title": "Export", "description": "Closes #20" },
+    });
+    let before = gitlab.seen().len();
+    assert_eq!(post_hook(&app, &token, "Merge Request Hook", &unknown).await, 204);
+    assert_eq!(gitlab.seen().len(), before, "no item of another project is read");
+    let (_, after) = delivery(&app, &reader, portal.id).await;
+    assert_eq!(after["merge_requests"], portal_view["merge_requests"]);
+}
+
+/// Rule behind #287 for every artifact type, present and future: a badge
+/// number is the platform's own row id, so no `resolve` looks a badge
+/// number up in a per-project GitLab number (`iid`, `gitlab_iid`).
+#[test]
+fn no_badge_number_is_looked_up_as_a_per_project_number() {
+    fn files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("src").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                files(&path, found);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    files(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")),
+        &mut found,
+    );
+    let mut types = 0;
+    for path in found {
+        let text = std::fs::read_to_string(&path).expect("read");
+        if !text.contains("ArtifactType {") {
+            continue;
+        }
+        types += 1;
+        let flat: String = text.split_whitespace().collect();
+        for column in [
+            "iid.is_in(&lookup.numbers)",
+            "iid.is_in(lookup.numbers",
+            "iid.eq(lookup",
+        ] {
+            assert!(
+                !flat.contains(column),
+                "{} resolves badges by a GitLab iid",
+                path.display()
+            );
+        }
+    }
+    assert!(types >= 2, "artifact types found: {types}");
 }

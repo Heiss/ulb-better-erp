@@ -80,6 +80,14 @@ glue `src/bundles/gitlab_sync/` ([repository layout](/ops/bundles.md)).
   (`pending`, `synced`, `failed`). Everything else (description,
   discussion, merge requests, diffs) is read in GitLab through `web_url`,
   not rebuilt (ANF-09).
+* **[V] IDs (#287)**: `WI-<n>` is the platform's own number (the row
+  id), never GitLab's per-project `iid`: `#405` exists once per project,
+  `WI-405` once in the platform. The GitLab reference (project and `iid`,
+  `web_url`) is stored beside it and shown as the link to GitLab. Merge
+  requests are matched by project and number together, a webhook only
+  reads items of its own project. Tests:
+  `per_project_numbers_never_make_two_artifacts_one`, and for every
+  artifact type `no_badge_number_is_looked_up_as_a_per_project_number`.
 * **[V]** The artifact type `WI` is registered by `gitlab-sync` for now.
   The bundle `work-items` (#21) depends on this one and builds its pages,
   measures and links on the same table; it takes the type over then (one
