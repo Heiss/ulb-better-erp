@@ -1,0 +1,16 @@
+[package]
+name = "ulb-bundle-workflows"
+version = "0.0.0"
+description = "Bundle workflows: versioned workflow definitions for documents (states, transitions, conditions, validators, post-functions), free of the web framework."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

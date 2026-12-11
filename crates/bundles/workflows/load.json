@@ -1,0 +1,7 @@
+{
+    "area": "workflows",
+    "steps": [
+        { "name": "page.workflows.index", "weight": 2, "path": "/workflows" },
+        { "name": "api.workflows.index", "weight": 10, "path": "/api/workflows" }
+    ]
+}
