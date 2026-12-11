@@ -31,6 +31,7 @@ import {
     type Token,
 } from './chatInput';
 import { loadMembers, loadMentions, markRead, markedRead, unread, type Mention } from './chatMentions';
+import { afterSend } from '../ui/sent';
 import { primaryAction } from '../ui/surfaces';
 
 const storage = () => window.localStorage;
@@ -593,11 +594,12 @@ function Composer({
             return;
         }
         setSending(true);
-        postMessage(spaceId, body, thread, mentionedIds(body, chosen))
+        const sent = body;
+        postMessage(spaceId, sent, thread, mentionedIds(sent, chosen))
             .then((answer) => {
                 if ('message' in answer) {
                     onSent(answer.message);
-                    setBody('');
+                    setBody((current) => afterSend(current, sent));
                     setCaret(0);
                     setChosen([]);
                     setError(null);

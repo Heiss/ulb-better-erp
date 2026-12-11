@@ -110,12 +110,14 @@ test('the team answers with a text block, writes a note and sets status and dead
     const answer = page.getByRole('textbox', { name: 'Antwort' });
     await expect(answer).toHaveValue(`Hallo Rita Anfrage, ${deskName(own)} hat ${ref} erhalten.`);
     await page.getByRole('button', { name: 'Antwort senden' }).click();
-    await expect(page.getByText(`${deskName(own)} hat ${ref} erhalten.`)).toBeVisible();
+    // The list of entries, not the field: the field holds the same text until the answer has arrived.
+    const entries = page.getByRole('list', { name: ref });
+    await expect(entries.getByText(`${deskName(own)} hat ${ref} erhalten.`)).toBeVisible();
     const note = unique('Nur intern: Gerät ist alt');
     await page.getByRole('switch', { name: 'Als interne Notiz schreiben' }).click();
     await page.getByRole('textbox', { name: 'Interne Notiz' }).fill(note);
     await page.getByRole('button', { name: 'Notiz speichern' }).click();
-    await expect(page.getByText(note)).toBeVisible();
+    await expect(entries.getByText(note)).toBeVisible();
 
     // Status and a deadline by hand.
     await page.getByRole('switch', { name: 'Status auf „wartet“ setzen' }).click();
