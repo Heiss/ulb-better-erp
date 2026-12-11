@@ -52,3 +52,48 @@ jobs:
                   else
                     gh issue edit "$number" --body-file body.md
                   fi
+
+    # renovate.json does nothing without the Renovate app: it was never
+    # installed, so updates such as laravel-rust 0.3 went unnoticed (dependency
+    # review 2026-12-11). Fails when Renovate's Dependency Dashboard is missing
+    # or older than a week, and opens one issue for the owner.
+    renovate:
+        name: Renovate runs (Dependency Dashboard)
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            issues: write # the issue for a missing dashboard (last step)
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - name: Dashboard exists and was updated in the last 7 days
+              id: alive
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  set -o pipefail
+                  gh issue list --author 'app/renovate' --state open --limit 100 --json title,updatedAt > renovate-issues.json
+                  cargo xtask renovate-alive renovate-issues.json --since "$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)" 2>&1 | tee renovate.log
+            - name: Open or update the issue for the owner
+              if: always() && steps.alive.outcome == 'failure' && github.ref == 'refs/heads/main'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+                  TITLE: Renovate does not run on the repository
+              run: |
+                  {
+                    printf 'The daily dependency check (%s) found no fresh Dependency Dashboard of Renovate:\n\n' "$RUN"
+                    sed 's/^/- /' renovate.log
+                    printf '\nInstall or re-enable the Renovate GitHub app for this repository (owner only, https://github.com/apps/renovate). Updated every day until the run is green; close this issue when it is.\n'
+                  } > body.md
+                  number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+                  if [ -z "$number" ]; then
+                    gh issue create --title "$TITLE" --body-file body.md --label frage-owner --label infrastructure
+                  else
+                    gh issue edit "$number" --body-file body.md
+                  fi
