@@ -101,7 +101,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     report above 75 % of that (`--shard-timeout-minutes`, a night before a
     shard is cut off). Checks: `every_sharded_cargo_mutants_call_distributes_round_robin`
     and `the_mutation_gate_knows_the_timeout_of_every_mutating_job` in
-    `crates/xtask/tests/workflows.rs`. Not verified yet: whether 25 jobs
+    `crates/xtask/tests/mutation_workflow.rs`. Not verified yet: whether 25 jobs
     stay within the organisation's concurrency limit (extra jobs wait).
 * **[V]** In place of mutation on pull requests, a cheap deterministic gate
   (one instrumented test build, no extra compile): `cargo xtask

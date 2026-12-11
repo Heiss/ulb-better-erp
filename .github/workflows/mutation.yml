@@ -26,7 +26,7 @@ jobs:
         name: Mutation tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         runs-on: ubuntu-latest
         # The gate passes the same value as --shard-timeout-minutes and fails a
-        # shard above 75 % of it (#304; test in crates/xtask/tests/workflows.rs).
+        # shard above 75 % of it (#304; test in crates/xtask/tests/mutation_workflow.rs).
         timeout-minutes: 180
         strategy:
             fail-fast: false
