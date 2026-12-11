@@ -98,11 +98,7 @@ pub async fn notify(message_id: u64, space: &Space, ids: &[u64]) -> laravel::Res
 ///
 /// A database error.
 pub async fn mail(space: &Space, mentions: &[(u64, u64)]) -> laravel::Result<()> {
-    use ulb_bundle_mail_gateway::address::Address;
-    use ulb_bundle_mail_gateway::outgoing::{Auto, OutgoingMail};
-
-    use crate::bundles::mail_gateway as gateway;
-    if mentions.is_empty() || !gateway::is_on().await? || gateway::settings().smtp().is_err() {
+    if mentions.is_empty() {
         return Ok(());
     }
     let link = format!(
@@ -116,24 +112,10 @@ pub async fn mail(space: &Space, mentions: &[(u64, u64)]) -> laravel::Result<()>
         .get()
         .await?;
     for (mention, user_id) in mentions {
-        let Some(address) = users
-            .iter()
-            .find(|user| user.id == *user_id)
-            .and_then(|user| Address::parse(&user.email).ok())
-        else {
-            continue;
-        };
-        let notice = OutgoingMail {
-            to: vec![address],
-            cc: Vec::new(),
-            reply_to: None,
-            subject: subject.clone(),
-            text: text.clone(),
-            in_reply_to: None,
-            references: Vec::new(),
-            auto: Auto::Generated,
-        };
-        gateway::send(&format!("chat-mention-{mention}"), &notice).await?;
+        if let Some(user) = users.iter().find(|user| user.id == *user_id) {
+            crate::bundles::mail_gateway::notify(&format!("chat-mention-{mention}"), &user.email, &subject, &text)
+                .await?;
+        }
     }
     Ok(())
 }

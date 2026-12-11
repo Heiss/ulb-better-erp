@@ -21,6 +21,13 @@ pub const MAX_LABEL_CHARS: usize = 80;
 /// Longest comment on a transition, in characters.
 pub const MAX_COMMENT_CHARS: usize = 2000;
 
+/// Longest feedback text to requesters, in characters (#39).
+pub const MAX_FEEDBACK_CHARS: usize = 2000;
+
+/// The placeholders a feedback text may use (#39): the artifact's ID, the
+/// label of the state reached and of the transition.
+pub const FEEDBACK_PLACEHOLDERS: [&str; 3] = ["artifact", "state", "transition"];
+
 /// Longest key of a state, transition, permission or hook.
 const MAX_KEY_BYTES: usize = 48;
 
@@ -105,6 +112,14 @@ pub enum PostFunction {
         /// The registered key.
         key: String,
     },
+    /// A message to the document's requesters (TKT-06, #39), with the
+    /// placeholders of [`FEEDBACK_PLACEHOLDERS`] in double braces. The
+    /// bundle of the artifact type delivers it (tickets: an answer to the
+    /// requester); a type without requesters ignores it.
+    Feedback {
+        /// Such as "Ihre Anfrage {{artifact}} ist jetzt {{state}}."
+        message: String,
+    },
 }
 
 /// One transition: from some states (all states when `from` is empty, a
@@ -187,6 +202,12 @@ pub enum DefinitionError {
     /// A hook names a post-function no bundle registers.
     #[error("transition `{0}` runs unknown post-function `{1}`")]
     UnknownHook(String, String),
+    /// A feedback text that is blank, too long, uses an unknown or
+    /// unclosed placeholder, or a second feedback on one transition.
+    #[error(
+        "transition `{0}` needs one feedback text of 1 to {MAX_FEEDBACK_CHARS} characters with only {{{{artifact}}}}, {{{{state}}}} and {{{{transition}}}}"
+    )]
+    BadFeedback(String),
 }
 
 /// What the definition may refer to besides itself: the registered
@@ -328,6 +349,9 @@ fn transition_problems(
             problems.push(DefinitionError::UnknownPermission(transition.key.clone(), key.clone()));
         }
     }
+    if feedback_problem(transition) {
+        problems.push(DefinitionError::BadFeedback(transition.key.clone()));
+    }
     for post in &transition.post_functions {
         match post {
             PostFunction::Hook { key } if !known.hooks.contains(&key.as_str()) => {
@@ -342,4 +366,70 @@ fn transition_problems(
             _ => {}
         }
     }
+}
+
+/// Whether `transition` has more than one feedback or a bad feedback text.
+fn feedback_problem(transition: &Transition) -> bool {
+    let messages: Vec<&String> = transition
+        .post_functions
+        .iter()
+        .filter_map(|post| match post {
+            PostFunction::Feedback { message } => Some(message),
+            _ => None,
+        })
+        .collect();
+    messages.len() > 1 || messages.iter().any(|message| !valid_feedback(message))
+}
+
+/// The placeholders of `text` (`{{name}}`), or `None` when a `{{` is not
+/// closed.
+fn placeholders(text: &str) -> Option<Vec<&str>> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        let after = &rest[start + 2..];
+        let end = after.find("}}")?;
+        found.push(after[..end].trim());
+        rest = &after[end + 2..];
+    }
+    Some(found)
+}
+
+/// Whether `message` is a feedback text: 1 to [`MAX_FEEDBACK_CHARS`]
+/// characters, only known and closed placeholders.
+#[must_use]
+pub fn valid_feedback(message: &str) -> bool {
+    let chars = message.trim().chars().count();
+    chars > 0
+        && chars <= MAX_FEEDBACK_CHARS
+        && placeholders(message).is_some_and(|names| names.iter().all(|name| FEEDBACK_PLACEHOLDERS.contains(name)))
+}
+
+/// `message` with its placeholders filled in: the artifact's ID, the
+/// labels of the state reached and of the transition.
+#[must_use]
+pub fn feedback_text(message: &str, artifact: &str, state: &str, transition: &str) -> String {
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("}}") else {
+            out.push_str(&rest[start..]);
+            return out.trim().to_owned();
+        };
+        match after[..end].trim() {
+            "artifact" => out.push_str(artifact),
+            "state" => out.push_str(state),
+            "transition" => out.push_str(transition),
+            other => {
+                out.push_str("{{");
+                out.push_str(other);
+                out.push_str("}}");
+            }
+        }
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    out.trim().to_owned()
 }

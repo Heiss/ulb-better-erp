@@ -150,6 +150,25 @@ pub fn check<'a>(
     Ok(transition)
 }
 
+/// The feedback text of `transition` for `artifact`, placeholders filled
+/// in with the label of the state reached (#39); `None` without one.
+#[must_use]
+pub fn feedback(definition: &Definition, transition: &Transition, artifact: &str) -> Option<String> {
+    let message = transition.post_functions.iter().find_map(|post| match post {
+        PostFunction::Feedback { message } => Some(message),
+        _ => None,
+    })?;
+    let state = definition
+        .state(&transition.to)
+        .map_or(transition.to.as_str(), |state| state.label.as_str());
+    Some(crate::definition::feedback_text(
+        message,
+        artifact,
+        state,
+        &transition.label,
+    ))
+}
+
 /// The document's fields after `transition` ran for `actor`, and the keys
 /// of the hooks still to run, in order.
 #[must_use]
@@ -164,6 +183,7 @@ pub fn apply(transition: &Transition, fields: &Fields, actor: u64) -> (Fields, V
             PostFunction::SetResolution { value } => after.resolution = Some(value.trim().to_owned()),
             PostFunction::ClearResolution {} => after.resolution = None,
             PostFunction::Hook { key } => hooks.push(key.clone()),
+            PostFunction::Feedback { .. } => {}
         }
     }
     (after, hooks)

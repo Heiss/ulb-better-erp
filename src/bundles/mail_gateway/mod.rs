@@ -93,6 +93,37 @@ pub async fn send(key: &str, mail: &OutgoingMail) -> laravel::Result<Recorded> {
     outbox::record(SEND, key, &payload).await
 }
 
+/// Records a notification of the platform (`Auto-Submitted:
+/// auto-generated`) to `to` under the outbox key `key`, for bundles that
+/// use mail as an optional integration (chat mentions, ticket feedback):
+/// nothing happens while this bundle is off, without SMTP or for an
+/// address the gateway refuses, so no mail waits for a sender that does
+/// not exist. Returns whether a mail was recorded.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn notify(key: &str, to: &str, subject: &str, text: &str) -> laravel::Result<bool> {
+    if !is_on().await? || settings().smtp().is_err() {
+        return Ok(false);
+    }
+    let Ok(address) = Address::parse(to) else {
+        return Ok(false);
+    };
+    let mail = OutgoingMail {
+        to: vec![address],
+        cc: Vec::new(),
+        reply_to: None,
+        subject: subject.to_owned(),
+        text: text.to_owned(),
+        in_reply_to: None,
+        references: Vec::new(),
+        auto: ulb_bundle_mail_gateway::outgoing::Auto::Generated,
+    };
+    send(key, &mail).await?;
+    Ok(true)
+}
+
 /// Records the German template `template` with `values` to `to` (see
 /// [`send`]); the template decides whether it is a notification or an
 /// answer (`Auto-Submitted`).

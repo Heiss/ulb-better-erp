@@ -9,12 +9,17 @@ use std::collections::BTreeSet;
 use laravel::db;
 use laravel::model::create;
 use serde::Serialize;
-use ulb_bundle_workflows::{Definition, Facts, Fields, State, TransitionInput, Validator, apply, available, check};
+use ulb_bundle_workflows::{
+    Definition, Facts, Fields, State, TransitionInput, Validator, apply, available, check, feedback,
+};
 use ulb_core::reference::RefId;
 use ulb_core::registry as registry_rules;
 
 use super::definitions::{definition_of, latest};
-use super::{HookCall, Workflow, WorkflowBinding, WorkflowDocument, WorkflowTransition, WorkflowVersion, hook};
+use super::{
+    FeedbackCall, HookCall, Workflow, WorkflowBinding, WorkflowDocument, WorkflowTransition, WorkflowVersion,
+    feedback_sink, hook,
+};
 use crate::org::load_tree;
 use crate::references::{BadgeView, not_found};
 
@@ -315,8 +320,12 @@ async fn row_of(id: &RefId, loaded: &Loaded) -> laravel::Result<WorkflowDocument
 
 /// `user_id` runs transition `key` on artifact `artifact` with `comment`.
 /// The state changes only from the state the check saw, so two parallel
-/// transitions cannot both run; the post-function hooks run in the same
-/// database transaction, and an error of one rolls all back.
+/// transitions cannot both run; the post-function hooks and the feedback
+/// to requesters (#39) run in the same database transaction, and an error
+/// of one rolls all back. This is the one path for every transition: the
+/// commands and any bundle that moves a document on its own (such as a
+/// ticket following its work item, #51) call it, so feedback rules apply
+/// alike.
 ///
 /// # Errors
 ///
@@ -387,6 +396,17 @@ pub async fn transition(
                 })
                 .await?;
             }
+        }
+        if let Some(text) = feedback(&loaded.definition, transition, &id.to_string())
+            && let Some(sink) = feedback_sink(id.prefix())
+            && registry_rules::is_on(sink.bundle, located.space, &switches, &crate::registry::depends_on)
+        {
+            (sink.run)(FeedbackCall {
+                artifact: id.to_string(),
+                text,
+                actor_id: user_id,
+            })
+            .await?;
         }
         Ok(())
     })

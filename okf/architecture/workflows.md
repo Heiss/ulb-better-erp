@@ -18,6 +18,7 @@ sources:
 | WF-01 | A workflow is a versioned definition of states, transitions, conditions and post-functions | `ulb_bundle_workflows::Definition`, tables `workflows`, `workflow_versions` |
 | WF-01 | Any registered artifact type can be bound to a workflow; transitions are checked on the server | `workflows.bindings.update`, `workflows.documents.transition`, `ulb_bundle_workflows::check` |
 | WF-01 | Workflows are edited in the UI and through REST/MCP; a definition change is a new version | `/workflows/{id}`, `workflows.store`, `workflows.versions.store` |
+| TKT-06 | Per workflow, each transition can send feedback to the requesters, for manual changes and for changes coming from the work item (#39) | post-function `feedback`, `FeedbackSink`, "Feedback to requesters" below |
 
 Design source: [integration and document workflows](/architecture/integration-workflows.md).
 
@@ -74,6 +75,29 @@ Decided by Claude under the owner's delegation; overridable.
   to who sees the artifact, whose class the references already limit per
   zone.
 
+# Feedback to requesters [V] (#39, TKT-06)
+
+* The "simple workflow-status tool" is the workflow itself: a transition
+  gets the post-function `feedback` with a German text, at most one per
+  transition, 1 to 2,000 characters, placeholders `{{artifact}}`,
+  `{{state}}` (label of the state reached) and `{{transition}}`; anything
+  else is refused when the version is stored. The editor preview shows it
+  as "Rückmeldung an Anfragende".
+* Requesters belong to the artifact type, so its bundle delivers the text:
+  it registers a `FeedbackSink` for its prefix (`inventory::submit!`),
+  which runs in the transition's transaction and only while that bundle is
+  on for the space. A type without one has no requesters and ignores the
+  feedback; a prefix registered twice fails a test.
+* Tickets (`TK`): the text becomes the team's answer on the ticket (never
+  internal, so the requester reads it on the portal like every answer) and
+  a mail to the requester's address with `[TK-<id>]` in the subject,
+  through mail-gateway while it is on and has SMTP (optional integration,
+  outbox key `ticket-feedback-<entry>`).
+* Manual and automatic changes take one path: every caller, the command
+  and a bundle that moves a document on its own (a ticket following its
+  work item, #51), runs `workflows::transition`, so the feedback rules
+  apply alike.
+
 # Rights [D]
 
 * **See workflows and bindings:** everyone signed in; a definition names
@@ -99,11 +123,14 @@ Decided by Claude under the owner's delegation; overridable.
 | W6 | A post-function of a switched-off bundle or a failing one leaves a half-done transition | Hooks run in the transaction, only while their bundle is on | `hooks_run_in_the_transaction_and_only_while_their_bundle_is_on` |
 | W7 | Mass transitions | One write limit per account on both doors (#237) | `every_write_command_is_limited_per_account_on_both_doors` |
 | W9 | Two managers writing at once corrupt or fail (`500`) | One statement per write with `ON CONFLICT` | `a_binding_made_at_the_same_moment_is_replaced_not_refused`, `a_workflow_created_at_the_same_moment_is_a_conflict`, `a_version_stored_at_the_same_moment_is_a_conflict` |
+| W10 | Feedback leaks internal text or reaches the wrong person | Only the text the workflow manager wrote, filled with the ID and labels; delivered by the type's bundle to its requester only; never an internal note | `a_transition_with_feedback_answers_and_mails_the_requester`, `a_feedback_text_is_short_closed_and_uses_known_placeholders_once` |
+| W11 | Mail flood to requesters through transitions | One mail per transition run; the write limit on transitions (W7); no mail without the gateway | `a_transition_with_feedback_answers_and_mails_the_requester`, `a_bundle_moving_the_document_itself_gives_the_same_feedback` |
 | W8 | Only administrators change workflows | `workflows.manage` is root-only | `only_managers_change_workflows_and_bindings`, `the_manage_key_is_root_only` |
 
 # Demo data
 
 `demo:seed` creates the workflow "Prüfung mit Freigabe" (Entwurf, In
-Prüfung, Freigegeben), binds tickets (`TK`) to it and submits the demo
+Prüfung, Freigegeben), binds tickets (`TK`) to it ("Freigeben" sends feedback to the requester)
+and submits the demo
 ticket "Titel doppelt im Katalog" for review; the approval is left for
 whoever tries the demo (`workflows.manage`, the admin account).

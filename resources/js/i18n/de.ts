@@ -277,6 +277,7 @@ export const de = {
             setResolution: 'Setzt die Lösung „{value}“',
             clearResolution: 'Entfernt die Lösung',
             hook: 'Führt „{key}“ aus',
+            feedback: 'Rückmeldung an Anfragende: „{message}“',
         },
         starter: {
             open: 'Offen',

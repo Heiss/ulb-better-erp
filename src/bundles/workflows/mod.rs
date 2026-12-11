@@ -153,6 +153,56 @@ pub fn hook_problems() -> Vec<String> {
     problems
 }
 
+/// What a feedback receiver gets (#39, TKT-06): the artifact, the text with
+/// its placeholders filled in, and who ran the transition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeedbackCall {
+    /// The artifact's ID, such as `TK-3`.
+    pub artifact: String,
+    /// The message to the requesters.
+    pub text: String,
+    /// The account that ran the transition.
+    pub actor_id: u64,
+}
+
+/// The bundle of an artifact type that has requesters delivers a
+/// transition's feedback to them (tickets: an answer to the requester and
+/// a mail). Registered with `inventory::submit!` next to its code; it runs
+/// in the transition's transaction, only while its bundle is on for the
+/// document's space. A type without one has no requesters: its feedback
+/// is skipped.
+#[derive(Debug)]
+pub struct FeedbackSink {
+    /// The artifact type, such as `TK`.
+    pub prefix: &'static str,
+    /// The bundle that offers it.
+    pub bundle: &'static str,
+    /// The implementation.
+    pub run: fn(FeedbackCall) -> HookFuture,
+}
+
+inventory::collect!(FeedbackSink);
+
+/// The feedback receiver of artifact type `prefix`.
+#[must_use]
+pub fn feedback_sink(prefix: &str) -> Option<&'static FeedbackSink> {
+    inventory::iter::<FeedbackSink>
+        .into_iter()
+        .find(|sink| sink.prefix == prefix)
+}
+
+/// Problems of the registered feedback receivers: one type twice would
+/// make the delivery ambiguous.
+#[must_use]
+pub fn feedback_problems() -> Vec<String> {
+    let all: Vec<&FeedbackSink> = inventory::iter::<FeedbackSink>.into_iter().collect();
+    all.iter()
+        .enumerate()
+        .filter(|(index, sink)| all[..*index].iter().any(|other| other.prefix == sink.prefix))
+        .map(|(_, sink)| format!("feedback for artifact type `{}` is registered twice", sink.prefix))
+        .collect()
+}
+
 /// Checks a definition against the registered permissions and hooks.
 ///
 /// # Errors
