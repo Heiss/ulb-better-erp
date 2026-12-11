@@ -60,9 +60,20 @@ const fs = require('node:fs');
                 pages[url] = null;
                 continue;
             }
+            // Only Inertia pages; a link to a download or another app is not a page of the preview.
+            if (!obj || typeof obj.component !== 'string') {
+                pages[url] = null;
+                continue;
+            }
+            try {
+                await page.goto(base + url);
+                await page.waitForLoadState('networkidle');
+            } catch (e) {
+                console.warn('skipped', url, String(e).split('\n')[0]);
+                pages[url] = null;
+                continue;
+            }
             pages[url] = obj;
-            await page.goto(base + url);
-            await page.waitForLoadState('networkidle');
             const hrefs = await page.locator('a[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
             for (const h of hrefs) {
                 if (!h || /^(https?:|#|mailto:)/.test(h)) continue;
