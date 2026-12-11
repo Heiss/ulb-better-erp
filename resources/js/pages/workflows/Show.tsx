@@ -10,6 +10,7 @@ import {
     call,
     categoryLabel,
     definitionText,
+    rowsFor,
     fromLabel,
     parseDefinition,
     rulesOf,
@@ -126,7 +127,7 @@ export default function Show({ workflow, can_manage, vocabulary }: Props) {
                             label={t('workflows.showVersion', { version: String(entry.version) })}
                             href={`/workflows/${workflow.id}?version=${entry.version}`}
                             aria-current={entry.version === workflow.version ? 'true' : undefined}
-                            className={`inline-flex min-h-6 items-center rounded-md border px-2 py-1 text-sm ${entry.version === workflow.version ? 'border-sky-700 font-semibold' : 'border-zinc-300 dark:border-zinc-600'}`}
+                            className={`inline-block rounded-md border px-2 py-1 text-sm ${entry.version === workflow.version ? 'border-sky-700 font-semibold' : 'border-zinc-300 dark:border-zinc-600'}`}
                         >
                             {entry.version === workflow.latest
                                 ? `${t('workflows.version', { version: String(entry.version) })} (${t('workflows.newest')})`
@@ -137,7 +138,7 @@ export default function Show({ workflow, can_manage, vocabulary }: Props) {
             </ul>
 
             <h2 className="mb-2 text-lg font-semibold">{t('workflows.editor')}</h2>
-            <p className="mb-2 max-w-3xl text-sm text-zinc-700 dark:text-zinc-300">
+            <p className="mb-2 max-w-prose text-sm text-zinc-700 dark:text-zinc-300">
                 {t('workflows.editorHint', {
                     permissions: vocabulary.permissions.join(', '),
                     hooks: hooks === '' ? t('workflows.noHooks') : hooks,
@@ -152,11 +153,11 @@ export default function Show({ workflow, can_manage, vocabulary }: Props) {
                             label={t('workflows.definition')}
                             labelled
                             name="definition"
-                            rows={18}
+                            rows={rowsFor(definitionText(definition))}
                             required
                             spellCheck={false}
                             defaultValue={definitionText(definition)}
-                            className="mt-1 block min-h-40 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 font-mono text-sm [field-sizing:content] dark:border-zinc-600 dark:bg-zinc-900"
+                            className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 font-mono text-sm dark:border-zinc-600 dark:bg-zinc-900"
                         />
                     </label>
                     {error !== null && <Alert>{error}</Alert>}
@@ -171,7 +172,7 @@ export default function Show({ workflow, can_manage, vocabulary }: Props) {
             ) : (
                 <>
                     <p className="mb-2 text-sm text-zinc-700 dark:text-zinc-300">{t('workflows.noRight')}</p>
-                    <pre className="overflow-x-auto rounded-md border border-zinc-300 p-3 text-sm dark:border-zinc-700">
+                    <pre className="whitespace-pre-wrap rounded-md border border-zinc-300 p-3 text-sm dark:border-zinc-700">
                         {definitionText(definition)}
                     </pre>
                 </>

@@ -77,7 +77,7 @@ export default function Document({ document, max_comment }: Props) {
                         kind: document.artifact.kind,
                     })}
                     href={document.artifact.url}
-                    className="inline-flex min-h-6 items-center font-semibold underline"
+                    className="inline-block py-1 font-semibold underline"
                 >
                     {document.artifact.id} {document.artifact.title}
                 </ActionLink>
@@ -101,7 +101,7 @@ export default function Document({ document, max_comment }: Props) {
                     </li>
                 ))}
             </ol>
-            <dl className="mb-6 grid max-w-xl grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dl className="mb-6 grid max-w-md grid-cols-[auto_1fr] gap-x-3 text-sm">
                 <dt>{t('workflows.document.state')}</dt>
                 <dd>
                     {document.state.label} ({categoryLabel(document.state.category)})

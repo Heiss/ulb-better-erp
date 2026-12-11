@@ -5,6 +5,7 @@ import {
     definitionText,
     fromLabel,
     parseDefinition,
+    rowsFor,
     rulesOf,
     starter,
     stateLabel,
@@ -30,6 +31,12 @@ const transition: Transition = {
 };
 
 describe('workflow helpers', () => {
+    it('gives the editor a row for every wrapped line', () => {
+        expect(rowsFor('')).toBe(2);
+        expect(rowsFor('ab\ncd', 36)).toBe(3);
+        expect(rowsFor('x'.repeat(73), 36)).toBe(4);
+    });
+
     it('builds the command paths', () => {
         expect(versionsPath(3)).toBe('/api/workflows/3/versions');
         expect(transitionPath('TK-7')).toBe('/api/workflow-documents/TK-7/transitions');

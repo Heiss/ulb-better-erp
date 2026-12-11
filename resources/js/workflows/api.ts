@@ -95,6 +95,14 @@ export function definitionText(definition: Definition): string {
     return JSON.stringify(definition, null, 2);
 }
 
+/**
+ * Rows that show `text` without a scroll bar even where a narrow screen wraps its
+ * lines (about 36 monospace characters per row), so the editor never clips its text.
+ */
+export function rowsFor(text: string, perRow = 36): number {
+    return text.split('\n').reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / perRow)), 1);
+}
+
 /** The editor's text as JSON, or the parser's message. */
 export function parseDefinition(text: string): { ok: true; value: unknown } | { ok: false; message: string } {
     try {

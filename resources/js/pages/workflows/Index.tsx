@@ -73,7 +73,7 @@ export default function Index({ workflows, bindings, can_manage, max_label }: Pr
 
     return (
         <Page title={t('workflows.title')}>
-            <p className="mb-4 max-w-3xl text-zinc-700 dark:text-zinc-300">{t('workflows.intro')}</p>
+            <p className="mb-4 max-w-prose text-zinc-700 dark:text-zinc-300">{t('workflows.intro')}</p>
             {error !== null && <Alert className="mb-4">{error}</Alert>}
             {workflows.length === 0 ? (
                 <p className="mb-6">{t('workflows.empty')}</p>
@@ -88,7 +88,7 @@ export default function Index({ workflows, bindings, can_manage, max_label }: Pr
                                 uiId={`workflows.open:${workflow.key}`}
                                 label={t('workflows.open', { name: workflow.name })}
                                 href={`/workflows/${workflow.id}`}
-                                className="inline-flex min-h-6 items-center font-semibold underline"
+                                className="inline-block py-1 font-semibold underline"
                             >
                                 {workflow.name}
                             </ActionLink>
@@ -109,7 +109,7 @@ export default function Index({ workflows, bindings, can_manage, max_label }: Pr
             )}
 
             <h2 className="mb-1 text-lg font-semibold">{t('workflows.bindings')}</h2>
-            <p className="mb-3 text-sm text-zinc-700 dark:text-zinc-300">{t('workflows.bindingsIntro')}</p>
+            <p className="mb-2 text-sm text-zinc-700 dark:text-zinc-300">{t('workflows.bindingsIntro')}</p>
             <ul aria-label={t('workflows.bindings')} className="mb-6 flex flex-col gap-2">
                 {bindings.map((binding) => {
                     const current = workflows.find((workflow) => workflow.id === binding.workflow_id);
@@ -118,7 +118,7 @@ export default function Index({ workflows, bindings, can_manage, max_label }: Pr
                             key={binding.artifact_type}
                             className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-300 p-2 dark:border-zinc-700"
                         >
-                            <span className="min-w-40 font-medium">
+                            <span className="font-medium">
                                 {binding.label} ({binding.artifact_type})
                             </span>
                             <span className="text-sm">{current?.name ?? t('workflows.bindingNone')}</span>
@@ -160,7 +160,7 @@ export default function Index({ workflows, bindings, can_manage, max_label }: Pr
 
             <h2 className="mb-2 text-lg font-semibold">{t('workflows.create')}</h2>
             {can_manage ? (
-                <form onSubmit={createWorkflow} className="flex max-w-xl flex-col gap-3">
+                <form onSubmit={createWorkflow} className="flex max-w-md flex-col gap-3">
                     <label className="block text-sm">
                         {t('workflows.key')}
                         <Field
