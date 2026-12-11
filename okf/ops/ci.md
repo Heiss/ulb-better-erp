@@ -37,7 +37,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   not change is found before work starts; a red run opens or updates the
   issue "Dependency check failed on main" with the label `blocks-ci`, and
   `cargo xtask queue` reads it as a nightly; found 2026-12-08 when the
-  yanked serde 1.0.229 turned every pull request red at once).
+  yanked serde 1.0.229 turned every pull request red at once; a second
+  job checks that Renovate runs, see the owner settings below).
 
 # A red main goes first [D]
 
@@ -202,7 +203,13 @@ refused for it, 2026-12-08). The rules themselves are in
    or CodeQL, and every PR would wait forever. Open PRs must merge `main`
    once to get the workflows.
 2. Allow auto-merge.
-3. Install the Renovate app on the repository.
+3. Install the Renovate app on the repository. Not done until at least
+   2026-12-11: the dependency review found no Renovate pull request and no
+   Dependency Dashboard ever. Since then the job "Renovate runs" of
+   `dependencies.yml` (`cargo xtask renovate-alive`) fails every day while
+   the dashboard is missing or older than 7 days and opens the issue
+   "Renovate does not run on the repository" (labels `frage-owner`,
+   `infrastructure`).
 4. Enable Dependabot alerts and secret scanning (public repository).
 
 # Open
