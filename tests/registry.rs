@@ -34,6 +34,20 @@ inventory::submit! {
     BundleEntry { key: BUNDLE, depends_on: &[], description: "Fixture of tests/registry.rs" }
 }
 
+/// A fixture bundle that cannot work without `demo-notes` (#268).
+const DEPENDENT: &str = "demo-dependent";
+
+inventory::submit! {
+    BundleEntry { key: DEPENDENT, depends_on: &[BUNDLE], description: "Fixture of tests/registry.rs that needs demo-notes" }
+}
+inventory::submit! {
+    Command {
+        bundle: DEPENDENT, name: "demo_dependent.show", method: Method::Get, path: "/api/demo-dependent/{note}",
+        status: 200, description: "Show through demo-notes", input_schema: note_schema, run: echo,
+    }
+}
+inventory::submit! { CommandSpace { command: "demo_dependent.show", space: SpaceOf::Object(note_space) } }
+
 fn note_schema() -> Value {
     json!({
         "type": "object",
@@ -256,7 +270,7 @@ async fn rest_and_mcp_answer_alike(app: Application) {
     }
 }
 
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn every_get_command_answers_alike_on_both_doors(app: Application) {
     let user = User::factory().create().await.unwrap();
     for command in registry::commands().into_iter().filter(|c| c.method == Method::Get) {
@@ -330,7 +344,7 @@ async fn switch_refuses_view(app: &Application, user: &User, path: &str) -> bool
 /// commands is refused on both doors, its tools disappear and each of its
 /// views is gone; switched on again, none of that holds. A bundle whose
 /// switch blocks nothing fails here.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Application) {
     let user = User::factory().create().await.unwrap();
     spaces_7_and_8(&user).await;
@@ -392,8 +406,116 @@ async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Applicati
     }
 }
 
+/// The bundles `key` needs, directly or through another, from the registry.
+fn needs(key: &str) -> std::collections::BTreeSet<&'static str> {
+    let mut all = std::collections::BTreeSet::new();
+    let mut next = registry::depends_on(key).to_vec();
+    while let Some(dependency) = next.pop() {
+        if all.insert(dependency) {
+            next.extend(registry::depends_on(dependency));
+        }
+    }
+    all
+}
+
+/// Generic over every pair of registered bundles (#268): with bundle `off`
+/// switched off for the instance, every command, tool and view of each
+/// bundle that needs `off` (directly or through another) is gone too, naming
+/// `off`; every other bundle keeps working. So each bundle stands on its
+/// own except for what it declares in `depends_on`.
+/// The pair walk calls every write command once per bundle: far more than
+/// one account may write in a minute (#237).
+fn with_the_highest_write_limit() -> Application {
+    app::testing::configure()
+        .with_env("WRITE_LIMIT_PER_MINUTE", "10000")
+        .create()
+}
+
+#[laravel::test(app = with_the_highest_write_limit)]
+async fn a_switched_off_bundle_switches_off_exactly_the_bundles_that_need_it(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
+    let bundles = registry::bundles();
+    let mut dependents_seen = 0;
+    for off in &bundles {
+        registry::set_switch(off.key, 0, false).await.unwrap();
+        let listed = tool_names(&app, &user).await;
+        for bundle in &bundles {
+            let gone = bundle.key == off.key || needs(bundle.key).contains(off.key);
+            if gone && bundle.key != off.key {
+                dependents_seen += 1;
+            }
+            let message = if bundle.key == off.key {
+                format!("bundle `{}` is switched off", bundle.key)
+            } else {
+                format!("bundle `{}` is switched off: it needs `{}`", bundle.key, off.key)
+            };
+            for command in registry::commands()
+                .into_iter()
+                .filter(|command| command.bundle == bundle.key)
+            {
+                let input = generic_input(command);
+                let (status, body) = tool(&app, &user, command, &input).await;
+                let refused = status == 403
+                    && body["message"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("is switched off"));
+                assert_eq!(
+                    refused, gone,
+                    "{} off: {} answers {status} {body}",
+                    off.key, command.name
+                );
+                if gone {
+                    assert_eq!(body["message"], json!(message), "{}", command.name);
+                    assert_eq!(rest(&app, &user, command, &input).await.0, 403, "REST {}", command.name);
+                }
+                assert_eq!(
+                    listed.contains(&command.name.to_owned()),
+                    !gone,
+                    "{} listed",
+                    command.name
+                );
+            }
+            for views in registry::views().into_iter().filter(|views| views.bundle == bundle.key) {
+                for (path, _) in view_paths(&app, views.prefix) {
+                    assert_eq!(
+                        switch_refuses_view(&app, &user, &path).await,
+                        gone,
+                        "{} off: {path}",
+                        off.key
+                    );
+                }
+            }
+        }
+        registry::set_switch(off.key, 0, true).await.unwrap();
+    }
+    assert!(dependents_seen > 0, "no bundle with a dependency was walked");
+}
+
+/// A space switch of a dependency switches its dependents off in that space
+/// only (#268).
+#[laravel::test]
+async fn a_space_switch_of_a_dependency_holds_for_its_dependents_in_that_space(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    let command = registry::command("demo_dependent.show").expect("fixture");
+    // Note 701 lies in space 7, note 801 in space 8.
+    let (status, body) = tool(&app, &user, command, &json!({ "note": 701 })).await;
+    assert_eq!(
+        (status, body["message"].clone()),
+        (
+            403,
+            json!("bundle `demo-dependent` is switched off: it needs `demo-notes`")
+        )
+    );
+    let (status, _) = tool(&app, &user, command, &json!({ "note": 801 })).await;
+    assert_eq!(status, 200);
+}
+
 /// Spaces 7 and 8, both visible to `user`, so a bundle's views in a space
-/// answer when on (they check the space themselves, as the chat page does).
+/// answer when on (they check the space themselves, as the chat page does),
+/// and space 9 of a sibling team that `user` does not see.
 async fn spaces_7_and_8(user: &User) {
     use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
     use laravel::model::create;
@@ -416,20 +538,31 @@ async fn spaces_7_and_8(user: &User) {
     })
     .await
     .unwrap();
-    for name in ["Raum 7", "Raum 8"] {
+    // Space 9's team is isolated, so it lies in another domain (ORG-01).
+    let isolated = create!(OrgUnitKind {
+        key: "institute",
+        label: "Institut",
+        isolated: true,
+        owns_services: true
+    })
+    .await
+    .unwrap();
+    for name in ["Raum 7", "Raum 8", "Raum 9"] {
         let team = create!(OrgUnit {
             parent_id: Some(root.id),
-            kind_id: kind.id,
+            kind_id: if name == "Raum 9" { isolated.id } else { kind.id },
             name: name
         })
         .await
         .unwrap();
-        create!(OrgUnitMember {
-            org_unit_id: team.id,
-            user_id: user.id
-        })
-        .await
-        .unwrap();
+        if name != "Raum 9" {
+            create!(OrgUnitMember {
+                org_unit_id: team.id,
+                user_id: user.id
+            })
+            .await
+            .unwrap();
+        }
         create!(app::spaces::Space {
             team_id: team.id,
             name: name,
@@ -496,6 +629,7 @@ async fn assert_space_switch_blocks(
 #[laravel::test]
 async fn a_space_switch_blocks_only_that_space(app: Application) {
     let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
     registry::set_switch(BUNDLE, 7, false).await.unwrap();
     let echo = fixture("demo_notes.space_echo");
     assert_eq!(
@@ -685,11 +819,73 @@ fn a_write_limit_of_zero_stops_the_start() {
         .create();
 }
 
+/// #276: generic over every command in a space, of every bundle: a space
+/// the caller does not see answers exactly as an unknown space, on both
+/// doors, whether the bundle is switched off there or not. A refusal that
+/// names the switch would tell that the hidden space exists.
+#[laravel::test(app = with_the_highest_write_limit)]
+async fn a_hidden_space_answers_like_an_unknown_one(app: Application) {
+    const HIDDEN: u64 = 9;
+    const UNKNOWN: u64 = 999;
+    let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
+    let in_space: Vec<&Command> = registry::commands()
+        .into_iter()
+        .filter(|command| command.path.contains("{space_id}"))
+        .collect();
+    assert!(
+        in_space.iter().any(|command| command.bundle != BUNDLE),
+        "the walk reaches real bundles"
+    );
+    for command in in_space {
+        let answers = async |space: u64| {
+            let mut input = generic_input(command);
+            input["space_id"] = json!(space);
+            (
+                rest(&app, &user, command, &input).await,
+                tool(&app, &user, command, &input).await,
+            )
+        };
+        for space in [HIDDEN, UNKNOWN] {
+            registry::set_switch(command.bundle, space, false).await.unwrap();
+        }
+        let (hidden, unknown) = (answers(HIDDEN).await, answers(UNKNOWN).await);
+        assert_eq!(hidden, unknown, "{} switched off", command.name);
+        if command.bundle != ulb_core::registry::CORE {
+            assert_eq!(hidden.1.0, 404, "{} switched off", command.name);
+        }
+        for space in [HIDDEN, UNKNOWN] {
+            registry::set_switch(command.bundle, space, true).await.unwrap();
+        }
+        // The fixture's commands do not check visibility; real ones must.
+        if command.bundle != BUNDLE {
+            assert_eq!(
+                answers(HIDDEN).await,
+                answers(UNKNOWN).await,
+                "{} switched on",
+                command.name
+            );
+        }
+    }
+    // A command that finds the space through its object: the same.
+    registry::set_switch(BUNDLE, HIDDEN, false).await.unwrap();
+    let show = fixture("demo_notes.show");
+    assert_eq!(
+        tool(&app, &user, show, &json!({ "note": 901 })).await,
+        tool(&app, &user, show, &json!({ "note": 404 })).await,
+    );
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 901 })).await.0, 404);
+    // A space the caller sees still names the switch.
+    registry::set_switch(BUNDLE, 7, false).await.unwrap();
+    assert_eq!(rest(&app, &user, show, &json!({ "note": 701 })).await.0, 403);
+}
+
 /// #205: a command that addresses an object by its own id, without
 /// `{space_id}`, obeys the switch of the object's space on both doors.
 #[laravel::test]
 async fn a_space_switch_blocks_commands_on_objects_of_that_space(app: Application) {
     let user = User::factory().create().await.unwrap();
+    spaces_7_and_8(&user).await;
     registry::set_switch(BUNDLE, 7, false).await.unwrap();
     let refusal = json!({ "status": 403, "message": format!("bundle `{BUNDLE}` is switched off") });
     for name in ["demo_notes.show", "demo_notes.echo", "demo_notes.remove"] {
@@ -826,8 +1022,25 @@ async fn the_registry_lists_bundles_switches_and_commands(app: Application) {
         bundle,
         Some(json!({
             "key": BUNDLE, "description": "Fixture of tests/registry.rs", "depends_on": [],
-            "on": true, "spaces": [{ "space_id": 7, "on": false }],
+            "on": true, "off_by": null, "spaces": [{ "space_id": 7, "on": false }],
         }))
+    );
+    registry::set_switch(BUNDLE, 0, false).await.unwrap();
+    let body = app
+        .get("/api/registry")
+        .acting_as(&user)
+        .header("accept", "application/json")
+        .await
+        .json();
+    let dependent = body["bundles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|bundle| bundle["key"] == DEPENDENT)
+        .cloned();
+    assert_eq!(
+        dependent.map(|bundle| (bundle["on"].clone(), bundle["off_by"].clone())),
+        Some((json!(false), json!(BUNDLE)))
     );
     assert!(body["commands"].as_array().into_iter().flatten().any(|command| {
         *command
@@ -927,7 +1140,12 @@ async fn the_console_switches_bundles(app: Application) {
         .assert_successful()
         .assert_error_output_contains("is off for the instance");
     assert_eq!(
-        registry::switches_of(BUNDLE).await.unwrap(),
+        registry::all_switches()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|switch| switch.bundle == BUNDLE)
+            .collect::<Vec<_>>(),
         [ulb_core::registry::Switch {
             bundle: BUNDLE.into(),
             space: 0,
@@ -945,6 +1163,10 @@ async fn the_console_switches_bundles(app: Application) {
         .await
         .assert_successful()
         .assert_output_contains(&format!("{BUNDLE} off Fixture of tests/registry.rs (space 7: off)"));
+    // A dependent bundle shows which bundle keeps it off (#268).
+    app.command("bundle:list")
+        .await
+        .assert_output_contains(&format!("{DEPENDENT} off (needs {BUNDLE}) Fixture"));
     app.command(&format!("bundle:switch {BUNDLE} on"))
         .await
         .assert_successful();
@@ -983,7 +1205,7 @@ fn schema_input(command: &Command) -> Value {
 /// but the schema does not mark `required` must not exist. A call with
 /// exactly the required fields may be refused for its values, never for a
 /// field it left out.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn every_needed_field_is_declared_required(app: Application) {
     let user = User::factory().create().await.unwrap();
     for command in registry::commands() {
@@ -1049,7 +1271,7 @@ fn no_input_relies_on_request_authorization() {
 /// row that switches `core` off for the instance and for space 7 leaves
 /// every core command listed and callable on both doors and every core view
 /// answering as before. Generic over every command and view of the core.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn the_core_cannot_be_switched_off(app: Application) {
     let user = User::factory().create().await.unwrap();
     let commands: Vec<&Command> = registry::commands()
@@ -1091,4 +1313,37 @@ async fn the_core_cannot_be_switched_off(app: Application) {
     for ((path, _), status) in views.iter().zip(before) {
         assert_eq!(app.get(path).acting_as(&user).await.status().as_u16(), status, "{path}");
     }
+}
+
+/// Every test here that walks all commands and sends them runs with a
+/// configured write limit (`with_the_highest_write_limit`, or the low one
+/// of the limit tests), so a growing registry never turns the walk into
+/// `429`s (found when #52 added `tickets.pull`).
+#[test]
+fn every_walk_over_all_commands_sets_its_write_limit() {
+    let source = include_str!("registry.rs");
+    let unset: Vec<&str> = source
+        .split("\n#[laravel::test")
+        .skip(1)
+        .filter(|block| {
+            let body = block.split("\n}\n").next().unwrap_or_default();
+            body.contains("registry::commands()") && (body.contains("rest(&app") || body.contains("tool(&app"))
+        })
+        .filter(|block| {
+            !block.starts_with("(app = with_the_highest_write_limit)")
+                && !block.starts_with("(app = with_a_low_write_limit)")
+        })
+        .map(|block| {
+            block
+                .split("async fn ")
+                .nth(1)
+                .and_then(|rest| rest.split('(').next())
+                .unwrap_or("?")
+        })
+        .collect();
+    assert_eq!(
+        unset,
+        Vec::<&str>::new(),
+        "use #[laravel::test(app = with_the_highest_write_limit)]"
+    );
 }

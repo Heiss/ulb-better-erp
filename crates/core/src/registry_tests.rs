@@ -21,43 +21,47 @@ fn command(name: &str, method: &str, path: &str) -> CommandSpec {
 }
 
 #[test]
-fn a_bundle_without_switches_is_on() {
-    assert!(is_on("tickets", None, &[]));
-    assert!(is_on("tickets", Some(7), &[]));
+fn a_bundle_without_switches_stored_on() {
+    assert!(stored_on("tickets", None, &[]));
+    assert!(stored_on("tickets", Some(7), &[]));
 }
 
 #[test]
 fn the_core_is_always_on() {
     let off = [switch(CORE, INSTANCE, false), switch(CORE, 7, false)];
-    assert!(is_on(CORE, None, &off));
-    assert!(is_on(CORE, Some(7), &off));
+    assert!(stored_on(CORE, None, &off));
+    assert!(stored_on(CORE, Some(7), &off));
 }
 
 #[test]
 fn an_instance_switch_decides_without_a_space() {
-    assert!(!is_on("tickets", None, &[switch("tickets", INSTANCE, false)]));
-    assert!(is_on("tickets", None, &[switch("tickets", INSTANCE, true)]));
-    assert!(is_on("tickets", None, &[switch("wiki", INSTANCE, false)]));
+    assert!(!stored_on("tickets", None, &[switch("tickets", INSTANCE, false)]));
+    assert!(stored_on("tickets", None, &[switch("tickets", INSTANCE, true)]));
+    assert!(stored_on("tickets", None, &[switch("wiki", INSTANCE, false)]));
 }
 
 #[test]
 fn an_instance_switch_that_is_off_wins_over_a_space() {
     let switches = [switch("tickets", INSTANCE, false), switch("tickets", 7, true)];
-    assert!(!is_on("tickets", Some(7), &switches));
+    assert!(!stored_on("tickets", Some(7), &switches));
 }
 
 #[test]
 fn a_space_can_switch_a_bundle_off_for_itself_only() {
     let switches = [switch("tickets", 7, false)];
-    assert!(!is_on("tickets", Some(7), &switches));
-    assert!(is_on("tickets", Some(8), &switches));
-    assert!(is_on("tickets", None, &switches));
+    assert!(!stored_on("tickets", Some(7), &switches));
+    assert!(stored_on("tickets", Some(8), &switches));
+    assert!(stored_on("tickets", None, &switches));
 }
 
 #[test]
 fn space_zero_means_the_instance() {
-    assert!(is_on("tickets", Some(INSTANCE), &[switch("tickets", 7, false)]));
-    assert!(!is_on("tickets", Some(INSTANCE), &[switch("tickets", INSTANCE, false)]));
+    assert!(stored_on("tickets", Some(INSTANCE), &[switch("tickets", 7, false)]));
+    assert!(!stored_on(
+        "tickets",
+        Some(INSTANCE),
+        &[switch("tickets", INSTANCE, false)]
+    ));
 }
 
 #[test]
@@ -508,4 +512,94 @@ fn id_fields_list_path_parameters_first_without_the_space() {
         &json!({ "space_id": {}, "ticket": {}, "owner_id": {}, "idea": {}, "id": {} }),
     );
     assert_eq!(id_fields(&spec), ["ticket", "id", "owner_id"]);
+}
+
+/// A dependency table like the registry's: wiki needs gitlab-sync and
+/// files, board needs work-items, work-items needs gitlab-sync; chat and
+/// tickets need nothing.
+fn graph(key: &str) -> &'static [&'static str] {
+    match key {
+        "wiki" => &["gitlab-sync", "files"],
+        "board" => &["work-items"],
+        "work-items" => &["gitlab-sync"],
+        "loop-a" => &["loop-b"],
+        "loop-b" => &["loop-a"],
+        _ => &[],
+    }
+}
+
+const KEYS: [&str; 7] = ["board", "chat", "files", "gitlab-sync", "tickets", "wiki", "work-items"];
+
+fn closure(key: &str) -> BTreeSet<&'static str> {
+    let mut all = BTreeSet::new();
+    let mut next: Vec<&'static str> = graph(key).to_vec();
+    while let Some(dependency) = next.pop() {
+        if all.insert(dependency) {
+            next.extend(graph(dependency));
+        }
+    }
+    all
+}
+
+#[test]
+fn a_switched_off_bundle_switches_off_exactly_its_dependents() {
+    for off in KEYS {
+        for scope in [INSTANCE, 7] {
+            let switches = [switch(off, scope, false)];
+            for key in KEYS {
+                let expected_off = key == off || closure(key).contains(off);
+                let space = Some(7);
+                assert_eq!(
+                    !is_on(key, space, &switches, &graph),
+                    expected_off,
+                    "{off} off in {scope}: {key}"
+                );
+                assert_eq!(
+                    first_off(key, space, &switches, &graph).as_deref(),
+                    expected_off.then_some(off),
+                    "{off}: {key}"
+                );
+                // Another space is untouched by a space switch.
+                assert_eq!(
+                    !is_on(key, Some(8), &switches, &graph),
+                    expected_off && scope == INSTANCE
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_bundle_without_dependencies_runs_with_every_other_bundle_off() {
+    for key in ["chat", "tickets", "files", "gitlab-sync"] {
+        let switches: Vec<Switch> = KEYS
+            .iter()
+            .filter(|other| **other != key)
+            .map(|other| switch(other, INSTANCE, false))
+            .collect();
+        assert!(is_on(key, Some(7), &switches, &graph), "{key}");
+    }
+}
+
+#[test]
+fn the_own_switch_is_named_before_a_dependency() {
+    let switches = [switch("board", INSTANCE, false), switch("gitlab-sync", INSTANCE, false)];
+    assert_eq!(first_off("board", None, &switches, &graph).as_deref(), Some("board"));
+    assert_eq!(
+        first_off("wiki", None, &switches, &graph).as_deref(),
+        Some("gitlab-sync")
+    );
+}
+
+#[test]
+fn a_dependency_cycle_ends_the_walk() {
+    assert!(is_on("loop-a", None, &[], &graph));
+    assert!(!is_on("loop-a", None, &[switch("loop-b", INSTANCE, false)], &graph));
+}
+
+#[test]
+fn the_core_is_on_whatever_its_dependencies_say() {
+    assert!(is_on(CORE, Some(7), &[switch("gitlab-sync", INSTANCE, false)], &|_| &[
+        "gitlab-sync"
+    ]));
 }

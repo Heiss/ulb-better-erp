@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 
 import { t, type TextKey } from '../i18n';
 import ZoneBand from '../shell/ZoneBand';
+import AccessibilityLink from '../shell/AccessibilityLink';
 import { ActionAnchor } from '../ui/controls';
 
 interface Props {
@@ -41,6 +42,7 @@ export default function Error({ error }: Props) {
                         href="/"
                         className="inline-block rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800"
                     />
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

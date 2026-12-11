@@ -82,6 +82,40 @@ pub fn check_migrate(config: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Findings: no read-only service gets a config or secret that Compose
+/// would have to write into the container (`content` or `environment`);
+/// `docker compose config` accepts that, `up` refuses it after starting
+/// half the services (found in the CI Compose smoke, #277). A `file` is
+/// mounted and works.
+#[must_use]
+pub fn check_read_only_mounts(config: &Value) -> Vec<String> {
+    let Some(services) = config.get("services").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    for (name, service) in services {
+        if service.get("read_only").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        for kind in ["configs", "secrets"] {
+            let used = service.get(kind).and_then(Value::as_array).into_iter().flatten();
+            for source in used.filter_map(|entry| entry.get("source").and_then(Value::as_str)) {
+                let definition = config.pointer(&format!("/{kind}/{source}"));
+                if let Some(key) = ["content", "environment"]
+                    .into_iter()
+                    .find(|key| definition.and_then(|item| item.get(key)).is_some())
+                {
+                    problems.push(format!(
+                        "read-only service `{name}` gets {kind} `{source}` from `{key}`, which Compose cannot write into it; use `file`"
+                    ));
+                }
+            }
+        }
+    }
+    problems.sort();
+    problems
+}
+
 /// Findings on the containers after `up`: each one is running (and
 /// healthy, where it has a health check) or has exited with code 0.
 /// `ps` is one JSON object per line, as `docker compose ps --format json`
@@ -117,6 +151,27 @@ pub fn check_state(ps: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_only_services_take_configs_and_secrets_only_from_files() {
+        let config = json!({
+            "services": {
+                "proxy": { "read_only": true, "configs": [{ "source": "inline", "target": "/c" }, { "source": "mounted" }] },
+                "app": { "read_only": true, "secrets": [{ "source": "token" }] },
+                "writable": { "configs": [{ "source": "inline" }] }
+            },
+            "configs": { "inline": { "content": "x" }, "mounted": { "file": "./x" } },
+            "secrets": { "token": { "environment": "TOKEN" } }
+        });
+        assert_eq!(
+            check_read_only_mounts(&config),
+            vec![
+                "read-only service `app` gets secrets `token` from `environment`, which Compose cannot write into it; use `file`",
+                "read-only service `proxy` gets configs `inline` from `content`, which Compose cannot write into it; use `file`",
+            ]
+        );
+        assert_eq!(check_read_only_mounts(&json!({})), Vec::<String>::new());
+    }
 
     #[test]
     fn only_migrate_safe_may_migrate() {

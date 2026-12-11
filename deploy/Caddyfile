@@ -1,0 +1,49 @@
+# Production proxy of zone N (compose.production.yaml, okf/ops/production.md).
+# Caddy runs as user 65532 without capabilities, so it listens on 8080
+# (HTTP) and 8443 (HTTPS); the host publishes them as 80 and 443.
+# ULB_HOST: the public host name. ULB_TLS_MODE picks the certificate:
+#   acme      Let's Encrypt or another ACME CA (ULB_ACME_EMAIL, ULB_ACME_CA)
+#   files     /run/ulb-tls/cert.pem and key.pem (the organisation's certificate)
+#   internal  Caddy's own CA, for tests only
+{
+	http_port 8080
+	https_port 8443
+	admin off
+	# Never touch the system trust store (read-only root, tests use -k).
+	skip_install_trust
+	# The redirect below keeps the public port 443 out of the Location header.
+	auto_https disable_redirects
+}
+
+(tls-acme) {
+	# ULB_ACME_EMAIL is required in this mode.
+	tls {$ULB_ACME_EMAIL} {
+		ca {$ULB_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	}
+}
+
+(tls-files) {
+	tls /run/ulb-tls/cert.pem /run/ulb-tls/key.pem
+}
+
+(tls-internal) {
+	tls internal
+}
+
+# The app: X-Forwarded-For is replaced with the client's address, as
+# `caddy reverse-proxy` does in the minimal setup (TRUSTED_PROXIES, Z11).
+{$ULB_HOST}:8443 {
+	import tls-{$ULB_TLS_MODE}
+	reverse_proxy app:8000
+}
+
+# Plain HTTP only redirects; ACME's HTTP challenge is answered before it.
+http://{$ULB_HOST}:8080 {
+	redir https://{$ULB_HOST}{uri} permanent
+}
+
+# The container's own health check, on loopback inside the container only.
+http://127.0.0.1:8079 {
+	bind 127.0.0.1
+	reverse_proxy app:8000
+}

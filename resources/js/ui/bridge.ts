@@ -229,7 +229,12 @@ export function browserHost(doc: Document, win: Window): Host {
         visible: shown,
         setValue: (element, value) => {
             // React tracks the value through the prototype setter; a plain assignment is lost.
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value);
+            // The setter of the element's own class, found on its prototype chain: another class's setter
+            // throws on it (`<textarea>`, #49), so every field kind works without a list here.
+            let owner: object | null = Object.getPrototypeOf(element);
+            while (owner !== null && Object.getOwnPropertyDescriptor(owner, 'value')?.set === undefined)
+                owner = Object.getPrototypeOf(owner);
+            if (owner !== null) Object.getOwnPropertyDescriptor(owner, 'value')?.set?.call(element, value);
             element.dispatchEvent(new Event('input', { bubbles: true }));
             element.dispatchEvent(new Event('change', { bubbles: true }));
         },
