@@ -307,18 +307,30 @@ pub fn read_pulls(rest: &dyn Rest, repo: &str) -> Result<Vec<Pull>, String> {
         .collect()
 }
 
-/// The last completed run of each nightly workflow on `main`; a workflow that
-/// is not on `main` yet has no run and is left out.
+/// Events whose runs on `main` count as a night: the schedule, and a run
+/// started by hand to check a fix. A run by hand after the last scheduled
+/// night is the newer word on `main` (2026-12-11: a fixed night kept the
+/// queue pointing at the red scheduled run of the day before).
+pub const NIGHT_EVENTS: [&str; 2] = ["schedule", "workflow_dispatch"];
+
+/// The last completed run of each nightly workflow on `main`, scheduled or
+/// started by hand, whichever is newer; a workflow that is not on `main`
+/// yet has no run and is left out.
 #[must_use]
 pub fn read_nightly(rest: &dyn Rest, repo: &str) -> Vec<Nightly> {
     NIGHTLY
         .iter()
         .filter_map(|workflow| {
-            let path = format!(
-                "repos/{repo}/actions/workflows/{workflow}/runs?event=schedule&branch=main&status=completed&per_page=1"
-            );
-            let found = rest.get(&path).ok()?;
-            let run = found.pointer("/workflow_runs/0")?;
+            let run = NIGHT_EVENTS
+                .iter()
+                .filter_map(|event| {
+                    let path = format!(
+                        "repos/{repo}/actions/workflows/{workflow}/runs?event={event}&branch=main&status=completed&per_page=1"
+                    );
+                    rest.get(&path).ok()?.pointer("/workflow_runs/0").cloned()
+                })
+                .max_by(|a, b| text(a, "created_at").cmp(&text(b, "created_at")))?;
+            let run = &run;
             let conclusion = match text(run, "conclusion").as_str() {
                 "success" => Conclusion::Success,
                 "failure" | "timed_out" => Conclusion::Failure,
@@ -718,6 +730,31 @@ mod tests {
     }
 
     #[test]
+    fn a_run_by_hand_after_the_scheduled_night_is_the_newer_word() {
+        let path = |event: &str| {
+            format!(
+                "repos/o/r/actions/workflows/mutation.yml/runs?event={event}&branch=main&status=completed&per_page=1"
+            )
+        };
+        let night = |scheduled: &str, by_hand: &str| {
+            fake(vec![
+                (
+                    &path("schedule"),
+                    json!({"workflow_runs": [{"conclusion": "failure", "html_url": "s", "created_at": scheduled}]}),
+                ),
+                (
+                    &path("workflow_dispatch"),
+                    json!({"workflow_runs": [{"conclusion": "success", "html_url": "d", "created_at": by_hand}]}),
+                ),
+            ])
+        };
+        let newer = read_nightly(&night("2026-12-10T17:00:41Z", "2026-12-11T09:40:00Z"), "o/r");
+        assert_eq!((newer[0].conclusion, newer[0].url.as_str()), (Conclusion::Success, "d"));
+        let older = read_nightly(&night("2026-12-12T02:23:00Z", "2026-12-11T09:40:00Z"), "o/r");
+        assert_eq!((older[0].conclusion, older[0].url.as_str()), (Conclusion::Failure, "s"));
+    }
+
+    #[test]
     fn every_nightly_workflow_exists_and_runs_on_a_schedule() {
         // The nightly workflow was renamed once and the queue silently read
         // nothing (2026-12-08); this keeps the list and the files together.
@@ -725,6 +762,11 @@ mod tests {
         for workflow in NIGHTLY {
             let text = std::fs::read_to_string(folder.join(workflow)).unwrap();
             assert!(text.contains("schedule:"), "{workflow} has no schedule");
+            // A fix is checked by a run by hand, which the queue reads too (NIGHT_EVENTS).
+            assert!(
+                text.contains("workflow_dispatch:"),
+                "{workflow} cannot be started by hand"
+            );
         }
     }
 }

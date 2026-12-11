@@ -69,6 +69,13 @@ parent's. "Geklärt" is a comment of the owner's account that starts with
    due [recurring task](/ops/recurring.md) (wave 1);
    3 `ready`; 4 `prio:niedrig`, `follow-up`.
 2. Within stage 1: red CI before security bugs.
+   A red nightly run is the last completed run on `main` of `mutation.yml`
+   or `dependencies.yml`, scheduled or started by hand, whichever is newer
+   **[D]** (2026-12-11): a run by hand that checks a fix clears the entry
+   without waiting for the next night. Tests
+   `a_run_by_hand_after_the_scheduled_night_is_the_newer_word` and
+   `every_nightly_workflow_exists_and_runs_on_a_schedule` in
+   `crates/xtask/src/queue/github.rs`.
 3. **Wave**, lower first **[D]**.
 4. Children of a started parent first; then the oldest "Geklärt"; then the
    lowest number.
