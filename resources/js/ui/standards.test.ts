@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { de } from '../i18n/de';
+
 /**
  * Checks that tie the design system to its standards (okf/design/standards.md, okf/design/wcag.md).
  * Each `it` names the rule ID it enforces.
@@ -113,6 +115,13 @@ export function ruleChecks(pages: string[]): Map<string, string> {
         }
     }
     return checks;
+}
+
+/** DS-A11Y-09: the WCAG criteria the statement must list as gaps: rows neither CI nor n/a, as `c1_3_3` keys. */
+export function statementGaps(page: string): string[] {
+    return matrixRows(page)
+        .wcag.filter((row) => row.status !== 'CI' && row.status !== 'n/a')
+        .map((row) => `c${row.id.replaceAll('.', '_')}`);
 }
 
 /** DS-STD-01: the matrix is complete and every status is backed by a rule that says the same. */
@@ -280,6 +289,13 @@ describe('standards: the checks themselves', () => {
         expect(problems).toContain('1.2.4 is n/a without a reason');
     });
 
+    it('DS-A11Y-09 takes the open and unchecked WCAG rows as statement gaps', () => {
+        const rows = page(
+            '| 1.1.1 | A | x | CI | DS-A | |\n| 1.3.3 | A | x | [U] | DS-C | r |\n| 1.2.1 | A | x | n/a | | r |\n| 2.5.8 | AA | x | #22 | DS-B | |',
+        );
+        expect(statementGaps(rows)).toEqual(['c1_3_3', 'c2_5_8']);
+    });
+
     it('DS-FRM-06 finds credential fields without autofill and paste blocking', () => {
         const rules = (source: string) => credentialHits(source).map((hit) => hit.what);
         expect(rules('<Field name="password" type="password" onChange={(e) => x(e)} />')[0]).toContain(
@@ -316,6 +332,14 @@ describe('standards: the repository', () => {
 
     it('DS-STD-01 the WCAG matrix is complete and every status is backed', () => {
         expect(matrixProblems(readFileSync(join(DESIGN, 'wcag.md'), 'utf8'), ruleChecks(pages))).toEqual([]);
+    });
+
+    it('DS-A11Y-09 the statement lists exactly the open and unchecked WCAG criteria', () => {
+        const matrix = readFileSync(join(DESIGN, 'wcag.md'), 'utf8');
+        expect(Object.keys(de.accessibility.gaps).sort()).toEqual(statementGaps(matrix).sort());
+        for (const [key, gap] of Object.entries(de.accessibility.gaps)) {
+            expect(gap.title.startsWith(`${key.slice(1).replaceAll('_', '.')} `), key).toBe(true);
+        }
     });
 
     it('DS-FRM-06 credential fields allow autofill and paste', () => {

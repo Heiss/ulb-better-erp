@@ -3,17 +3,19 @@
 
 use crate::{read_file, shared_files};
 
-pub const USAGE: &str = "<history.txt> <name-status.txt> [shared-files.txt] [--base-config <file>] [--owner-review]";
+pub const USAGE: &str = "<history.txt> <name-status.txt> [shared-files.txt] [--base-config <file>] [--numstat <file>] [--owner-review]";
 
 pub fn run(args: &[String]) -> Result<(), Vec<String>> {
     let usage = || vec![format!("usage: cargo xtask shared-files {USAGE}")];
     let mut positional = Vec::new();
     let mut base_config = None;
+    let mut numstat = None;
     let mut owner_review = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--base-config" => base_config = Some(rest.next().ok_or_else(usage)?),
+            "--numstat" => numstat = Some(rest.next().ok_or_else(usage)?),
             "--owner-review" => owner_review = true,
             _ => positional.push(arg),
         }
@@ -25,7 +27,10 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
     for note in shared_files::unneeded(&config, &history) {
         eprintln!("note: {note}");
     }
-    let mut problems = shared_files::check(&config, &history, &edits);
+    let growth = numstat
+        .map(|path| read_file(path).map(|text| shared_files::parse_growth(&text)))
+        .transpose()?;
+    let mut problems = shared_files::check(&config, &history, &edits, growth.as_ref());
     if let Some(base) = base_config
         && !owner_review
     {

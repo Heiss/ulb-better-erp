@@ -7,8 +7,8 @@
 //! `tests/roles.rs` (#279). The CI job "Merge conflicts" sees such a file
 //! only once two open pull requests collide in it; this check sees it from
 //! the history: a pull request fails when it edits a file that more than
-//! `limit` of the last `window` merges on `main` edited too, unless the file
-//! is listed in `shared-files.txt` with a reason. The fix is a pattern that
+//! `limit` of the last `window` merges on `main` edited too and it grows the
+//! file (more lines added than deleted), unless the file is listed in `shared-files.txt` with a reason. The fix is a pattern that
 //! splits the list (okf/architecture/patterns.md); a new line in the file
 //! needs the owner (label `owner-review`).
 
@@ -97,6 +97,21 @@ fn edited_path(line: &str) -> Option<String> {
     (status.trim() == "M" && !path.trim().is_empty()).then(|| path.trim().to_owned())
 }
 
+/// How many lines each file grows, from `git diff --numstat`: added minus
+/// deleted. Binary files (`-`) count as no growth.
+#[must_use]
+pub fn parse_growth(text: &str) -> BTreeMap<String, i64> {
+    text.lines()
+        .filter_map(|line| {
+            let mut columns = line.splitn(3, '\t');
+            let added = columns.next()?.trim().parse::<i64>().unwrap_or(0);
+            let deleted = columns.next()?.trim().parse::<i64>().unwrap_or(0);
+            let path = columns.next()?.trim();
+            (!path.is_empty()).then(|| (path.to_owned(), added - deleted))
+        })
+        .collect()
+}
+
 /// How many of the newest `window` merges edited each file.
 #[must_use]
 pub fn counts(history: &[Vec<String>], window: usize) -> BTreeMap<String, usize> {
@@ -112,13 +127,21 @@ pub fn counts(history: &[Vec<String>], window: usize) -> BTreeMap<String, usize>
     counts
 }
 
-/// What fails a pull request that edits `edits`.
+/// What fails a pull request that edits `edits`. With `growth` (lines added
+/// minus deleted per file), an edit that does not grow the file passes: a
+/// shared list grows, and the pull request that splits one shrinks it.
 #[must_use]
-pub fn check(config: &Config, history: &[Vec<String>], edits: &[String]) -> Vec<String> {
+pub fn check(
+    config: &Config,
+    history: &[Vec<String>],
+    edits: &[String],
+    growth: Option<&BTreeMap<String, i64>>,
+) -> Vec<String> {
     let counts = counts(history, config.window);
     let mut problems: Vec<String> = edits
         .iter()
         .filter(|path| !config.is_shared(path))
+        .filter(|path| growth.is_none_or(|growth| growth.get(path.as_str()).copied().unwrap_or(1) > 0))
         .filter_map(|path| {
             let before = counts.get(path.as_str()).copied().unwrap_or(0);
             (before + 1 > config.limit).then(|| {

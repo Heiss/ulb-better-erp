@@ -270,7 +270,7 @@ async fn rest_and_mcp_answer_alike(app: Application) {
     }
 }
 
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn every_get_command_answers_alike_on_both_doors(app: Application) {
     let user = User::factory().create().await.unwrap();
     for command in registry::commands().into_iter().filter(|c| c.method == Method::Get) {
@@ -344,7 +344,7 @@ async fn switch_refuses_view(app: &Application, user: &User, path: &str) -> bool
 /// commands is refused on both doors, its tools disappear and each of its
 /// views is gone; switched on again, none of that holds. A bundle whose
 /// switch blocks nothing fails here.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn every_switch_blocks_every_command_and_view_of_its_bundle(app: Application) {
     let user = User::factory().create().await.unwrap();
     spaces_7_and_8(&user).await;
@@ -823,7 +823,7 @@ fn a_write_limit_of_zero_stops_the_start() {
 /// the caller does not see answers exactly as an unknown space, on both
 /// doors, whether the bundle is switched off there or not. A refusal that
 /// names the switch would tell that the hidden space exists.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn a_hidden_space_answers_like_an_unknown_one(app: Application) {
     const HIDDEN: u64 = 9;
     const UNKNOWN: u64 = 999;
@@ -1205,7 +1205,7 @@ fn schema_input(command: &Command) -> Value {
 /// but the schema does not mark `required` must not exist. A call with
 /// exactly the required fields may be refused for its values, never for a
 /// field it left out.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn every_needed_field_is_declared_required(app: Application) {
     let user = User::factory().create().await.unwrap();
     for command in registry::commands() {
@@ -1271,7 +1271,7 @@ fn no_input_relies_on_request_authorization() {
 /// row that switches `core` off for the instance and for space 7 leaves
 /// every core command listed and callable on both doors and every core view
 /// answering as before. Generic over every command and view of the core.
-#[laravel::test]
+#[laravel::test(app = with_the_highest_write_limit)]
 async fn the_core_cannot_be_switched_off(app: Application) {
     let user = User::factory().create().await.unwrap();
     let commands: Vec<&Command> = registry::commands()
@@ -1313,4 +1313,37 @@ async fn the_core_cannot_be_switched_off(app: Application) {
     for ((path, _), status) in views.iter().zip(before) {
         assert_eq!(app.get(path).acting_as(&user).await.status().as_u16(), status, "{path}");
     }
+}
+
+/// Every test here that walks all commands and sends them runs with a
+/// configured write limit (`with_the_highest_write_limit`, or the low one
+/// of the limit tests), so a growing registry never turns the walk into
+/// `429`s (found when #52 added `tickets.pull`).
+#[test]
+fn every_walk_over_all_commands_sets_its_write_limit() {
+    let source = include_str!("registry.rs");
+    let unset: Vec<&str> = source
+        .split("\n#[laravel::test")
+        .skip(1)
+        .filter(|block| {
+            let body = block.split("\n}\n").next().unwrap_or_default();
+            body.contains("registry::commands()") && (body.contains("rest(&app") || body.contains("tool(&app"))
+        })
+        .filter(|block| {
+            !block.starts_with("(app = with_the_highest_write_limit)")
+                && !block.starts_with("(app = with_a_low_write_limit)")
+        })
+        .map(|block| {
+            block
+                .split("async fn ")
+                .nth(1)
+                .and_then(|rest| rest.split('(').next())
+                .unwrap_or("?")
+        })
+        .collect();
+    assert_eq!(
+        unset,
+        Vec::<&str>::new(),
+        "use #[laravel::test(app = with_the_highest_write_limit)]"
+    );
 }

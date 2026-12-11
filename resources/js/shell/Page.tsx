@@ -1,10 +1,12 @@
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { sheet } from '../ui/surfaces';
 import FlagButton from '../v4/FlagButton';
 
 /**
- * Title and main heading of a page inside the shell; the tab shows the German page title only. The page
+ * Title and main heading of a page inside the shell, its content on the sheet (DS-SUR-01); the tab shows
+ * the German page title only. The page
  * of an artifact passes its ID as `v4Reference` and gets the button "möglicherweise V4" (SEC-06, issue 116).
  */
 export default function Page({
@@ -30,7 +32,7 @@ export default function Page({
                     {status}
                 </p>
             )}
-            {children}
+            <div className={sheet}>{children}</div>
             {v4Reference !== undefined && (
                 <div className="mt-6">
                     <FlagButton reference={v4Reference} />

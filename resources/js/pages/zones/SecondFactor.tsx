@@ -2,7 +2,9 @@ import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
+import AccessibilityLink from '../../shell/AccessibilityLink';
 import { ActionButton, ActionLink, Field, FieldError } from '../../ui/controls';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 interface Props {
     /** Holds the key zones.v3.enter (issue 158); without it only sign-out is offered. */
@@ -17,7 +19,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
             <Head title={t('secondFactor.title')} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-6">
+                <main className={`w-full max-w-sm space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('secondFactor.title')}</h1>
                     {!admitted ? (
                         <p
@@ -56,7 +58,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                                             label={t('secondFactor.submit')}
                                             type="submit"
                                             disabledReason={processing ? t('ui.busy') : null}
-                                            className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                            className={`${primaryAction} w-full px-4 py-2`}
                                         />
                                     </>
                                 )}
@@ -77,6 +79,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                         method="post"
                         className="text-sm underline"
                     />
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

@@ -1,13 +1,16 @@
 import type { TextKey } from '../i18n';
+import type { IconName } from '../ui/Icon';
 
 export interface NavigationEntry {
     href: string;
     label: TextKey;
+    /** Shown before the text (DS-ICO-01). */
+    icon: IconName;
 }
 
 // The search field sits above these entries and "Mir zugewiesen" comes first (UX-03).
 // How bundles add entries is open [U] (okf/architecture/shell.md).
 export const navigation: readonly NavigationEntry[] = [
-    { href: '/assigned', label: 'shell.assigned' },
-    { href: '/', label: 'shell.home' },
+    { href: '/assigned', label: 'shell.assigned', icon: 'user' },
+    { href: '/', label: 'shell.home', icon: 'home' },
 ];

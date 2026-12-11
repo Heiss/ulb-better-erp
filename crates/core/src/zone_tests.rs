@@ -551,6 +551,7 @@ fn path_kinds() {
         ("/auth/oidc/callback", PathKind::SignIn),
         ("/build/assets/app.js", PathKind::SignIn),
         ("/favicon.ico", PathKind::SignIn),
+        ("/csp-reports", PathKind::SignIn),
         ("/loginx", PathKind::Page),
         (FACTOR_PATH, PathKind::Factor),
         ("/zone/second-factor/x", PathKind::Factor),

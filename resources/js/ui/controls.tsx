@@ -6,6 +6,7 @@ import {
     type ButtonHTMLAttributes,
     type ComponentProps,
     type InputHTMLAttributes,
+    type TextareaHTMLAttributes,
     type ReactNode,
     type RefObject,
 } from 'react';
@@ -201,6 +202,42 @@ export function Field({
             {...rest}
             ref={ref}
             type={type}
+            required={required}
+            aria-label={labelled ? undefined : label}
+            aria-invalid={error !== null ? true : undefined}
+            aria-describedby={error !== null ? errorId : undefined}
+        />
+    );
+}
+
+type TextAreaProps = Omit<
+    TextareaHTMLAttributes<HTMLTextAreaElement>,
+    'aria-label' | 'aria-invalid' | 'aria-describedby'
+> & {
+    uiId: string;
+    /** Accessible name; set as `aria-label` unless `labelled` says a `<label>` around the field names it. */
+    label: string;
+    labelled?: boolean;
+} & FieldErrorLink;
+
+/** A multi-line text field, registered like `Field` with the type `textarea`. */
+export function TextArea({
+    uiId,
+    label,
+    labelled = false,
+    error = null,
+    errorId,
+    required = false,
+    ...rest
+}: TextAreaProps) {
+    if (error !== null && !errorId) throw new Error(`TextArea ${uiId} shows an error without the id of its FieldError`);
+    const ref = useRef<HTMLTextAreaElement>(null);
+    const spec: FieldSpec = { id: uiId, label, type: 'textarea', required, error };
+    useRegistration(uiRegistry.fields, spec, ref);
+    return (
+        <textarea
+            {...rest}
+            ref={ref}
             required={required}
             aria-label={labelled ? undefined : label}
             aria-invalid={error !== null ? true : undefined}

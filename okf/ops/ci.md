@@ -19,12 +19,12 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 | Job | Checks |
 |---|---|
 | Detect changes | scope of the change; a branch that does not contain its base fails first (reference #431); on a pull request the base of every diff is the first parent of the merge commit, not the event's `base.sha`, which is stale when main moved before the checkout |
-| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask rulesets` and a release dry run ([release](/ops/release.md)), `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask check-migrations` (MIG-01 to MIG-04, [migrations](/ops/migrations.md)); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask abuse-tests` on every tracked OKF page (an "Abuse potential" section has no "To be completed" left, and every backticked name in the `Test` column of its tables is a function in a tracked Rust file or a tracked path, or the row says `Open, #N`; [core](/architecture/core.md)); `cargo xtask npm-deps` on every tracked `package.json` (each dependency is imported, run by a script, a peer of a direct dependency per the lock file, or an `@types/` package of one of those or of a `tsconfig` `types` entry; each override is in the lock file); `cargo xtask okf-index` (every directory `index.md` is the generated fixed text and every page has title and description, [OKF index](/ops/okf-index.md)); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `cargo xtask shared-files` on pull requests: no edited file that more than 5 of the last 40 merges edited, unless `shared-files.txt` lists it; a new line there needs `owner-review` ([no new shared lists](/architecture/patterns/shared-files.md)); `cargo xtask recurring-done` on pull requests: the branch `claude/recurring-<task>` adds its done record ([recurring tasks](/ops/recurring.md)); `cargo xtask log-append-only`: no `okf/log/` entry changed or removed, the generated `okf/log/index.md` exempt; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
+| Fragments and OKF log | `cargo xtask check-changes`, `cargo xtask check-log`, `cargo xtask rulesets` and a release dry run ([release](/ops/release.md)), `cargo xtask check-classes` (every `#[model]` has `impl Classified` in its crate); `cargo xtask check-migrations` (MIG-01 to MIG-04, [migrations](/ops/migrations.md)); `cargo xtask conflict-markers` on every tracked file (markers left by a merge in Markdown, JSON, YAML, TOML, which no compiler sees; a `=======` line counts only next to a `<<<<<<<`/`>>>>>>>` line, since Markdown uses it for headings); `cargo xtask abuse-tests` on every tracked OKF page (an "Abuse potential" section has no "To be completed" left, and every backticked name in the `Test` column of its tables is a function in a tracked Rust file or a tracked path, or the row says `Open, #N`; [core](/architecture/core.md)); `cargo xtask npm-deps` on every tracked `package.json` (each dependency is imported, run by a script, a peer of a direct dependency per the lock file, or an `@types/` package of one of those or of a `tsconfig` `types` entry; each override is in the lock file); `cargo xtask okf-index` (every directory `index.md` is the generated fixed text and every page has title and description, [OKF index](/ops/okf-index.md)); `cargo xtask central-lists` on pull requests ([central lists](/architecture/patterns/central-lists.md)); `cargo xtask shared-files` on pull requests: no edit that grows a file that more than 5 of the last 40 merges edited, unless `shared-files.txt` lists it; a new line there needs `owner-review` ([no new shared lists](/architecture/patterns/shared-files.md)); `cargo xtask recurring-done` on pull requests: the branch `claude/recurring-<task>` adds its done record ([recurring tasks](/ops/recurring.md)); `cargo xtask log-append-only`: no `okf/log/` entry changed or removed, the generated `okf/log/index.md` exempt; fragment or label `kein-changelog` when `src/`, `resources/`, `database/` or `crates/bundles/` change (in the merge queue the labels are read from the pull request named in the queue branch) |
 | Rust lint and tests | `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` and again for the V3 build (`--features zone-v3`); `cargo xtask zone-deps` on `cargo metadata`: the N build reaches no crate marked `[package.metadata.ulb] zone = "v3"` ([zones](/architecture/zones.md)); `cargo llvm-cov --workspace` (the tests, instrumented) plus `tests/zones_v3.rs` in the V3 build, one merged report, and `cargo test --doc` against PostgreSQL 18, then `cargo xtask coverage-gate`; `cargo xtask mutation-files`: every Rust file is listed by `cargo mutants --list-files` or excluded by a glob with its reason |
 | Frontend | `npm run types:check`, `npm test` (Vite+ unit tests), `npm run check` (Vite Plus lint and format), `npm run build`, JavaScript and CSS gzip budget of `budgets.json` with ratchet against the base (`resources/js/build/web-size.ts`, DS-PERF-01), `npm audit --audit-level=high`, `cargo xtask npm-licenses`: every npm production dependency (not `dev` in `package-lock.json`, optional ones included) meets the licence `allow` list of `deny.toml` or an exception with its reason in `npm-licenses.txt`; an exception no package uses fails |
 | E2E (Playwright) | the built app on a fresh database (two `migrate:safe` at once, a third finds nothing, MIG-05/06); `e2e/tests/` on desktop and phone; no script errors, no request to a foreign host; then the V3 build (`--features zone-v3`) on a fresh database with `ZONE=v3`, which runs only `e2e/tests/*.v3.ts` (zone band behind the second factor, #122) |
 | Migrations (upgrade from the last release) | MIG-05: the binary of the newest CalVer tag migrates and seeds a database, this code's `migrate:safe` upgrades it, a second run finds nothing, seed again, `/up` answers; a notice and nothing else while there is no tag ([migrations](/ops/migrations.md)) |
-| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 12 shards (without `src/zones/`) plus one job that mutates `src/zones/` in the V3 build against its unit tests and `tests/zones_v3.rs`, then `cargo xtask mutation-gate` on the merged reports |
+| Mutation (release pull request) | only for a pull request whose head is `release/*`: `mutation.yml`, the complete run in 24 round-robin shards (without `src/zones/`) plus one job that mutates `src/zones/` in the V3 build against its unit tests and `tests/zones_v3.rs`, then `cargo xtask mutation-gate` on the merged reports |
 | Image | hadolint, Buildx build of the scratch image, `cargo xtask image-check` (CLI entry point, non-root, health check, size budget in `budgets.json`), no shell in the image, Trivy on image and repository, CycloneDX SBOM as artifact, for the zone V3 image (`--build-arg FEATURES=zone-v3`) the same `image-check`, no-shell and Trivy checks (the SBOM covers the N image), `cargo xtask compose-limits`, `cargo xtask compose-zones` and `cargo xtask compose-secrets` on the configuration with both zones, Compose smoke (minimal, demo twice, each with the live smoke through the proxy), zone V3 smoke: N's network reaches nothing of V3, a forged `X-Forwarded-For` gets `403` through the proxy and at the app ([image and Compose](/ops/docker.md)) |
 | Merge conflicts | pull requests only: `cargo xtask conflicts`, pairwise with the other open pull requests ([merge conflicts](/ops/merge-conflicts.md)) |
 | Secrets and dependencies | gitleaks on the PR's own commits (whole history on push), `cargo deny check advisories bans sources licenses`; **[D]** licence policy (#183): only permissive licences in `[licenses] allow` of `deny.toml` (public repository under MIT, the image ships the binary), copyleft only as an exception with its reason (`[[licenses.exceptions]]` for crates, `npm-licenses.txt` for npm) |
@@ -37,7 +37,8 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
   not change is found before work starts; a red run opens or updates the
   issue "Dependency check failed on main" with the label `blocks-ci`, and
   `cargo xtask queue` reads it as a nightly; found 2026-12-08 when the
-  yanked serde 1.0.229 turned every pull request red at once).
+  yanked serde 1.0.229 turned every pull request red at once; a second
+  job checks that Renovate runs, see the owner settings below).
 
 # A red main goes first [D]
 
@@ -66,7 +67,7 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
 * **[E]** The release pull request runs the mutation setup of the reference
   (nova-imperium `mutation.yml`, read 2026-12-08) (owner, 18:19 UTC).
   **[V]** Port to Rust:
-  * Taken over: complete run in 12 parallel shards, a gate job that merges
+  * Taken over: complete run in parallel shards (24 since #304), a gate job that merges
     the shard reports and checks the total score (break below 80 %) and
     every per-file floor of `mutation-floors.txt`; the merged report kept
     30 days as artifact `mutation-report`, the source for raising floors;
@@ -93,9 +94,23 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     only reads and reports. Changed for Rust: the reference re-runs the
     failed unit and E2E tests; here the night runs mutation tests, so the
     steps re-run mutation on the named files.
-  * Not verified yet: run time of the 12 shards on this workspace and
-    whether 12 parallel jobs plus the other jobs stay within the
-    concurrency limit of the organisation's runners.
+  * Shard time (#304, 2026-12-10): cargo-mutants slices by default, so the
+    mutants of the app crate (about 130 s each) filled shards 0 to 2; shard 0
+    took 116 of 120 minutes one night and was cancelled the next, before the
+    gate. Since then 24 shards distribute `--sharding round-robin`, mutate
+    with `CARGO_INCREMENTAL=1` and have 180 minutes; the gate fails a shard
+    report above 75 % of that (`--shard-timeout-minutes`, a night before a
+    shard is cut off). Checks: `every_sharded_cargo_mutants_call_distributes_round_robin`
+    and `the_mutation_gate_knows_the_timeout_of_every_mutating_job` in
+    `crates/xtask/tests/mutation_workflow.rs`. Not verified yet: whether 25 jobs
+    stay within the organisation's concurrency limit (extra jobs wait).
+    First balanced run (2026-12-11, by hand): shards took 50 to 102
+    minutes, 20 ran at once, the rest waited; one shard lost its hosted
+    runner after 101 minutes. Since then `mutation-rerun.yml` re-runs the
+    failed jobs of a red run on `main` once, only when every failed job
+    has GitHub's annotation for a lost runner (`cargo xtask runner-lost`,
+    tests in `crates/xtask/src/runner_lost.rs`); any other failure stays
+    red.
 * **[V]** In place of mutation on pull requests, a cheap deterministic gate
   (one instrumented test build, no extra compile): `cargo xtask
   coverage-gate` fails a pull request when a Rust file it adds or changes
@@ -195,7 +210,13 @@ refused for it, 2026-12-08). The rules themselves are in
    or CodeQL, and every PR would wait forever. Open PRs must merge `main`
    once to get the workflows.
 2. Allow auto-merge.
-3. Install the Renovate app on the repository.
+3. Install the Renovate app on the repository. Not done until at least
+   2026-12-11: the dependency review found no Renovate pull request and no
+   Dependency Dashboard ever. Since then the job "Renovate runs" of
+   `dependencies.yml` (`cargo xtask renovate-alive`) fails every day while
+   the dashboard is missing or older than 7 days and opens the issue
+   "Renovate does not run on the repository" (labels `frage-owner`,
+   `infrastructure`).
 4. Enable Dependabot alerts and secret scanning (public repository).
 
 # Open

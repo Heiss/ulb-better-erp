@@ -40,3 +40,30 @@ export function spacesOf(props: Props): SpaceEntry[] {
             : [];
     });
 }
+
+export interface DemoAccount {
+    id: number;
+    name: string;
+    email: string;
+}
+
+/**
+ * Accounts of the quick switch from the shared prop `demoAccounts` (okf/ops/preview.md). The server
+ * sends it only in a demo instance; absent or malformed means no switch.
+ */
+export function demoAccountsOf(props: Props): DemoAccount[] {
+    if (!Array.isArray(props.demoAccounts)) return [];
+    return props.demoAccounts.flatMap((account: unknown) => {
+        const { id, name, email } = (account ?? {}) as { id?: unknown; name?: unknown; email?: unknown };
+        return Number.isSafeInteger(id) && typeof name === 'string' && name !== '' && typeof email === 'string'
+            ? [{ id: id as number, name, email }]
+            : [];
+    });
+}
+
+/** The signed-in account's ID from `auth.user.id`, or nothing. */
+export function userId(props: Props): number | null {
+    const auth = props.auth as { user?: { id?: unknown } | null } | undefined;
+    const id = auth?.user?.id;
+    return Number.isSafeInteger(id) ? (id as number) : null;
+}
