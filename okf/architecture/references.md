@@ -60,6 +60,10 @@ sources:
   the class is at most its type's class (`may_show`): a resolver cannot
   widen its type. Answers for numbers nobody asked for are dropped.
 * A type of a switched-off bundle resolves nothing (instance switch).
+* A badge names its artifact's space (`Badge::space`, `None` for none);
+  `references::resolve` drops it where its bundle is off in that space,
+  so no resolver filters space switches itself (#265). Test:
+  `a_bundle_switched_off_in_a_space_resolves_no_badge_there_on_any_door`.
 * The browser loads the badges inside a short info's summary only when it
   is opened, so one badge never fetches a chain of parents.
 * Abuse case Z2 of [Security zones](/architecture/zones.md) ("N resolves

@@ -44,6 +44,7 @@ fn resolve(lookup: Lookup) -> ResolveFuture {
                         summary,
                         url: format!("/references/ORG-{}", unit.id),
                         class: InformationClass::V2,
+                        space: None,
                     },
                 )
             })
