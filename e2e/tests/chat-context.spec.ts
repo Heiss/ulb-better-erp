@@ -146,7 +146,7 @@ test('a mentioned team member sees the mention and marks it read', async ({ page
     await expand(page);
     const chat = column(page);
     const field = chat.getByRole('textbox', { name: 'Nachricht' });
-    await field.fill(`Kannst du helfen, @${name.slice(0, 7)}`);
+    await field.fill(`Kannst du helfen, @${name.slice(0, -1)}`);
     await chat
         .getByRole('list', { name: 'Vorschläge' })
         .getByRole('button', { name: `@${name}` })

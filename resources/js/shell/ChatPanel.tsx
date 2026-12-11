@@ -80,6 +80,12 @@ export default function ChatPanel({ target }: { target: ChatTarget | null }) {
  * The column for one space (CHT-04): the space chat or a thread, a quick switch between them and the
  * shown artifact's thread, the artifact's reference prefilled (switchable), and the `/` actions.
  */
+/** A switch button; reuses colours the app already ships so the CSS budget (DS-PERF-01) holds. */
+function pressable(pressed: boolean): string {
+    const base = 'inline-flex items-center rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-600';
+    return pressed ? `${base} bg-zinc-200 dark:bg-zinc-700` : base;
+}
+
 function ChatColumn({ target }: { target: ChatTarget }) {
     const [view, setView] = useState<string | null>(target.thread);
     const [help, setHelp] = useState(false);
@@ -114,7 +120,7 @@ function ChatColumn({ target }: { target: ChatTarget }) {
                         label={t('chat.spaceChat')}
                         aria-pressed={view === null}
                         onPress={() => open(null)}
-                        className="inline-flex min-h-6 items-center rounded border border-zinc-300 px-2 py-1 text-sm aria-pressed:bg-zinc-200 dark:border-zinc-600 dark:aria-pressed:bg-zinc-700"
+                        className={pressable(view === null)}
                     />
                     {[...new Set([artifact, view].filter((thread): thread is string => thread !== null))].map(
                         (thread) => (
@@ -124,7 +130,7 @@ function ChatColumn({ target }: { target: ChatTarget }) {
                                 label={t('chat.thread', { artifact: thread })}
                                 aria-pressed={view === thread}
                                 onPress={() => open(thread)}
-                                className="inline-flex min-h-6 items-center rounded border border-zinc-300 px-2 py-1 text-sm aria-pressed:bg-zinc-200 dark:border-zinc-600 dark:aria-pressed:bg-zinc-700"
+                                className={pressable(view === thread)}
                             />
                         ),
                     )}
@@ -136,13 +142,13 @@ function ChatColumn({ target }: { target: ChatTarget }) {
                     label={t('chat.prefill', { artifact })}
                     checked={prefill}
                     onPress={toggle}
-                    className="inline-flex min-h-6 items-center gap-2 self-start text-sm underline"
+                    className="inline-flex items-center gap-2 self-start py-0.5 text-sm underline"
                 />
             )}
             {help && (
                 <div role="status" className="text-sm">
                     <p>{t('chat.helpTitle')}</p>
-                    <ul className="list-disc pl-5">
+                    <ul className="list-disc pl-6">
                         {HELP.map(([command, text]) => (
                             <li key={command}>
                                 <code>{command}</code> {t(text)}
@@ -197,7 +203,7 @@ function Mentions() {
                 label={count === 0 ? t('chat.mentionsNone') : t('chat.mentionsUnread', { count: String(count) })}
                 expanded={open}
                 onPress={() => setOpen(!open)}
-                className="inline-flex min-h-6 items-center rounded px-2 py-1 text-sm font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="inline-flex items-center rounded px-2 py-1 text-sm font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800"
             />
             {open && (
                 <ul aria-label={t('chat.mentions')} className="mt-2 flex flex-col gap-2">
@@ -226,7 +232,7 @@ function Mentions() {
                                             () => undefined,
                                         );
                                     }}
-                                    className="inline-flex min-h-6 items-center text-xs underline"
+                                    className="inline-flex items-center py-1 text-xs underline"
                                 />
                             )}
                         </li>
@@ -636,7 +642,7 @@ function Composer({
                                 uiId={`chat.suggest:${thread ?? 'space'}.${suggestion.key}`}
                                 label={suggestion.label}
                                 onPress={() => choose(suggestion.insert, suggestion.person)}
-                                className="inline-flex min-h-6 items-center rounded border border-zinc-300 px-2 text-sm hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                                className="inline-flex items-center rounded border border-zinc-300 px-2 py-0.5 text-sm hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800"
                             />
                         </li>
                     ))}
