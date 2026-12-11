@@ -845,14 +845,6 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
         "GitLab groups and projects with linked unit ids, no members (#18)",
     ),
     (
-        "gitlab_sync.items.index",
-        "work items of a unit: titles, states, GitLab links, no persons (#19)",
-    ),
-    (
-        "gitlab_sync.items.show",
-        "one work item: title, state, GitLab link, no persons (#19)",
-    ),
-    (
         "mail_gateway.mailboxes.index",
         "function mailbox addresses and read state; root-only key (#41)",
     ),

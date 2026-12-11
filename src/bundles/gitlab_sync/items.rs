@@ -25,7 +25,9 @@ use crate::events::log::owners::OwnedType;
 use crate::models::User;
 use crate::org::load_tree;
 use crate::references::{ArtifactType, Badge, Lookup, ResolveFuture};
-use crate::registry::{Call, Command, CommandFuture, CommandSpace, Method, SpaceFuture, SpaceOf, to_json};
+use crate::registry::{
+    Call, Command, CommandFuture, CommandSpace, Method, ShowsNoPersons, SpaceFuture, SpaceOf, to_json,
+};
 
 /// Prefix of work item IDs.
 pub const PREFIX: &str = "WI";
@@ -256,6 +258,12 @@ inventory::submit! {
     }
 }
 inventory::submit! { CommandSpace { command: "gitlab_sync.items.index", space: SpaceOf::Object(unit_space) } }
+inventory::submit! {
+    ShowsNoPersons {
+        command: "gitlab_sync.items.index",
+        reason: "work items of a unit: titles, states, GitLab links, no persons (#19)",
+    }
+}
 
 fn items_index(call: Call) -> CommandFuture {
     Box::pin(async move {
@@ -292,6 +300,12 @@ inventory::submit! {
     }
 }
 inventory::submit! { CommandSpace { command: "gitlab_sync.items.show", space: SpaceOf::Object(item_space) } }
+inventory::submit! {
+    ShowsNoPersons {
+        command: "gitlab_sync.items.show",
+        reason: "one work item: title, state, GitLab link, no persons (#19)",
+    }
+}
 
 fn items_show(call: Call) -> CommandFuture {
     Box::pin(async move {
