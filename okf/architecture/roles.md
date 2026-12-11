@@ -112,7 +112,7 @@ Decided by Claude under owner delegation, 2026-12-09.
   count and follow one person across artifacts.
 * A person without any unit is visible only to holders of
   `org.people.view` at the root.
-* `system` stays named. Person fields in `before`/`after` are #208.
+* `system` stays named. Person fields in `before`/`after`: below (#208).
 * Tests: `the_history_names_actors_only_to_who_sees_them`,
   `a_release_names_the_actors_to_the_receiving_unit` and the
   `events.history` entry of `PERSON_VIEWS`.
@@ -148,6 +148,39 @@ identifies a team member, so an external name is a person too.
   `every_owned_type_names_one_registered_artifact_type` (`tests/events.rs`),
   `a_link_needs_an_external_source_and_a_clean_name` (core).
 
+## Person fields in the history (#208) [D]
+
+Decided by Claude under owner delegation, 2026-12-11 (the issue proposed
+a list of top-level field names on the registered type).
+
+* A type whose state names persons registers
+  `app::events::log::persons::PersonFields { prefix, fields, not_persons }`
+  in its own file (like `owners::OwnedType`). `fields` are top-level fields
+  of `before`/`after` that hold an account ID, an external name, `null`
+  or a list of those.
+* `events.history` replaces every person in those fields that the viewer
+  may not see by the string `"hidden"`, under the actor rules above: an
+  account by `persons_seen_by`, an external name linked to an account as
+  that account, an unlinked name only for viewers of the owning unit's
+  persons. In a list each element is decided alone; `fields` still names
+  the field, so the division sees that the assignee changed, not who.
+  A redacted value (`[gelöscht]`) and `null` stay.
+* So that a bundle cannot forget the declaration, `append` refuses an
+  event with a top-level field whose name says it holds a person
+  (`persons::looks_like_person`: `assignee`, `reviewer_ids`, `created_by`,
+  `assignedTo`, ...) that the type does not declare, either as a person
+  field or in `not_persons` (such as `owner_unit`), and a person field
+  that holds anything else (an object, a boolean, a negative or
+  fractional number, a nested list). Rejected: declaring nothing and
+  scanning values for account IDs (an ID is just a number).
+* Tests: `the_division_sees_the_change_but_not_the_assignee`,
+  `an_external_name_in_a_person_field_follows_the_actor_rules`,
+  `an_undeclared_person_or_a_malformed_person_field_is_not_stored`,
+  `every_person_fields_declaration_is_sound` (`tests/events_persons.rs`);
+  for the whole class, whatever shape the value has,
+  `a_viewer_who_sees_nobody_learns_nobody_from_any_value`
+  (`src/events/log/persons_tests.rs`).
+
 # Commands
 
 | Name | REST | Who |
@@ -178,6 +211,7 @@ Invisible units, roles and assignments answer `404`, missing keys `403`.
 | R9 | Last administrator removed from the root unit | member removal under rule 4 | `removing_the_last_administrator_from_the_root_is_refused` |
 | R10 | Isolated sub-unit hides data from peers | own key `org.units.isolate` | `an_isolated_sub_unit_needs_its_own_key` |
 | R11 | Division gives itself sight of persons | rule 1 | `the_division_cannot_give_itself_sight_of_persons` |
+| R12 | History repeats an assignee the artifact's view hides | person fields (#208) | `the_division_sees_the_change_but_not_the_assignee`, `an_undeclared_person_or_a_malformed_person_field_is_not_stored` |
 
 * Deleting an account that holds a role is refused by the database
   (`restrict`), so rule 4 cannot be bypassed that way; accounts are

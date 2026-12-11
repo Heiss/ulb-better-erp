@@ -50,6 +50,10 @@ pub enum AppendError {
     /// The type has no scopes: its events name none.
     #[error("artifacts of type `{0}` have no scopes: the event must name none")]
     NoScopes(String),
+    /// A field names a person but is not declared, or a person field
+    /// holds something else than persons ([`persons`], #208).
+    #[error(transparent)]
+    PersonField(#[from] persons::PersonFieldError),
 }
 
 fn timestamp(milliseconds: i64) -> Result<Timestamp, AppendError> {
@@ -73,6 +77,9 @@ pub async fn append(event: NewEvent) -> laravel::Result<Result<ArtifactEvent, Ap
         (true, false) => return Ok(Err(AppendError::ScopeMissing(prefix))),
         (false, true) => return Ok(Err(AppendError::NoScopes(prefix))),
         _ => {}
+    }
+    if let Err(error) = persons::check(&prefix, [event.before.as_ref(), event.after.as_ref()]) {
+        return Ok(Err(error.into()));
     }
     let checked = match event.check(laravel::now().timestamp().as_millisecond()) {
         Ok(checked) => checked,
@@ -319,6 +326,7 @@ pub async fn history(user_id: u64, id: &str, before: Option<u64>) -> laravel::Re
         })
         .collect();
     hide_actors(user_id, &artifact, &mut events).await?;
+    persons::hide(user_id, &artifact, &mut events).await?;
     Ok(Some(History { badge, events, next }))
 }
 
@@ -335,7 +343,7 @@ pub async fn history(user_id: u64, id: &str, before: Option<u64>) -> laravel::Re
 ///   of the artifact's owning unit ([`owners`]); without an owning unit,
 ///   only to holders of `org.people.view` at the root.
 ///
-/// Person fields in the values follow in #208.
+/// Person fields in the values: [`persons`] (#208).
 async fn hide_actors(viewer_id: u64, artifact: &RefId, events: &mut [EventView]) -> laravel::Result<()> {
     let external: BTreeSet<(String, String)> = events
         .iter()
@@ -410,6 +418,8 @@ async fn visible_scopes(
 // External persons (#207): links to accounts and owning units.
 pub mod identities;
 pub mod owners;
+// Person fields in before and after (#208).
+pub mod persons;
 
 // GDPR redaction (#149). Kept at the end of the file, so the slices that
 // extend this module do not edit the same lines.
