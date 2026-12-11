@@ -90,6 +90,8 @@ fn resolve(lookup: Lookup) -> ResolveFuture {
                     url: format!("/references/{PREFIX}-{}", item.id),
                     class: InformationClass::V2,
                     title: item.title,
+                    // A work item belongs to a unit, not to a space.
+                    space: None,
                 };
                 (item.id, badge)
             })
