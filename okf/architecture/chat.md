@@ -20,7 +20,7 @@ sources:
 |---|---|---|
 | CHT-01 | Chat per space; thread per artifact; threads appear in the space chat as expandable blocks; messages arrive within 1 s for 2,000 concurrent users | this page |
 | CHT-02 | Chat column right, always visible, collapsible; nothing covers it | [shell](/architecture/shell.md), `resources/js/shell/chat.ts` (built before this bundle) |
-| CHT-04 | With an open work item or ticket its reference stands in the input (switchable); quick switch between space and threads; a new chat on the shown artifact | #31, browser part follows the server part |
+| CHT-04 | With an open work item or ticket its reference stands in the input (switchable); quick switch between space and threads; a new chat on the shown artifact | #31, "Browser input" below |
 | CHT-05 | `/` actions, `#` references, `@` mentions with notification | #31, "Mentions" below |
 
 # Model [V]
@@ -114,6 +114,22 @@ sources:
   reader who does not see the team's persons, so they mention nobody.
 * Mail for mentions (G5 "in-app plus mail") is a follow-up; the in-app
   list comes first.
+
+# Browser input [V] (#31, CHT-04)
+
+* An artifact page (`/r/{id}`) carries `chat = {space_id, thread}` when
+  the artifact belongs to a space; the chat panel then opens that thread
+  and offers a switch "Raum-Chat" / "Thread <id>".
+* With the switch "Bezug vorbelegen" (on by default, kept in local
+  storage) the input starts with `#<id>`.
+* `/raum`, `/thread [ID]`, `/hilfe` are handled in the browser
+  (`shell/chatInput.ts`); an unknown `/` command shows a hint and sends
+  nothing. `#` suggests references, `@` suggests `chat.members`; the ids
+  of the chosen persons go into `mentions`.
+* The panel polls `chat.mentions.index` every 60 s and shows unread
+  mentions with "Als gelesen markieren".
+* Every template UI id keeps the bridge naming rule
+  (`resources/js/ui/ui-ids.test.ts`).
 
 # Abuse potential [V]
 

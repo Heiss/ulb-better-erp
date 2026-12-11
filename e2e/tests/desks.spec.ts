@@ -10,6 +10,7 @@ import { expect, test } from './fixtures';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const writesDesk = /tickets\/desk|Anlaufstelle speichern/;
+const importsDesks = /from\s+['"]\.\/desks['"]/;
 
 test('every spec that writes a ticket desk names it with deskName()', () => {
     const specs = readdirSync(here).filter(
@@ -19,7 +20,7 @@ test('every spec that writes a ticket desk names it with deskName()', () => {
     expect(writers.length).toBeGreaterThan(1);
     const offenders = writers.filter((file) => {
         const text = readFileSync(join(here, file), 'utf8');
-        return !text.includes("from './desks'") || !text.includes('deskName(');
+        return !importsDesks.test(text) || !text.includes('deskName(');
     });
     expect(offenders).toEqual([]);
 });
