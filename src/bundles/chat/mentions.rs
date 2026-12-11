@@ -3,8 +3,8 @@
 //! mentions. A person is mentionable in a space when they are a member of
 //! its team (so they read its chat) and the writer sees them (RCH-02,
 //! `org::persons_seen_by`): whoever does not see the team's persons
-//! mentions nobody. Mail delivery of mentions is a follow-up (G5 [V]
-//! in-app plus mail).
+//! mentions nobody. Each mention also goes out as a short mail when the
+//! mail gateway is on and has SMTP (G5 [V] in-app plus mail).
 
 use std::collections::BTreeSet;
 
@@ -68,19 +68,72 @@ pub async fn checked(writer: u64, space: &Space, ids: &[u64], body: &str) -> lar
     rules::check_mentions(ids, writer, &people, body).map_err(|error| laravel::abort_with(422, error.to_string()))
 }
 
-/// Stores one notification per mentioned person.
+/// Stores one notification per mentioned person and mails each of them
+/// a notice (see [`mail`]).
 ///
 /// # Errors
 ///
 /// A database error.
-pub async fn notify(message_id: u64, ids: &[u64]) -> laravel::Result<()> {
+pub async fn notify(message_id: u64, space: &Space, ids: &[u64]) -> laravel::Result<()> {
+    let mut created = Vec::with_capacity(ids.len());
     for user_id in ids {
-        create!(ChatMention {
+        let mention = create!(ChatMention {
             message_id: message_id,
             user_id: *user_id,
             read_at: None
         })
         .await?;
+        created.push((mention.id, *user_id));
+    }
+    mail(space, &created).await
+}
+
+/// Records one mail per `(mention id, user id)` through the mail gateway,
+/// an optional integration: nothing when the gateway is off or has no
+/// SMTP, so no mail waits in the outbox for a sender that does not exist.
+/// The mail names only the space (`rules::mention_mail`); the outbox key
+/// `chat-mention-<id>` sends each mention at most once.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn mail(space: &Space, mentions: &[(u64, u64)]) -> laravel::Result<()> {
+    use ulb_bundle_mail_gateway::address::Address;
+    use ulb_bundle_mail_gateway::outgoing::{Auto, OutgoingMail};
+
+    use crate::bundles::mail_gateway as gateway;
+    if mentions.is_empty() || !gateway::is_on().await? || gateway::settings().smtp().is_err() {
+        return Ok(());
+    }
+    let link = format!(
+        "{}/chat/spaces/{}",
+        laravel::config().app.url.trim_end_matches('/'),
+        space.id
+    );
+    let (subject, text) = rules::mention_mail(&space.name, &link);
+    let users = User::query()
+        .filter(User::id.is_in(mentions.iter().map(|(_, user)| *user).collect::<Vec<_>>()))
+        .get()
+        .await?;
+    for (mention, user_id) in mentions {
+        let Some(address) = users
+            .iter()
+            .find(|user| user.id == *user_id)
+            .and_then(|user| Address::parse(&user.email).ok())
+        else {
+            continue;
+        };
+        let notice = OutgoingMail {
+            to: vec![address],
+            cc: Vec::new(),
+            reply_to: None,
+            subject: subject.clone(),
+            text: text.clone(),
+            in_reply_to: None,
+            references: Vec::new(),
+            auto: Auto::Generated,
+        };
+        gateway::send(&format!("chat-mention-{mention}"), &notice).await?;
     }
     Ok(())
 }

@@ -248,6 +248,21 @@ impl Timeline {
     }
 }
 
+/// Subject and text of the mail that tells a person they were mentioned
+/// (G5 "in-app plus mail"). It names only the space and links its chat:
+/// never the message, its author or other persons, so a mail stays
+/// harmless when forwarded or read on a shared device.
+#[must_use]
+pub fn mention_mail(space: &str, link: &str) -> (String, String) {
+    let space: String = space.chars().filter(|c| !c.is_control()).collect();
+    (
+        format!("Erwähnung im Chat: {space}"),
+        format!(
+            "Guten Tag,\n\nSie wurden im Chat des Raums „{space}“ erwähnt.\nZum Chat: {link}\n\nDiese Nachricht wurde automatisch erstellt."
+        ),
+    )
+}
+
 #[cfg(test)]
 #[path = "rules_tests.rs"]
 mod tests;

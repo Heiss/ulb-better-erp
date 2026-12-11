@@ -257,3 +257,14 @@ fn at_most_ten_persons_per_message() {
         "Höchstens 10 Personen lassen sich in einer Nachricht erwähnen."
     );
 }
+
+#[test]
+fn a_mention_mail_names_the_space_and_links_the_chat_only() {
+    let (subject, text) = mention_mail("Katalog\r\nBcc: x@example.org", "https://erp.example/chat/spaces/4");
+    assert_eq!(subject, "Erwähnung im Chat: KatalogBcc: x@example.org");
+    assert!(!subject.contains('\n') && !subject.contains('\r'));
+    assert!(text.contains("Raums „KatalogBcc: x@example.org“ erwähnt"));
+    assert!(text.contains("Zum Chat: https://erp.example/chat/spaces/4\n"));
+    assert!(text.starts_with("Guten Tag,"));
+    assert!(text.ends_with("automatisch erstellt."));
+}
