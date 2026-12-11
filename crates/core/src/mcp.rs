@@ -95,6 +95,9 @@ pub struct Failure {
     pub status: u16,
     /// A message safe to show to the caller.
     pub message: String,
+    /// The field errors of a `422`, as REST answers them under `errors`
+    /// (`{"title": ["..."]}`); `None` for every other refusal.
+    pub errors: Option<Value>,
 }
 
 /// Answers one JSON-RPC message; `tools` are every tool, in any order
@@ -143,14 +146,20 @@ pub fn call_result(id: &Value, result: Result<Value, Failure>) -> Value {
             success(id, body)
         }
         Err(failure) if failure.status >= 500 => error_body(id, INTERNAL_ERROR, "Internal error", None),
-        Err(failure) => success(
-            id,
-            json!({
-                "content": [{ "type": "text", "text": format!("HTTP {}: {}", failure.status, failure.message) }],
-                "structuredContent": { "status": failure.status, "message": failure.message },
-                "isError": true,
-            }),
-        ),
+        Err(failure) => {
+            let mut structured = json!({ "status": failure.status, "message": failure.message });
+            if let Some(errors) = failure.errors {
+                structured["errors"] = errors;
+            }
+            success(
+                id,
+                json!({
+                    "content": [{ "type": "text", "text": format!("HTTP {}: {}", failure.status, failure.message) }],
+                    "structuredContent": structured,
+                    "isError": true,
+                }),
+            )
+        }
     }
 }
 

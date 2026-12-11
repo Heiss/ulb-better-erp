@@ -365,6 +365,7 @@ fn a_refusal_is_a_tool_error_with_the_rest_status() {
     let failure = Failure {
         status: 403,
         message: "forbidden".into(),
+        errors: None,
     };
     let response = call_result(&json!(2), Err(failure));
     let result = &response["result"];
@@ -377,12 +378,33 @@ fn a_refusal_is_a_tool_error_with_the_rest_status() {
     assert_eq!(response["id"], 2);
 }
 
+/// Field errors reach MCP as REST shows them, so a client learns which
+/// field to correct (finding of #17: MCP dropped them).
+#[test]
+fn a_refusal_of_fields_carries_the_field_errors() {
+    let failure = Failure {
+        status: 422,
+        message: "The title field is required.".into(),
+        errors: Some(json!({ "title": ["The title field is required."] })),
+    };
+    let response = call_result(&json!(4), Err(failure));
+    assert_eq!(
+        response["result"]["structuredContent"],
+        json!({
+            "status": 422,
+            "message": "The title field is required.",
+            "errors": { "title": ["The title field is required."] },
+        })
+    );
+}
+
 #[test]
 fn a_server_error_is_an_internal_error_without_details() {
     for status in [500, 503] {
         let failure = Failure {
             status,
             message: "secret detail".into(),
+            errors: None,
         };
         let response = call_result(&json!(3), Err(failure));
         assert_eq!(response["error"]["code"], -32603);
@@ -391,6 +413,7 @@ fn a_server_error_is_an_internal_error_without_details() {
     let failure = Failure {
         status: 499,
         message: "client".into(),
+        errors: None,
     };
     assert_eq!(call_result(&json!(3), Err(failure))["result"]["isError"], true);
 }

@@ -4,6 +4,7 @@
 
 use laravel::http::{HeaderMap, header};
 use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 use serde_json::Value;
 use ulb_core::mcp::{self, Failure, Headers, Outcome, ServerInfo, Tool};
 use ulb_core::registry as rules;
@@ -13,7 +14,7 @@ use crate::models::User;
 
 const INSTRUCTIONS: &str = "ULB-BETTER-ERP: every tool is a command of the platform and runs with the \
     rights of the signed-in account. Tools of switched-off bundles are not listed. A refused call \
-    returns isError with the HTTP status the REST API would answer.";
+    returns isError with the HTTP status the REST API would answer and, for invalid input, the field errors.";
 
 const SERVER: ServerInfo<'static> = ServerInfo {
     name: "ulb-better-erp",
@@ -55,6 +56,7 @@ pub async fn endpoint(
                 None => Err(Failure {
                     status: 404,
                     message: format!("no command {name}"),
+                    errors: None,
                 }),
             };
             (200, Some(mcp::call_result(&id, result)))
@@ -91,9 +93,15 @@ async fn tools(user: &User) -> laravel::Result<Vec<Tool>> {
         .collect())
 }
 
+/// The refusal as REST answers it: status, message and, for invalid
+/// input, the field errors.
 fn failure(error: laravel::Error) -> Failure {
+    let errors = error
+        .downcast_ref::<InvalidInput>()
+        .and_then(|invalid| serde_json::to_value(invalid).ok());
     Failure {
         status: error.status().as_u16(),
         message: error.to_string(),
+        errors,
     }
 }
