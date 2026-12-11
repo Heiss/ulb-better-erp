@@ -54,24 +54,38 @@ export function postPath(spaceId: number): string {
 
 /** The thread from the server's answer; messages of the wrong shape are left out. */
 export function parseThread(value: unknown): Thread {
-    const raw = (value ?? {}) as { artifact?: unknown; messages?: unknown; more?: unknown };
+    const raw = (value ?? {}) as {
+        artifact?: unknown;
+        messages?: unknown;
+        more?: unknown;
+    };
     const messages = Array.isArray(raw.messages)
         ? raw.messages.flatMap((item: unknown) => {
               const message = parseMessage(item);
               return message ? [message] : [];
           })
         : [];
-    return { artifact: typeof raw.artifact === 'string' ? raw.artifact : '', messages, more: raw.more === true };
+    return {
+        artifact: typeof raw.artifact === 'string' ? raw.artifact : '',
+        messages,
+        more: raw.more === true,
+    };
 }
 
 /** Adds a live message to an open thread once, in id order. */
 export function addToThread(thread: Thread, message: ChatMessage): Thread {
     if (message.thread !== thread.artifact || thread.messages.some((known) => known.id === message.id)) return thread;
-    return { ...thread, messages: [...thread.messages, message].sort((a, b) => a.id - b.id) };
+    return {
+        ...thread,
+        messages: [...thread.messages, message].sort((a, b) => a.id - b.id),
+    };
 }
 
 async function getJson(path: string): Promise<unknown> {
-    const response = await fetch(path, { headers: { accept: 'application/json' }, credentials: 'same-origin' });
+    const response = await fetch(path, {
+        headers: { accept: 'application/json' },
+        credentials: 'same-origin',
+    });
     if (!response.ok) throw new LoadError(path, response.status);
     return response.json();
 }
@@ -89,11 +103,12 @@ export function failureOf(error: unknown): 'off' | 'failed' {
     return error instanceof LoadError && error.status === 403 ? 'off' : 'failed';
 }
 
-/** Sends a message; the answer is the stored message, or the server's error text. */
+/** Sends a message with the ids of the persons it mentions (CHT-05); the answer is the stored message, or the server's error text. */
 export async function postMessage(
     spaceId: number,
     body: string,
     thread: string | null,
+    mentions: number[] = [],
 ): Promise<{ message: ChatMessage } | { error: string }> {
     const token = xsrfToken(document.cookie);
     const response = await fetch(postPath(spaceId), {
@@ -104,7 +119,11 @@ export async function postMessage(
             'content-type': 'application/json',
             ...(token ? { 'x-xsrf-token': token } : {}),
         },
-        body: JSON.stringify(thread === null ? { body } : { body, thread }),
+        body: JSON.stringify({
+            body,
+            ...(thread === null ? {} : { thread }),
+            ...(mentions.length === 0 ? {} : { mentions }),
+        }),
     });
     const answer = (await response.json().catch(() => null)) as unknown;
     const message = response.ok ? parseMessage(answer) : null;
@@ -114,7 +133,10 @@ export async function postMessage(
 
 /** The text a person reads when a write fails: the server's field error or message, else the status. */
 export function errorText(answer: unknown, status: number): string {
-    const raw = (answer ?? {}) as { message?: unknown; errors?: Record<string, unknown> };
+    const raw = (answer ?? {}) as {
+        message?: unknown;
+        errors?: Record<string, unknown>;
+    };
     const field =
         raw.errors &&
         Object.values(raw.errors)
@@ -130,5 +152,11 @@ export function refreshThread(current: Thread | null, newest: Thread): Thread {
     if (current === null || newest.messages.length === 0) return newest;
     const first = newest.messages[0].id;
     const older = current.messages.filter((message) => message.id < first);
-    return older.length === 0 ? newest : { ...newest, messages: [...older, ...newest.messages], more: current.more };
+    return older.length === 0
+        ? newest
+        : {
+              ...newest,
+              messages: [...older, ...newest.messages],
+              more: current.more,
+          };
 }

@@ -36,26 +36,61 @@ describe('chat target', () => {
         expect(chatTargetOf({ chat: { space_id: 4, thread: 'WI-405' } }, '9', [9])).toEqual({
             spaceId: 4,
             thread: 'WI-405',
+            artifact: 'WI-405',
         });
-        expect(chatTargetOf({ chat: { space_id: 4, thread: 'kein' } }, null, [])).toEqual({ spaceId: 4, thread: null });
-        expect(chatTargetOf({ chat: { space_id: 4 } }, null, [])).toEqual({ spaceId: 4, thread: null });
+        expect(chatTargetOf({ chat: { space_id: 4, thread: 'kein' } }, null, [])).toEqual({
+            spaceId: 4,
+            thread: null,
+            artifact: null,
+        });
+        expect(chatTargetOf({ chat: { space_id: 4 } }, null, [])).toEqual({
+            spaceId: 4,
+            thread: null,
+            artifact: null,
+        });
         expect(chatTargetOf({ chat: { space_id: 0 }, space: { id: 5 } }, null, [])).toEqual({
             spaceId: 5,
             thread: null,
+            artifact: null,
         });
         expect(chatTargetOf({ chat: { space_id: 1.5 }, space: { id: 5 } }, null, [])).toEqual({
             spaceId: 5,
             thread: null,
+            artifact: null,
         });
-        expect(chatTargetOf({ space: { id: 5 } }, '9', [9])).toEqual({ spaceId: 5, thread: null });
+        expect(chatTargetOf({ space: { id: 5 } }, '9', [9])).toEqual({
+            spaceId: 5,
+            thread: null,
+            artifact: null,
+        });
     });
 
     it('elsewhere takes the stored space while visible, else the first visible one', () => {
-        expect(chatTargetOf({}, '9', [3, 9])).toEqual({ spaceId: 9, thread: null });
-        expect(chatTargetOf({}, '8', [3, 9])).toEqual({ spaceId: 3, thread: null });
-        expect(chatTargetOf({}, '09', [3, 9])).toEqual({ spaceId: 3, thread: null });
-        expect(chatTargetOf({}, 'x', [3])).toEqual({ spaceId: 3, thread: null });
-        expect(chatTargetOf({}, null, [3])).toEqual({ spaceId: 3, thread: null });
+        expect(chatTargetOf({}, '9', [3, 9])).toEqual({
+            spaceId: 9,
+            thread: null,
+            artifact: null,
+        });
+        expect(chatTargetOf({}, '8', [3, 9])).toEqual({
+            spaceId: 3,
+            thread: null,
+            artifact: null,
+        });
+        expect(chatTargetOf({}, '09', [3, 9])).toEqual({
+            spaceId: 3,
+            thread: null,
+            artifact: null,
+        });
+        expect(chatTargetOf({}, 'x', [3])).toEqual({
+            spaceId: 3,
+            thread: null,
+            artifact: null,
+        });
+        expect(chatTargetOf({}, null, [3])).toEqual({
+            spaceId: 3,
+            thread: null,
+            artifact: null,
+        });
         expect(chatTargetOf({ space: { id: -1 } }, null, [])).toBeNull();
         expect(chatTargetOf({}, '9', [])).toBeNull();
     });

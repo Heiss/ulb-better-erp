@@ -20,6 +20,8 @@ sources:
 |---|---|---|
 | CHT-01 | Chat per space; thread per artifact; threads appear in the space chat as expandable blocks; messages arrive within 1 s for 2,000 concurrent users | this page |
 | CHT-02 | Chat column right, always visible, collapsible; nothing covers it | [shell](/architecture/shell.md), `resources/js/shell/chat.ts` (built before this bundle) |
+| CHT-04 | With an open work item or ticket its reference stands in the input (switchable); quick switch between space and threads; a new chat on the shown artifact | #31, "Browser input" below |
+| CHT-05 | `/` actions, `#` references, `@` mentions with notification | #31, "Mentions" below |
 
 # Model [V]
 
@@ -94,6 +96,41 @@ sources:
   (`crates/bundles/chat/load.json`) covers the HTTP side (reading the
   timeline, writing).
 
+# Mentions [V] (#31, CHT-05)
+
+* A message names persons as `@Name` in its text and lists their account
+  ids in `mentions` (the browser fills both from `chat.members`). The
+  server checks each id (`rules::check_mentions`): a member of the space's
+  team (so the person reads the chat) whom the writer sees (RCH-02,
+  `org::persons_seen_by`), and `@Name` in the text, so every reader sees
+  whom the message notifies. At most 10 per message; the writer and
+  duplicates are dropped; anything else answers `422` and stores nothing.
+* Each mentioned person gets one row in `chat_mentions` (class V2 like the
+  message): their in-app notification. `chat.mentions.index` lists the
+  caller's newest 50, only from spaces they still see and where the chat
+  is on, authors hidden as in the chat; `chat.mentions.read` marks one
+  read (`404` for anyone else's).
+* `chat.members` offers the mentionable persons of a space: empty for a
+  reader who does not see the team's persons, so they mention nobody.
+* Mail for mentions (G5 "in-app plus mail") is a follow-up; the in-app
+  list comes first.
+
+# Browser input [V] (#31, CHT-04)
+
+* An artifact page (`/r/{id}`) carries `chat = {space_id, thread}` when
+  the artifact belongs to a space; the chat panel then opens that thread
+  and offers a switch "Raum-Chat" / "Thread <id>".
+* With the switch "Bezug vorbelegen" (on by default, kept in local
+  storage) the input starts with `#<id>`.
+* `/raum`, `/thread [ID]`, `/hilfe` are handled in the browser
+  (`shell/chatInput.ts`); an unknown `/` command shows a hint and sends
+  nothing. `#` suggests references, `@` suggests `chat.members`; the ids
+  of the chosen persons go into `mentions`.
+* The panel polls `chat.mentions.index` every 60 s and shows unread
+  mentions with "Als gelesen markieren".
+* Every template UI id keeps the bridge naming rule
+  (`resources/js/ui/ui-ids.test.ts`).
+
 # Abuse potential [V]
 
 | # | Risk | Answer | Test |
@@ -106,6 +143,9 @@ sources:
 | C6 | Flooding a space (mass messages) | write limit per account on every write command (#237), 4,000 characters per message | `empty_and_too_long_messages_are_refused` |
 | C8 | The division learns who works in a team (RCH-02) | authors hidden without sight of the team's persons, channel only with it | `authors_are_named_only_to_who_sees_the_team`, `authors_are_hidden_from_who_does_not_see_the_team` |
 | C7 | Broadcast carries more than readers may see | payload is the message only; only readers who may see its author subscribe | `a_new_message_is_published_on_the_space_channel` |
+| C9 | Notifying people outside the team, or many at once (spam) | only team members the writer sees, named in the text, at most 10 per message, plus the write limit | `mentions_outside_the_team_or_the_text_are_refused`, `at_most_ten_persons_per_message` |
+| C10 | Learning who is in a team through `@` (RCH-02) | `chat.members` is empty without sight of the team's persons; refusals do not tell hidden from unknown | `only_who_sees_the_team_mentions_and_is_offered_persons` |
+| C11 | Reading or marking someone else's mentions | only the caller's own; `404` otherwise; gone when the space is hidden or the chat off | `a_mention_notifies_the_person_until_read`, `mentions_vanish_with_the_space_or_the_switch` |
 
 * A thread's artifact ID is visible as text to every reader of the space,
   also to one who may not see the artifact; the badge resolves only for

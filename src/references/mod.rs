@@ -90,6 +90,11 @@ pub struct BadgeView {
     pub url: String,
     /// Information class, `V1` or `V2` in zone N.
     pub class: &'static str,
+    /// The artifact's space, `None` when it belongs to none: the chat
+    /// column of its page shows the artifact's thread there (#31, CHT-04).
+    /// Server-side only: the client's badge has no use for it.
+    #[serde(skip_serializing)]
+    pub space: Option<u64>,
 }
 
 /// Every registered artifact type, sorted by prefix.
@@ -177,6 +182,7 @@ pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeVi
                     summary: badge.summary,
                     url: badge.url,
                     class: badge.class.label(),
+                    space: badge.space,
                 },
             );
         }

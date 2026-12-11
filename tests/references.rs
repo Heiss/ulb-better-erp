@@ -563,7 +563,10 @@ async fn the_page_shows_the_badge_and_the_links(app: Application) {
         .equals("badge.id", "FX-2")
         .equals("badge.summary", "Kurzinfo 2, siehe FX-1")
         .equals("links.0.other.id", "FX-1")
-        .has_count("links", 1);
+        .has_count("links", 1)
+        // An artifact in a space: the chat column shows its thread there (CHT-04).
+        .equals("chat.space_id", 2)
+        .equals("chat.thread", "FX-2");
     app.get("/references/FX-7").acting_as(&viewer).await.assert_status(404);
     app.get("/references/nonsense")
         .acting_as(&viewer)
