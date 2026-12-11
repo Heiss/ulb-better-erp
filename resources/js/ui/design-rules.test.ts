@@ -198,8 +198,15 @@ export function textTableHits(texts: string[]): string[] {
 }
 
 const DESIGN = join(ROOT, '../../okf/design/components.md');
+/** One page per component, so a new component never edits the shared list in components.md. */
+const DESIGN_PAGES = join(ROOT, '../../okf/design/components');
 
-/** DS-DOC-01: every component file and every exported control is described in okf/design/components.md. */
+/** The text DS-DOC-01 searches: components.md and every page under okf/design/components/. */
+export function designText(main: string, pages: string[]): string {
+    return [main, ...pages].join('\n');
+}
+
+/** DS-DOC-01: every component file and every exported control is described in okf/design/components.md or a page under okf/design/components/. */
 export function undocumented(doc: string, componentFiles: string[], controls: string): string[] {
     const names = [
         ...componentFiles.map((path) =>
@@ -314,6 +321,10 @@ describe('design rules: more checks', () => {
             undocumented('`Shell` and `ActionButton`', ['a/Shell.tsx', 'a/Badge.tsx'], 'export function ActionButton'),
         ).toEqual(['Badge']);
     });
+
+    it('DS-DOC-01 counts a component named only on its own page', () => {
+        expect(undocumented(designText('`Shell`', ['# `Badge`']), ['a/Shell.tsx', 'a/Badge.tsx'], '')).toEqual([]);
+    });
 });
 
 describe('design rules: the web client', () => {
@@ -356,7 +367,10 @@ describe('design rules: the web client', () => {
     it('DS-DOC-01 every component is on the design pages', () => {
         const components = ['ui', 'shell', 'references'].flatMap((dir) => tsxFiles(join(ROOT, dir)));
         const controls = readFileSync(join(ROOT, 'ui/controls.tsx'), 'utf8');
-        expect(undocumented(readFileSync(DESIGN, 'utf8'), components, controls)).toEqual([]);
+        const pages = readdirSync(DESIGN_PAGES)
+            .filter((name) => name.endsWith('.md') && name !== 'index.md')
+            .map((name) => readFileSync(join(DESIGN_PAGES, name), 'utf8'));
+        expect(undocumented(designText(readFileSync(DESIGN, 'utf8'), pages), components, controls)).toEqual([]);
     });
 
     it('DS-LAY-02 every page has a German tab title and one h1', () => {
