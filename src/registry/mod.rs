@@ -153,6 +153,27 @@ pub fn space_of(name: &str) -> Option<SpaceOf> {
         .map(|declared| declared.space)
 }
 
+/// A read command that names no persons, with the reason (RCH-02). Lives
+/// next to the command, registered with `inventory::submit!` like it, so a
+/// new read command declares it in its own file instead of a shared list in
+/// `tests/roles.rs` (#279). A read command that shows persons is listed in
+/// that test's `PERSON_VIEWS` and gets the RCH-02 test there.
+#[derive(Debug)]
+pub struct ShowsNoPersons {
+    /// The command's name.
+    pub command: &'static str,
+    /// Why its answer names no persons, or who may see the ones it names.
+    pub reason: &'static str,
+}
+
+inventory::collect!(ShowsNoPersons);
+
+/// Every [`ShowsNoPersons`] declaration.
+#[must_use]
+pub fn shows_no_persons() -> Vec<&'static ShowsNoPersons> {
+    inventory::iter::<ShowsNoPersons>.into_iter().collect()
+}
+
 /// A bundle's page routes, registered under the bundle's own prefix and
 /// switch: when the bundle is off for the instance, or for the space of
 /// the route (its `{space_id}`, or the space of the object a parameter
