@@ -4,13 +4,14 @@ import { type Page } from '@playwright/test';
 import { fill } from '../driver/bridge';
 import { account } from './account';
 import { cli } from './cli';
+import { deskName, OWN_SPACE } from './desks';
 import { expect, test } from './fixtures';
 
 // Acceptance criteria of issue #49 a user can see: the team opens the desk of its space, a requester
 // writes a request in the portal and reads the answer, the team sees the ticket in its queue and answers
 // only in the platform. Rights, switch and REST/MCP parity are tested in tests/tickets.rs.
 
-const own = 'Raum Team 1.1.1';
+const own = OWN_SPACE;
 
 test.beforeAll(() => {
     cli(['org:join', account().email, 'Team 1.1.1', '--manages']);
@@ -34,11 +35,11 @@ async function openDesk(page: Page): Promise<number> {
     const spaceId = await ownSpace(page);
     await page.goto(`/tickets/spaces/${spaceId}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Tickets – ${own}`);
-    await page.getByRole('textbox', { name: 'Name für Anfragende' }).fill('IT-Service');
+    await page.getByRole('textbox', { name: 'Name für Anfragende' }).fill(deskName(own));
     const open = page.getByRole('switch', { name: 'Nimmt Anfragen an' });
     if ((await open.getAttribute('aria-checked')) !== 'true') await open.click();
     await page.getByRole('button', { name: 'Anlaufstelle speichern' }).click();
-    await expect(page.getByText('Die Anlaufstelle „IT-Service“ nimmt Anfragen an.')).toBeVisible();
+    await expect(page.getByText(`Die Anlaufstelle „${deskName(own)}“ nimmt Anfragen an.`)).toBeVisible();
     return spaceId;
 }
 

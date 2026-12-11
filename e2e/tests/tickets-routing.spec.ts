@@ -5,13 +5,14 @@ import { newAccount, signIn } from './accounts';
 
 import { account } from './account';
 import { cli } from './cli';
+import { deskName, OWN_SPACE } from './desks';
 import { expect, test } from './fixtures';
 
 // Acceptance criteria of issue #52 a user can see: the team pulls the next ticket from its queue, a person
 // takes a ticket and gives it back, the department head pushes it to another team. Rights, concurrency, the
 // suggestion slot and REST/MCP parity are tested in tests/ticket_routing.rs.
 
-const own = 'Raum Team 1.1.1';
+const own = OWN_SPACE;
 
 test.beforeAll(() => {
     // Member of Team 1.1.1 and head of the department above both teams (role "Leitung": `tickets.route`).
@@ -74,7 +75,7 @@ async function request(page: Page, requester: Page, name: string, subject: strin
     await page.goto('/tickets');
     const desk = await page.request.put(`/api/spaces/${id}/tickets/desk`, {
         headers: await writeHeaders(page),
-        data: { name: name.replace('Raum ', 'Service '), open: true },
+        data: { name: deskName(name), open: true },
     });
     expect(desk.status(), await desk.text()).toBe(200);
     const deskId = ((await desk.json()) as { id: number }).id;
