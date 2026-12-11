@@ -78,6 +78,15 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     `every_cargo_mutants_call_ends_in_mutants_exit` in
     `crates/xtask/tests/workflows.rs` (#234: a timeout failed the night
     before the gate).
+  * Every test program of a mutating job runs with at most 4 GiB of
+    address space (`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit
+    --as=4294967296 --` in `mutation.yml`): a mutant that loops while it
+    allocates aborts within seconds and counts as caught, instead of
+    starving the hosted runner until it is lost without a log (four of 24
+    shards on 2026-12-11). Test
+    `every_mutating_job_limits_the_memory_of_its_test_programs` in
+    `crates/xtask/tests/mutation_workflow.rs`. Locally, run cargo mutants
+    with the same variable.
   * Changed for Rust: cargo-mutants instead of Stryker; its own
     `--shard k/n` split instead of the reference's weighted, stable shard
     plan (scripts/mutation-shards.ts), its caches and weights, and the

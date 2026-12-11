@@ -20,6 +20,12 @@ env:
     CARGO_TERM_COLOR: always
     CARGO_INCREMENTAL: 0
     DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+    # Every test program runs with at most 4 GiB of address space. A mutant
+    # that loops while it allocates (`i += 1` -> `i *= 1` in a loop that
+    # pushes) otherwise grows until the hosted runner starves and is lost
+    # after hours; with the limit its test aborts within seconds and the
+    # mutant counts as caught. Test in crates/xtask/tests/mutation_workflow.rs.
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296 --
 
 jobs:
     mutation-shard:
