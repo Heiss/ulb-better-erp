@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { t } from '../i18n';
+import AccessibilityLink, { ACCESSIBILITY_PATH } from './AccessibilityLink';
 import { CHANGELOG_PATH, newestOf, unseen } from './changelog';
 import { NARROW_WIDTH, chatOpen, chatTargetOf, storeChatOpen, storeChatSpace, storedChatSpace } from './chat';
 import ChatPanel from './ChatPanel';
@@ -229,6 +230,7 @@ function Navigation() {
                         />
                     </>
                 )}
+                <AccessibilityLink current={path === ACCESSIBILITY_PATH} />
             </div>
         </nav>
     );

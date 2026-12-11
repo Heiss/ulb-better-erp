@@ -12,6 +12,7 @@
 
 mod commands;
 mod console;
+mod demo;
 
 pub use console::{ADMINISTRATION, LEAD, give_root_role};
 mod models;

@@ -1,7 +1,6 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
-import { configureLive } from './shell/live';
 import { applyTheme, storedTheme } from './shell/theme';
 import { installBridge } from './ui/bridge';
 import { uiRegistry } from './ui/registry';
@@ -14,12 +13,11 @@ applyTheme(document.documentElement, storedTheme(window.localStorage));
 // page's navigate event is seen.
 if (import.meta.env.VITE_TEST_ENV === '1') installBridge(window, router, uiRegistry);
 
-configureLive();
-
 void createInertiaApp({
     serverHead: true,
+    // The bar's rules are in app.css: an injected <style> breaks the strict CSP (#272).
     progress: {
-        color: '#0369a1',
+        includeCSS: false,
     },
 });
 

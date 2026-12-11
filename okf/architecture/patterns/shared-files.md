@@ -25,8 +25,12 @@ becomes a check as generic as possible, so the same fault cannot recur)
 * `cargo xtask shared-files` counts, for every file the pull request edits
   (status `M`; added, deleted and renamed files do not count), how many of
   the last `window` (40) first-parent merges on `main` edited it. More than
-  `limit` (5) fails the pull request, unless `shared-files.txt` lists the
-  file (`shared <path>`, a trailing `/` covers a directory) with a reason.
+  `limit` (5) fails the pull request when it also grows the file (more
+  lines added than deleted, `git diff --numstat`), unless
+  `shared-files.txt` lists the file (`shared <path>`, a trailing `/`
+  covers a directory) with a reason. A shared list grows; an edit that
+  replaces a line, and the pull request that splits a list, do not (found
+  2026-12-10: #239 replaced one planned row of `okf/design/checks.md`).
 * A new `shared` line needs the owner (label `owner-review`); the check
   compares with the base's `shared-files.txt`.
 * The check notes listed files that fewer than `limit` merges edit now, so

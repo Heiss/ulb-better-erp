@@ -200,7 +200,8 @@ async fn bundle_is_on(bundle: &str) -> laravel::Result<bool> {
     Ok(registry_rules::is_on(
         bundle,
         None,
-        &crate::registry::switches_of(bundle).await?,
+        &crate::registry::all_switches().await?,
+        &crate::registry::depends_on,
     ))
 }
 
