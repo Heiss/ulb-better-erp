@@ -84,8 +84,12 @@ Decided by Claude under the owner's delegation; overridable.
   assign alone does not show persons of the teams below).
 * Every read command is classified in `tests/roles.rs`: `PERSON_VIEWS`
   (each runs `the_division_sees_no_persons_of_the_teams_below` over REST
-  and MCP, and names the account IDs its answer shows) or
-  `WITHOUT_PERSONS` with a reason. A new read command fails
+  and MCP, and names the account IDs its answer shows), or it shows no
+  persons: then it declares `registry::ShowsNoPersons { command, reason }`
+  with `inventory::submit!` next to itself (#281), so a new command edits
+  no shared list; the older `WITHOUT_PERSONS` list is closed and shrinks.
+  A declaration must name a read command, give a reason and not repeat a
+  `WITHOUT_PERSONS` line. A new read command fails
   `every_read_command_is_classified_for_persons` until it is listed, so
   capacity and report views cannot skip the RCH-02 test.
 * The rule is one function: `Actor::sees_persons_of(tree, unit)` in

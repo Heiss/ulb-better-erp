@@ -782,9 +782,9 @@ async fn the_console_needs_an_organisation(app: Application) -> laravel::Result<
 
 /// Every read command that shows persons: the input that asks for the
 /// persons of a unit (`{unit}` is replaced by the unit id) and the account
-/// IDs the answer names. A new GET command must be listed here or in
-/// [`WITHOUT_PERSONS`], so nobody adds a view of persons without the
-/// RCH-02 test.
+/// IDs the answer names. A new GET command must be listed here or declare
+/// `registry::ShowsNoPersons` next to itself, so nobody adds a view of
+/// persons without the RCH-02 test.
 const PERSON_VIEWS: &[(&str, &str, Persons)] = &[
     ("org.members.index", r#"{"org_unit": {unit}}"#, |body| {
         ids(body, &[], "id")
@@ -816,7 +816,9 @@ fn ids(body: &Value, path: &[&str], key: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Read commands that show no persons, each with the reason.
+/// Read commands that show no persons, each with the reason. Closed list:
+/// a new command declares `registry::ShowsNoPersons` next to itself instead
+/// (#279); lines move there when their file is edited anyway.
 const WITHOUT_PERSONS: &[(&str, &str)] = &[
     (
         "chat.threads.show",
@@ -826,7 +828,6 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
         "chat.timeline",
         "authors only to who sees the team's persons (tests/chat.rs `authors_are_named_only_to_who_sees_the_team`)",
     ),
-    ("core.changelog.list", "release notes of the build, no persons"),
     (
         "core.outbox.failed",
         "failed side effects, no payload or account ids (#152)",
@@ -904,12 +905,42 @@ fn every_read_command_is_classified_for_persons() {
     {
         let listed = PERSON_VIEWS.iter().any(|(name, _, _)| *name == command.name)
             || WITHOUT_PERSONS.iter().any(|(name, _)| *name == command.name)
-            || PERSONS_TESTED_ELSEWHERE.iter().any(|(name, _)| *name == command.name);
+            || PERSONS_TESTED_ELSEWHERE.iter().any(|(name, _)| *name == command.name)
+            || app::registry::shows_no_persons()
+                .iter()
+                .any(|declared| declared.command == command.name);
         assert!(
             listed,
             "{} is a new read command: list it in PERSON_VIEWS (and it gets the RCH-02 test), in \
-             PERSONS_TESTED_ELSEWHERE with its test, or in WITHOUT_PERSONS with a reason",
+             PERSONS_TESTED_ELSEWHERE with its test, or declare \
+             `inventory::submit! {{ registry::ShowsNoPersons {{ command, reason }} }}` next to it",
             command.name
+        );
+    }
+}
+
+#[test]
+fn every_persons_declaration_names_a_read_command_with_a_reason() {
+    let reads: Vec<&str> = app::registry::commands()
+        .into_iter()
+        .filter(|c| c.method == app::registry::Method::Get)
+        .map(|c| c.name)
+        .collect();
+    for declared in app::registry::shows_no_persons() {
+        assert!(
+            reads.contains(&declared.command),
+            "ShowsNoPersons names {}, which is no read command",
+            declared.command
+        );
+        assert!(
+            !declared.reason.trim().is_empty(),
+            "{} gives no reason",
+            declared.command
+        );
+        assert!(
+            !WITHOUT_PERSONS.iter().any(|(name, _)| *name == declared.command),
+            "{} is declared and still in WITHOUT_PERSONS; remove the line",
+            declared.command
         );
     }
 }
