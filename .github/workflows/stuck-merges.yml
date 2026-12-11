@@ -1,0 +1,76 @@
+name: Stuck merges
+
+# PR 266 had auto-merge on, no conflict and a green CI Gate, but GitHub never
+# put it into the merge queue, and nothing showed it for nine hours
+# (okf/ops/stuck-merges.md). Every 30 minutes this run lists the open pull
+# requests that are ready but not in the queue (cargo xtask stuck-merges)
+# and keeps one issue up to date; it closes the issue when nothing is stuck.
+# It only reads pull requests and writes that one issue.
+on:
+    schedule:
+        - cron: '7,37 * * * *'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: stuck-merges
+    cancel-in-progress: false
+
+jobs:
+    stuck:
+        name: Ready pull requests outside the merge queue
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            pull-requests: read
+            issues: write # the one issue for stuck pull requests (last step)
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+            - name: Open pull requests, read through GraphQL
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+                    query($owner: String!, $name: String!) {
+                      repository(owner: $owner, name: $name) {
+                        pullRequests(states: OPEN, first: 100) {
+                          nodes {
+                            number title isDraft isInMergeQueue mergeStateStatus
+                            autoMergeRequest { enabledAt }
+                            commits(last: 1) { nodes { commit { checkSuites(first: 50) { nodes {
+                              checkRuns(first: 5, filterBy: { checkName: "CI Gate" }) { nodes { name conclusion completedAt } }
+                            } } } } }
+                          }
+                        }
+                      }
+                    }' > pulls.json
+            - name: Open, update or close the issue
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  TITLE: Pull requests ready but not in the merge queue
+              run: |
+                  # 20 minutes of grace: GitHub enqueues within seconds.
+                  before=$(date -u -d '-20 minutes' +%Y-%m-%dT%H:%M:%SZ)
+                  number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+                  if cargo xtask stuck-merges pulls.json "$before" > body.md; then
+                    if [ -n "$number" ]; then
+                      gh issue close "$number" --comment "Nothing is stuck any more ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+                    fi
+                  else
+                    # The command printed no body: it failed itself.
+                    [ -s body.md ] || exit 1
+                    if [ -z "$number" ]; then
+                      gh issue create --title "$TITLE" --body-file body.md
+                    else
+                      gh issue edit "$number" --body-file body.md
+                    fi
+                    exit 1
+                  fi

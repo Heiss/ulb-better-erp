@@ -7,6 +7,7 @@ import Shell from '../../shell/Shell';
 import { entryPath, send, textOf } from '../../tickets/api';
 import RoutingPanel from '../../tickets/RoutingPanel';
 import { ActionButton, Alert, TextArea } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 interface Entry {
     id: number;
@@ -109,7 +110,7 @@ export default function Show({ ticket, limits }: Props) {
                     label={t('tickets.sendReply')}
                     type="submit"
                     disabledReason={busy ? t('ui.busy') : null}
-                    className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                    className={`${primaryAction} self-start px-4 py-2`}
                 />
             </form>
         </Page>

@@ -158,6 +158,15 @@ sources:
   together with `ULB_V3_GATEWAY` and `ULB_PORT`. The CI smoke runs
   `docker compose --profile v3 run --rm --no-deps -T app-v3 zone:n-api
   /api/org/kinds` and fails unless N answers with JSON.
+* **[D] Writable paths are mounts (found with #273, 2026-12-10):** the
+  app services run with a read-only root file system, so every directory
+  the Dockerfile hands to the app user (`mkdir -p` under a
+  `COPY --chown=65532:65532` source) needs a volume or tmpfs in every
+  read-only service of the app image; a service that never writes one
+  names it in its label `ulb.unwritten` (the `secrets` jobs:
+  `/app/storage/app`). `cargo xtask compose-limits` checks it
+  (`crates/xtask/src/compose_storage.rs`), so a new writable directory
+  fails CI until it is mounted.
 * **[D] Labels:** every service, network and named volume carries
   `ulb.zone` (`n` or `v3`); the proxies also `ulb.role: proxy`.
   `cargo xtask compose-zones` refuses a service on a network or volume of

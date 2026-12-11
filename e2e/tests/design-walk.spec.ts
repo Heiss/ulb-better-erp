@@ -129,11 +129,11 @@ for (const visitor of ['signed out', 'signed in'] as const) {
                     await page!.reload();
                     // Polled: right after a reload the stylesheet and the theme class may not be
                     // applied yet (a transparent body was seen once); a real wrong surface stays
-                    // wrong and fails after the timeout.
+                    // wrong and fails after the expect timeout of the config (a fixed timeout
+                    // option is refused by driver-readiness.spec.ts).
                     await expect
                         .poll(async () => surfaceProblems(await darkSurfaces(page!), theme), {
                             message: `DS-THM-01/02 ${where}`,
-                            timeout: 5_000,
                         })
                         .toEqual([]);
                     await page!.context().close();

@@ -37,7 +37,7 @@ sources:
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
 | DS-PERF-01 | Entry JavaScript (entry chunk plus its static imports) and its CSS stay within the gzip budgets of `budgets.json` (`web_entry_js_gzip_bytes`, `web_css_gzip_bytes`; started 2026-12-10 at measured + 10 % [D]: 108,259 and 5,234 bytes); budgets only fall, a raise against the base fails | CI `web-size.ts` | LCP, INP | all |
-| DS-DOC-01 | Every component file and exported control is named on [Components](/design/components.md) | CI `design-rules.test.ts` | - | - |
+| DS-DOC-01 | Every component file and exported control is named on [Components](/design/components.md) or on its own page under `okf/design/components/` (new components: own page, so no pull request edits the shared list) | CI `design-rules.test.ts` | - | - |
 
 # From a metric to the rules
 

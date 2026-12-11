@@ -77,7 +77,7 @@ and the chat (#30); the owner can override any line.
 | T2 | Probing which spaces exist through desks | desks addressed by their own id; only open desks are listed, by name; a closed, switched-off or unknown desk answers alike `404` | `a_closed_desk_takes_no_requests`, `who_manages_the_space_opens_its_desk`, `the_switch_of_the_space_blocks_the_tickets` |
 | T3 | Opening a desk without the right | `spaces.manage` for the team, `403`; who cannot see the space gets `404` | `who_manages_the_space_opens_its_desk` |
 | T4 | REST and MCP differ | one command each, both doors tested | `rest_and_mcp_answer_alike` |
-| T5 | Switch bypassed | registry switch per instance and space; pages, desk list, own requests and badges too | `the_switch_of_the_space_blocks_the_tickets` |
+| T5 | Switch bypassed | registry switch per instance and space; pages, desk list, own requests; badges by `references::resolve` (#265) | `the_switch_of_the_space_blocks_the_tickets` |
 | T6 | Flooding a desk (mass requests) | write limit per account on every write command (#237); 200 characters subject, 20,000 text | `empty_and_too_long_texts_are_refused` |
 | T7 | The requester learns who works in the team (RCH-02) | team authors hidden without sight of the team's persons | `a_requester_writes_to_an_open_desk_and_the_team_answers` |
 | T8 | A badge reveals a hidden ticket | resolver asks the same rule as the commands | `a_ticket_badge_is_shown_only_to_who_sees_the_ticket` |

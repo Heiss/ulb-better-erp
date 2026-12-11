@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import type { BadgeInfo } from './badges';
 import { ActionButton, ActionLink } from '../ui/controls';
 import RefText from './RefText';
+import { primaryAction } from '../ui/surfaces';
 
 /** An ID as a badge; a click opens its short info, "Groß öffnen" goes to its page (UX-05). */
 export default function Badge({ badge }: { badge: BadgeInfo }) {
@@ -56,7 +57,7 @@ export default function Badge({ badge }: { badge: BadgeInfo }) {
                         label={t('references.openFull')}
                         href={badge.url}
                         onPress={() => dialog.current?.close()}
-                        className="rounded-md bg-sky-700 px-3 py-1.5 text-white hover:bg-sky-800"
+                        className={`${primaryAction} px-3 py-1.5`}
                     />
                 </div>
             </dialog>

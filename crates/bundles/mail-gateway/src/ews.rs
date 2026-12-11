@@ -37,7 +37,7 @@ pub struct EwsError {
 }
 
 impl EwsError {
-    fn invalid(message: impl Into<String>) -> Self {
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
         Self {
             code: "Invalid".to_owned(),
             message: message.into(),
@@ -101,7 +101,7 @@ pub fn escape(text: &str) -> String {
     out
 }
 
-fn envelope(body: &str) -> String {
+pub(crate) fn envelope(body: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
          <soap:Envelope xmlns:soap=\"{NS_SOAP}\" xmlns:t=\"{NS_TYPES}\" xmlns:m=\"{NS_MESSAGES}\">\
@@ -151,16 +151,20 @@ pub fn get_mime(ids: &[String]) -> String {
     ))
 }
 
-fn child<'a, 'i>(node: Node<'a, 'i>, ns: &str, name: &str) -> Option<Node<'a, 'i>> {
+pub(crate) fn child<'a, 'i>(node: Node<'a, 'i>, ns: &str, name: &str) -> Option<Node<'a, 'i>> {
     node.children().find(|n| n.has_tag_name((ns, name)))
 }
 
-fn descendants<'a, 'i>(node: Node<'a, 'i>, ns: &'a str, name: &'a str) -> impl Iterator<Item = Node<'a, 'i>> {
+pub(crate) fn descendants<'a, 'i>(
+    node: Node<'a, 'i>,
+    ns: &'a str,
+    name: &'a str,
+) -> impl Iterator<Item = Node<'a, 'i>> {
     node.descendants().filter(move |n| n.has_tag_name((ns, name)))
 }
 
 /// The SOAP body of an answer, or the fault it carries.
-fn body<'a, 'i>(doc: &'a Document<'i>) -> Result<Node<'a, 'i>, EwsError> {
+pub(crate) fn body<'a, 'i>(doc: &'a Document<'i>) -> Result<Node<'a, 'i>, EwsError> {
     let root = doc.root_element();
     if !root.has_tag_name((NS_SOAP, "Envelope")) {
         return Err(EwsError::invalid("the answer is no SOAP envelope"));
@@ -188,7 +192,7 @@ fn body<'a, 'i>(doc: &'a Document<'i>) -> Result<Node<'a, 'i>, EwsError> {
 }
 
 /// The error of one response message, `None` when it succeeded.
-fn response_error(message: Node<'_, '_>) -> Option<EwsError> {
+pub(crate) fn response_error(message: Node<'_, '_>) -> Option<EwsError> {
     if message.attribute("ResponseClass") == Some("Success") {
         return None;
     }
@@ -205,7 +209,7 @@ fn response_error(message: Node<'_, '_>) -> Option<EwsError> {
     })
 }
 
-fn parse_doc(xml: &str) -> Result<Document<'_>, EwsError> {
+pub(crate) fn parse_doc(xml: &str) -> Result<Document<'_>, EwsError> {
     Document::parse(xml).map_err(|error| EwsError::invalid(format!("the answer is no XML: {error}")))
 }
 
@@ -279,6 +283,38 @@ pub fn read_mime(xml: &str) -> Result<Vec<Fetched>, EwsError> {
         fetched.push((id, mime));
     }
     Ok(fetched)
+}
+
+/// The fetched entry of each requested ID, in the order of `ids`; `None`
+/// where Exchange sent no entry that surely belongs to the ID (the next
+/// poll asks again).
+///
+/// EWS answers one response message per requested ID, in request order,
+/// and an error message often carries no ID. So entries are paired by
+/// position only when their number matches and every entry that names an
+/// ID names the requested one. Otherwise they are paired by ID alone, so a
+/// missing, extra or reordered entry never gives one mail the result of
+/// another (which could skip a mail or store it under the wrong item).
+#[must_use]
+pub fn pair_fetched(ids: &[String], fetched: Vec<Fetched>) -> Vec<Option<Result<Vec<u8>, EwsError>>> {
+    let in_order = fetched.len() == ids.len()
+        && fetched
+            .iter()
+            .zip(ids)
+            .all(|((id, _), wanted)| id.is_empty() || id == wanted);
+    if in_order {
+        return fetched.into_iter().map(|(_, result)| Some(result)).collect();
+    }
+    let mut by_id: Vec<Option<Fetched>> = fetched.into_iter().filter(|(id, _)| !id.is_empty()).map(Some).collect();
+    ids.iter()
+        .map(|wanted| {
+            by_id
+                .iter_mut()
+                .find(|entry| entry.as_ref().is_some_and(|(id, _)| id == wanted))
+                .and_then(Option::take)
+                .map(|(_, result)| result)
+        })
+        .collect()
 }
 
 /// What became of one found item in a poll.

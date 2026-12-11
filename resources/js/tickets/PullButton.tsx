@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { t } from '../i18n';
 import { ActionButton, Alert } from '../ui/controls';
+import { primaryAction } from '../ui/surfaces';
 import { call, pullPath } from './routing';
 
 /** Pulls the oldest free ticket of the space's queue for the caller and opens it (#52, TKT-10). */
@@ -29,7 +30,7 @@ export default function PullButton({ spaceId }: { spaceId: number }) {
                 label={t('ticketRouting.pull')}
                 disabledReason={busy ? t('ui.busy') : null}
                 onPress={() => void pull()}
-                className="rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                className={`${primaryAction} px-4 py-2`}
             />
             {error !== null && <Alert className="mt-2">{error}</Alert>}
         </div>

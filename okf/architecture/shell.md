@@ -18,7 +18,7 @@ sources:
 
 | ID | Requirement | Where |
 |---|---|---|
-| UX-01, UX-03 | Simple like Businessmap; search and "Mir zugewiesen" at the top left | `resources/js/shell/Shell.tsx`, `navigation.ts` |
+| UX-01, UX-03 | Simple like Businessmap; search in the top bar and "Mir zugewiesen" as the first entry at the top left (owner, 2026-12-10: the prototype is the preferred UI) | `resources/js/shell/Shell.tsx`, `navigation.ts` |
 | UX-02 | Light by default, working switch, never follows the system mode | `shell/theme.ts`, `@custom-variant dark` in `resources/css/app.css` |
 | UX-04, UX-06 | German, not technical | `resources/js/i18n/de.ts`, `t()` |
 | WI-02, CHT-02 | Chat right, always visible, collapsible, no floating button, never covered | chat column in `Shell.tsx`, `shell/chat.ts` |

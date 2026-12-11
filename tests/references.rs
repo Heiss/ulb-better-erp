@@ -3,7 +3,7 @@
 //! binary. `FX` numbers 1 to 6 exist; 7 exists but is hidden from every
 //! viewer; 8 reports class V2 although the type declares V1 (a resolver
 //! must not widen its type); every lookup also answers the unrequested
-//! number 99. The pure rules are tested in
+//! number 99. Fixture number `n` lies in space `n` (#265). The pure rules are tested in
 //! `crates/core/src/reference_tests.rs`.
 
 use app::models::User;
@@ -50,6 +50,7 @@ fn fixture(lookup: Lookup) -> ResolveFuture {
                         summary: format!("Kurzinfo {number}, siehe FX-1"),
                         url: format!("/fixtures/{number}"),
                         class,
+                        space: Some(number),
                     },
                 )
             })
@@ -61,6 +62,7 @@ fn fixture(lookup: Lookup) -> ResolveFuture {
                 summary: String::new(),
                 url: "/x".to_owned(),
                 class: InformationClass::V1,
+                space: None,
             },
         ));
         Ok(found)
@@ -194,6 +196,50 @@ async fn a_switched_off_bundle_resolves_no_badge(app: Application) {
     let (_, body) = get(&app, &viewer, "/api/references?ids=SW-1,FX-1").await;
     assert_eq!(ids(&body), ["FX-1"]);
     assert_eq!(get(&app, &viewer, "/api/references/SW-1").await.0, 404);
+}
+
+#[laravel::test]
+async fn a_bundle_switched_off_in_a_space_resolves_no_badge_there_on_any_door(app: Application) {
+    // #265: the space switch is applied by `references::resolve` for every
+    // artifact type, so no bundle resolver can forget it.
+    let viewer = user().await;
+    create!(ReferenceLink {
+        a_prefix: "FX",
+        a_number: 1_u64,
+        b_prefix: "SW",
+        b_number: 2_u64,
+        created_by: Option::<u64>::None,
+    })
+    .await
+    .unwrap();
+    registry::set_switch("demo-refs", 2, false).await.unwrap();
+    let (_, body) = get(&app, &viewer, "/api/references?ids=SW-1,SW-2,FX-2").await;
+    assert_eq!(ids(&body), ["SW-1", "FX-2"]);
+    assert_eq!(get(&app, &viewer, "/api/references/SW-2").await.0, 404);
+    let result = mcp_tool(&app, &viewer, "references.resolve", json!({ "ids": "SW-1 SW-2" })).await;
+    assert_eq!(ids(&result["structuredContent"]), ["SW-1"]);
+    let (_, one) = get(&app, &viewer, "/api/references/FX-1").await;
+    assert_eq!(linked(&one), [] as [&str; 0]);
+    let response = app
+        .post("/api/references/FX-3/links")
+        .acting_as(&viewer)
+        .json(json!({ "to": "SW-2" }))
+        .await;
+    assert_eq!(response.status().as_u16(), 404);
+
+    registry::set_switch("demo-refs", 2, true).await.unwrap();
+    let (_, body) = get(&app, &viewer, "/api/references?ids=SW-1,SW-2,FX-2").await;
+    assert_eq!(ids(&body), ["SW-1", "SW-2", "FX-2"]);
+    let (_, one) = get(&app, &viewer, "/api/references/FX-1").await;
+    assert_eq!(linked(&one), ["SW-2"]);
+}
+
+#[laravel::test]
+async fn the_core_ignores_space_switches(app: Application) {
+    let viewer = user().await;
+    registry::set_switch(CORE, 3, false).await.unwrap();
+    let (_, body) = get(&app, &viewer, "/api/references?ids=FX-3").await;
+    assert_eq!(ids(&body), ["FX-3"]);
 }
 
 #[laravel::test]

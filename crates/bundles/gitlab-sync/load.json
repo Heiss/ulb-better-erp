@@ -1,4 +1,17 @@
 {
     "area": "gitlab-sync",
-    "reason": "#18 has only operator commands, each of which calls GitLab; people do not use them under load. The read model of work items (#19) brings the load steps."
+    "setup": [
+        {
+            "name": "setup.gitlab_sync.team",
+            "path": "/api/org/units",
+            "capture": { "team_unit_id": "/[name=Team 1.1.2]/id" }
+        }
+    ],
+    "steps": [
+        {
+            "name": "api.gitlab_sync.items.index",
+            "weight": 10,
+            "path": "/api/org/units/{team_unit_id}/work-items"
+        }
+    ]
 }

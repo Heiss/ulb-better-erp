@@ -8,7 +8,7 @@ import { type Browser, type BrowserContext, chromium, devices, type Page } from 
 import { createAccount } from './accounts.ts';
 import AxeBuilder from '@axe-core/playwright';
 
-import { fillTrusted, type Outcome, pressTrusted, uiState, type UiState } from './bridge.ts';
+import { awaitBridge, fillTrusted, type Outcome, pressTrusted, uiState, type UiState } from './bridge.ts';
 import { checkBaseUrl, resolvePath } from './target.ts';
 
 // Actors of the MCP driver (issue #190): one browser context each. Interaction goes only through
@@ -143,17 +143,9 @@ export class Driver {
         const actor: Actor = { id, persona, context, page, problems, server };
         this.actors.set(id, actor);
         try {
-            await page.goto(resolvePath(this.base, '/login'));
+            const response = await page.goto(resolvePath(this.base, '/login'));
             // The bridge is the attestation of a test-env build: without it the driver refuses.
-            await page
-                .waitForFunction(() => (window as unknown as { __ulbUi?: unknown }).__ulbUi !== undefined, null, {
-                    timeout: 5_000,
-                })
-                .catch(() => {
-                    throw new Error(
-                        'the app has no UI bridge: not a test-env build (VITE_TEST_ENV=1), refusing to drive it',
-                    );
-                });
+            await awaitBridge(page, response, problems);
             if (persona === 'staff') {
                 const account = createAccount('driver');
                 await fillTrusted(page, 'login.email', account.email);

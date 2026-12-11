@@ -130,6 +130,8 @@ services:
         command: [secrets:init, --dir, /run/ulb-secrets, --db-host, db, --db-name, ulb]
         volumes:
             - secrets:/run/ulb-secrets
+        # Writes only its secret files, never the storage disk (`cargo xtask compose-limits`).
+        labels: { ulb.zone: n, ulb.unwritten: /app/storage/app }
         environment: {}
         network_mode: none
         healthcheck: { disable: true }
@@ -300,6 +302,8 @@ services:
         command: [secrets:init, --dir, /run/ulb-secrets, --db-host, db-v3, --db-name, ulb]
         volumes:
             - secrets-v3:/run/ulb-secrets
+        # Writes only its secret files, never the storage disk (`cargo xtask compose-limits`).
+        labels: { ulb.zone: v3, ulb.unwritten: /app/storage/app }
         environment: *zone-v3-env
         network_mode: none
         healthcheck: { disable: true }

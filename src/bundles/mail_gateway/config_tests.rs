@@ -16,6 +16,7 @@ fn empty() -> MailGateway {
         ews_password: None,
         ews_password_file: None,
         mailboxes: Vec::new(),
+        calendar: None,
     }
 }
 
@@ -198,4 +199,51 @@ fn own_addresses_are_the_sender_and_the_mailboxes() {
     let own: Vec<String> = gateway.own_addresses().iter().map(ToString::to_string).collect();
     assert_eq!(own, ["service@ulb.example", "it@ulb.example"]);
     assert_eq!(empty().own_addresses(), Vec::new());
+}
+
+#[test]
+fn the_calendar_needs_an_endpoint_and_a_function_account() {
+    assert_eq!(
+        empty().calendar().err(),
+        Some(ConfigError::Missing("MAIL_GATEWAY_EWS_URL"))
+    );
+    let endpoint = MailGateway {
+        ews_url: set("https://exchange.ulb.example/EWS/Exchange.asmx"),
+        ..empty()
+    };
+    assert_eq!(
+        endpoint.calendar().err(),
+        Some(ConfigError::Missing("MAIL_GATEWAY_CALENDAR"))
+    );
+    let wrong = MailGateway {
+        calendar: set("no address"),
+        ..endpoint.clone()
+    };
+    assert!(matches!(
+        wrong.calendar().err(),
+        Some(ConfigError::Address("MAIL_GATEWAY_CALENDAR", _))
+    ));
+    let clear = MailGateway {
+        ews_url: set("http://exchange.ulb.example/EWS/Exchange.asmx"),
+        calendar: set("termine@ulb.example"),
+        ..empty()
+    };
+    assert!(matches!(clear.calendar().err(), Some(ConfigError::Setting(_))));
+    let password = secret("ews");
+    let fine = MailGateway {
+        calendar: set(" termine@ulb.example "),
+        ews_username: set("svc"),
+        ews_password: Some(password.clone()),
+        ..endpoint
+    };
+    let calendar = fine.calendar().expect("calendar");
+    assert_eq!(calendar.mailbox.as_str(), "termine@ulb.example");
+    assert_eq!(calendar.login, Some(("svc".to_owned(), password)));
+    let ews = calendar.endpoint();
+    assert_eq!(
+        (ews.url.as_str(), ews.mailboxes.len()),
+        ("https://exchange.ulb.example/EWS/Exchange.asmx", 1)
+    );
+    // Reading mailboxes is not needed for the calendar.
+    assert_eq!(fine.ews().err(), Some(ConfigError::Missing("MAIL_GATEWAY_MAILBOXES")));
 }

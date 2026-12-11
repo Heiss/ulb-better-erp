@@ -11,9 +11,15 @@
 //! * [`health`]: what the operator sees about the connection.
 //! * [`structure`]: GitLab groups as the organisation's structure,
 //!   department -> team -> projects, and its links to organisation units.
+//! * [`delivery`]: merge requests, pipelines and environments of a work
+//!   item (#20), and what GitLab's webhooks ask to refresh.
+//! * [`items`]: work items stored as GitLab issues (#19): the requests that
+//!   create, change and pull them, and what a pulled issue means.
 
 pub mod api;
+pub mod delivery;
 pub mod health;
+pub mod items;
 pub mod settings;
 pub mod structure;
 
