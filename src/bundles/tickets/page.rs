@@ -45,7 +45,7 @@ async fn portal(Authenticated(user): Authenticated<User>) -> laravel::Result<Pag
     let desks: Vec<Value> = open_desks()
         .await?
         .iter()
-        .map(|desk| json!({ "space_id": desk.space_id, "name": desk.name }))
+        .map(|desk| json!({ "id": desk.id, "name": desk.name }))
         .collect();
     let mine = own_page(user.id, DEFAULT_PAGE, None).await?;
     Ok(inertia::render(
@@ -75,7 +75,7 @@ async fn queue(
         "tickets/Queue",
         props! {
             space => json!({ "id": space.id, "name": space.name }),
-            desk => desk.map(|desk| json!({ "name": desk.name, "open": desk.open })),
+            desk => desk.map(|desk| json!({ "id": desk.id, "name": desk.name, "open": desk.open })),
             manages => manages,
             page => page,
             limits => limits(),

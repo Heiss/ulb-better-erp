@@ -1,0 +1,62 @@
+name: Mutation run, re-run on a lost runner
+
+# A shard of the complete mutation run that loses its hosted runner fails the
+# whole night before the gate, without a word about the code (#304 follow-up,
+# 2026-12-11). This workflow re-runs the failed jobs of such a run once, and
+# only when every failed job lost its runner (`cargo xtask runner-lost`). Any
+# other failure stays red and goes to its issue and the culprit search.
+on:
+    # Safe here: reads the jobs of a run of this repository on main, checks out
+    # main itself (the default ref of workflow_run, never a ref from the
+    # event) and may only re-run that run.
+    workflow_run: # zizmor: ignore[dangerous-triggers]
+        workflows: [Mutation tests (complete)]
+        branches: [main]
+        types: [completed]
+
+permissions:
+    contents: read
+
+jobs:
+    rerun:
+        name: Re-run the failed jobs once when only runners were lost
+        if: >-
+            github.event.workflow_run.conclusion == 'failure' &&
+            github.event.workflow_run.run_attempt == 1 &&
+            github.event.workflow_run.head_repository.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            actions: write # re-run the failed jobs of that run
+            checks: read # the annotations of its jobs
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - run: rustup show active-toolchain || rustup toolchain install
+            - name: Jobs of the run with their annotations
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN_ID: ${{ github.event.workflow_run.id }}
+              run: |
+                  gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
+                    --jq '[.jobs[] | {id, name, conclusion}]' > jobs-raw.json
+                  echo '[]' > jobs.json
+                  for id in $(jq -r '.[].id' jobs-raw.json); do
+                    messages=$(gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '[.[].message]' || echo '[]')
+                    jq --argjson id "$id" --argjson messages "$messages" \
+                      '. + [($in[0][] | select(.id == $id) | {name, conclusion, messages: $messages})]' \
+                      --slurpfile in jobs-raw.json jobs.json > next.json
+                    mv next.json jobs.json
+                  done
+            - name: Re-run when every failed job lost its runner
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN_ID: ${{ github.event.workflow_run.id }}
+              run: |
+                  if cargo xtask runner-lost jobs.json; then
+                    gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+                  fi

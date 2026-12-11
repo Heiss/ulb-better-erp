@@ -9,8 +9,8 @@ export function xsrfToken(cookie: string): string | null {
     return found ? decodeURIComponent(found.slice('XSRF-TOKEN='.length)) : null;
 }
 
-export function storePath(spaceId: number): string {
-    return `/api/spaces/${spaceId}/tickets`;
+export function storePath(deskId: number): string {
+    return `/api/ticket-desks/${deskId}/tickets`;
 }
 
 export function deskPath(spaceId: number): string {

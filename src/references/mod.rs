@@ -69,6 +69,10 @@ pub struct Badge {
     pub url: String,
     /// The artifact's own class.
     pub class: InformationClass,
+    /// The artifact's space, `None` when it belongs to none. A badge of a
+    /// space where its bundle is switched off is dropped here, so no
+    /// resolver has to filter space switches itself (#265, G7).
+    pub space: Option<u64>,
 }
 
 /// A badge as the client gets it.
@@ -123,7 +127,8 @@ pub fn problems(bundles: &[&str]) -> Vec<String> {
 }
 
 /// Resolves `ids` for `user_id`: one resolver call per type, only types of
-/// switched-on bundles, only badges the zone and the type admit. The
+/// switched-on bundles, only badges of spaces where the bundle is on, only
+/// badges the zone and the type admit. The
 /// answer holds the visible IDs in the order of `ids`.
 ///
 /// # Errors
@@ -138,9 +143,10 @@ pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeVi
         }
     }
     let mut found: BTreeMap<RefId, BadgeView> = BTreeMap::new();
+    let switches = crate::registry::all_switches().await?;
     for (prefix, numbers) in by_prefix {
         let Some(kind) = type_of(prefix) else { continue };
-        if !bundle_is_on(kind.bundle).await? {
+        if !bundle_is_on(kind.bundle, None, &switches) {
             continue;
         }
         // A flag "möglicherweise V4" hides the artifact before its resolver runs (#116).
@@ -155,7 +161,10 @@ pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeVi
         })
         .await?
         {
-            if !numbers.contains(&number) || !rules::may_show(ZONE, kind.class, badge.class) {
+            if !numbers.contains(&number)
+                || !rules::may_show(ZONE, kind.class, badge.class)
+                || (badge.space.is_some() && !bundle_is_on(kind.bundle, badge.space, &switches))
+            {
                 continue;
             }
             let Ok(id) = RefId::new(prefix, number) else { continue };
@@ -191,17 +200,10 @@ pub async fn resolve_one(user_id: u64, id: &RefId) -> laravel::Result<Option<Bad
     Ok(resolve(user_id, std::slice::from_ref(id)).await?.pop())
 }
 
-/// Instance switch of a bundle; the core is always on. Badges have no
-/// space, so only the instance switch counts.
-async fn bundle_is_on(bundle: &str) -> laravel::Result<bool> {
-    if bundle == registry_rules::CORE {
-        return Ok(true);
-    }
-    Ok(registry_rules::is_on(
-        bundle,
-        None,
-        &crate::registry::switches_of(bundle).await?,
-    ))
+/// Switch of a bundle for the instance (`space` `None`) or a space,
+/// dependencies included; the core is always on.
+fn bundle_is_on(bundle: &str, space: Option<u64>, switches: &[registry_rules::Switch]) -> bool {
+    bundle == registry_rules::CORE || registry_rules::is_on(bundle, space, switches, &crate::registry::depends_on)
 }
 
 /// The answer for an ID that is malformed, unknown or hidden: the same

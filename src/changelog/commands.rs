@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 use ulb_core::registry::CORE;
 
-use crate::registry::{Call, Command, CommandFuture, Method};
+use crate::registry::{Call, Command, CommandFuture, Method, ShowsNoPersons};
 
 inventory::submit! {
     Command {
@@ -23,6 +23,13 @@ inventory::submit! {
             "additionalProperties": false,
         }),
         run: list,
+    }
+}
+
+inventory::submit! {
+    ShowsNoPersons {
+        command: "core.changelog.list",
+        reason: "release notes of the build, no persons",
     }
 }
 

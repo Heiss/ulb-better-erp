@@ -1,0 +1,15 @@
+# Proxy of zone N (compose.yaml, okf/ops/docker.md): the browser's WebSocket
+# path /app/... goes to the live server (#277), everything else to the app.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	handle /app/* {
+		reverse_proxy live:6001
+	}
+	handle {
+		reverse_proxy app:8000
+	}
+}

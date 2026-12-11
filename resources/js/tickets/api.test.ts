@@ -9,7 +9,7 @@ describe('ticket writes', () => {
     });
 
     it('builds the command paths', () => {
-        expect(storePath(7)).toBe('/api/spaces/7/tickets');
+        expect(storePath(3)).toBe('/api/ticket-desks/3/tickets');
         expect(deskPath(7)).toBe('/api/spaces/7/tickets/desk');
         expect(entryPath(12)).toBe('/api/tickets/12/entries');
     });

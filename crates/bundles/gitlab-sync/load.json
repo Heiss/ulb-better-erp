@@ -1,0 +1,17 @@
+{
+    "area": "gitlab-sync",
+    "setup": [
+        {
+            "name": "setup.gitlab_sync.team",
+            "path": "/api/org/units",
+            "capture": { "team_unit_id": "/[name=Team 1.1.2]/id" }
+        }
+    ],
+    "steps": [
+        {
+            "name": "api.gitlab_sync.items.index",
+            "weight": 10,
+            "path": "/api/org/units/{team_unit_id}/work-items"
+        }
+    ]
+}

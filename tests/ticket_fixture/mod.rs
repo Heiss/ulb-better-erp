@@ -110,8 +110,23 @@ pub async fn open_desk(app: &Application, f: &Fixture) {
         .assert_ok();
 }
 
+/// The id of the space's desk; an id no desk has when there is none.
+pub async fn desk_id(space: &Space) -> u64 {
+    use app::bundles::tickets::TicketDesk;
+    TicketDesk::query()
+        .filter(TicketDesk::space_id.eq(space.id))
+        .first()
+        .await
+        .unwrap()
+        .map_or(999_999, |desk| desk.id)
+}
+
+pub async fn store_path(space: &Space) -> String {
+    format!("/api/ticket-desks/{}/tickets", desk_id(space).await)
+}
+
 pub async fn request(app: &Application, user: &User, space: &Space, subject: &str) -> TestResponse {
-    app.post(tickets_path(space))
+    app.post(store_path(space).await)
         .acting_as(user)
         .json(json!({ "subject": subject, "body": "Bitte helfen Sie mir." }))
         .await

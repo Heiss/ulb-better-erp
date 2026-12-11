@@ -2,7 +2,9 @@ import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
-import { ActionButton, ActionLink, Field } from '../../ui/controls';
+import AccessibilityLink from '../../shell/AccessibilityLink';
+import { ActionButton, ActionLink, Field, FieldError } from '../../ui/controls';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 interface Props {
     /** Holds the key zones.v3.enter (issue 158); without it only sign-out is offered. */
@@ -17,7 +19,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
             <Head title={t('secondFactor.title')} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-6">
+                <main className={`w-full max-w-sm space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('secondFactor.title')}</h1>
                     {!admitted ? (
                         <p
@@ -39,6 +41,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                                                 label={t('secondFactor.code')}
                                                 labelled
                                                 error={errors.code ?? null}
+                                                errorId="second-factor-error"
                                                 name="code"
                                                 inputMode="numeric"
                                                 autoComplete="one-time-code"
@@ -49,17 +52,13 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                                                 className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900 tracking-widest"
                                             />
                                         </label>
-                                        {errors.code && (
-                                            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                                                {errors.code}
-                                            </p>
-                                        )}
+                                        <FieldError id="second-factor-error" error={errors.code} />
                                         <ActionButton
                                             uiId="second-factor.submit"
                                             label={t('secondFactor.submit')}
                                             type="submit"
                                             disabledReason={processing ? t('ui.busy') : null}
-                                            className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                            className={`${primaryAction} w-full px-4 py-2`}
                                         />
                                     </>
                                 )}
@@ -80,6 +79,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                         method="post"
                         className="text-sm underline"
                     />
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

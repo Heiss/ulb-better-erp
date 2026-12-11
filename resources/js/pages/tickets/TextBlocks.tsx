@@ -6,7 +6,8 @@ import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { send, textOf } from '../../tickets/api';
 import { blocksPath } from '../../tickets/handling';
-import { ActionButton, ActionLink, Field, TextArea } from '../../ui/controls';
+import { ActionButton, ActionLink, Alert, Field, TextArea } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 interface Block {
     id: number;
@@ -89,17 +90,13 @@ function BlockForm({ spaceId, block, limits, onDone }: FormProps) {
                     className={input}
                 />
             </label>
-            {error !== null && (
-                <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                    {error}
-                </p>
-            )}
+            {error !== null && <Alert>{error}</Alert>}
             <ActionButton
                 uiId={`tickets.text-block-save:${key}`}
                 label={block === null ? t('ticketHandling.add') : t('ticketHandling.save')}
                 type="submit"
                 disabledReason={busy ? t('ui.busy') : null}
-                className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                className={`${primaryAction} self-start px-4 py-2`}
             />
         </form>
     );
@@ -133,11 +130,7 @@ export default function TextBlocks({ space, manages, text_blocks, placeholders, 
             <p className="mb-4 text-zinc-700 dark:text-zinc-300">
                 {t('ticketHandling.intro')} <code>{placeholders.join(' ')}</code>
             </p>
-            {error !== null && (
-                <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-300">
-                    {error}
-                </p>
-            )}
+            {error !== null && <Alert>{error}</Alert>}
             {text_blocks.length === 0 ? (
                 <p className="mb-6 text-zinc-700 dark:text-zinc-300">{t('ticketHandling.none')}</p>
             ) : (

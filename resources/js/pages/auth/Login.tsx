@@ -1,8 +1,12 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 
 import { t } from '../../i18n';
+import { DemoAccountList } from '../../shell/DemoSwitch';
+import { demoAccountsOf } from '../../shell/props';
 import ZoneBand from '../../shell/ZoneBand';
-import { ActionAnchor, ActionButton, Field } from '../../ui/controls';
+import AccessibilityLink from '../../shell/AccessibilityLink';
+import { ActionAnchor, ActionButton, Field, FieldError } from '../../ui/controls';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 interface Props {
     localAccounts: boolean;
@@ -11,12 +15,13 @@ interface Props {
 }
 
 export default function Login({ localAccounts, oidc, status }: Props) {
+    const demoAccounts = demoAccountsOf(usePage().props);
     return (
         <>
             <Head title={t('login.title')} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-6">
+                <main className={`w-full max-w-sm space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('login.title')}</h1>
 
                     {status && (
@@ -28,13 +33,20 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                         </p>
                     )}
 
+                    {demoAccounts.length > 0 && (
+                        <section className="space-y-2 rounded-md border border-zinc-300 p-3 dark:border-zinc-600">
+                            <h2 className="text-sm font-medium">{t('demo.quickTitle')}</h2>
+                            <DemoAccountList accounts={demoAccounts} current={null} />
+                        </section>
+                    )}
+
                     {oidc && (
                         // A full page load: the identity provider is another site.
                         <ActionAnchor
                             uiId="login.oidc"
                             label={t('login.oidc')}
                             href="/auth/oidc/redirect"
-                            className="block text-center rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} block text-center px-4 py-2`}
                         >
                             {t('login.oidc')}
                         </ActionAnchor>
@@ -55,6 +67,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                             label={t('login.email')}
                                             labelled
                                             error={errors.email ?? null}
+                                            errorId="login-error"
                                             name="email"
                                             type="email"
                                             autoComplete="username"
@@ -69,6 +82,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                             label={t('login.password')}
                                             labelled
                                             error={errors.password ?? null}
+                                            errorId="login-error"
                                             name="password"
                                             type="password"
                                             autoComplete="current-password"
@@ -76,17 +90,13 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                             className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900"
                                         />
                                     </label>
-                                    {(errors.email ?? errors.password) && (
-                                        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                                            {errors.email ?? errors.password}
-                                        </p>
-                                    )}
+                                    <FieldError id="login-error" error={errors.email ?? errors.password} />
                                     <ActionButton
                                         uiId="login.submit"
                                         label={t('login.submit')}
                                         type="submit"
                                         disabledReason={processing ? t('ui.busy') : null}
-                                        className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                        className={`${primaryAction} w-full px-4 py-2`}
                                     />
                                 </>
                             )}
@@ -94,6 +104,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                     )}
 
                     {!oidc && !localAccounts && <p className="text-sm">{t('login.none')}</p>}
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

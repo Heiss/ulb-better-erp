@@ -40,8 +40,9 @@ and the chat (#30); the owner can override any line.
 * **Ticket.** Lies in one space; requester is an account (portal) or only
   a mail address (mail intake). Artifact ID `TK-<id>` (references), status
   `new` until #50 brings status and deadlines. First entry is the request.
-* **Who sees a ticket.** Its requester, and everyone who sees its space
-  (the team and units above it). Everyone else gets `404`, alike for an
+* **Who sees a ticket.** Its requester (as requester, also when they are
+  on the team), and everyone who sees its space (the team and units above
+  it). Everyone else gets `404`, alike for an
   unknown ticket, on REST, MCP, the page and the badge.
 * **Who writes.** Every signed-in account writes a request to an open desk.
   On a ticket, the requester answers as requester, everyone who sees the
@@ -93,7 +94,7 @@ and the chat (#30); the owner can override any line.
 | `tickets.mine` | `GET /api/tickets` | instance |
 | `tickets.list` | `GET /api/spaces/{space_id}/tickets` | path |
 | `tickets.desk.update` | `PUT /api/spaces/{space_id}/tickets/desk` | path |
-| `tickets.store` | `POST /api/spaces/{space_id}/tickets` | path |
+| `tickets.store` | `POST /api/ticket-desks/{desk_id}/tickets` | object (the desk's space; `404` for a closed or switched-off desk) |
 | `tickets.show` | `GET /api/tickets/{ticket_id}` | object (the ticket's space) |
 | `tickets.entries.store` | `POST /api/tickets/{ticket_id}/entries` | object |
 | `tickets.status.update` | `PUT /api/tickets/{ticket_id}/status` | object |
@@ -110,10 +111,10 @@ and the chat (#30); the owner can override any line.
 | # | Risk | Answer | Test |
 |---|---|---|---|
 | T1 | Reading a ticket of someone else | requester or sight of the space, else `404` like an unknown ticket | `nobody_else_sees_a_ticket` |
-| T2 | Probing which spaces exist through desks | only open desks are listed, by name; a closed desk and a missing space answer alike | `a_closed_desk_takes_no_requests`, `who_manages_the_space_opens_its_desk` |
+| T2 | Probing which spaces exist through desks | desks addressed by their own id; only open desks are listed, by name; a closed, switched-off or unknown desk answers alike `404` | `a_closed_desk_takes_no_requests`, `who_manages_the_space_opens_its_desk`, `the_switch_of_the_space_blocks_the_tickets` |
 | T3 | Opening a desk without the right | `spaces.manage` for the team, `403`; who cannot see the space gets `404` | `who_manages_the_space_opens_its_desk` |
 | T4 | REST and MCP differ | one command each, both doors tested | `rest_and_mcp_answer_alike` |
-| T5 | Switch bypassed | registry switch per instance and space, pages and desk list too | `the_switch_of_the_space_blocks_the_tickets` |
+| T5 | Switch bypassed | registry switch per instance and space; pages, desk list, own requests; badges by `references::resolve` (#265) | `the_switch_of_the_space_blocks_the_tickets` |
 | T6 | Flooding a desk (mass requests) | write limit per account on every write command (#237); 200 characters subject, 20,000 text | `empty_and_too_long_texts_are_refused` |
 | T7 | The requester learns who works in the team (RCH-02) | team authors hidden without sight of the team's persons | `a_requester_writes_to_an_open_desk_and_the_team_answers` |
 | T8 | A badge reveals a hidden ticket | resolver asks the same rule as the commands | `a_ticket_badge_is_shown_only_to_who_sees_the_ticket` |

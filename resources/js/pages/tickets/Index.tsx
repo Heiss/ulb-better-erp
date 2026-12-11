@@ -5,10 +5,11 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { send, storePath, textOf } from '../../tickets/api';
-import { ActionButton, ActionLink, Field, TextArea } from '../../ui/controls';
+import { ActionButton, ActionLink, Alert, Field, TextArea } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 interface Desk {
-    space_id: number;
+    id: number;
     name: string;
 }
 
@@ -43,7 +44,7 @@ export default function Index({ desks, mine, limits }: Props) {
         setBusy(true);
         setError(null);
         try {
-            const ticket = (await send('POST', storePath(desk.space_id), {
+            const ticket = (await send('POST', storePath(desk.id), {
                 subject: textOf(form, 'subject'),
                 body: textOf(form, 'body'),
             })) as { id: number };
@@ -66,11 +67,11 @@ export default function Index({ desks, mine, limits }: Props) {
                 ) : (
                     <ul className="flex flex-wrap gap-2">
                         {desks.map((choice) => (
-                            <li key={choice.space_id}>
+                            <li key={choice.id}>
                                 <ActionButton
-                                    uiId={`tickets.desk:${choice.space_id}`}
+                                    uiId={`tickets.desk:${choice.id}`}
                                     label={t('tickets.chooseDesk', { desk: choice.name })}
-                                    checked={desk?.space_id === choice.space_id}
+                                    checked={desk?.id === choice.id}
                                     onPress={() => setDesk(choice)}
                                     className="rounded-md border border-zinc-400 px-3 py-1 hover:bg-zinc-200 aria-checked:bg-sky-100 dark:hover:bg-zinc-800 dark:aria-checked:bg-sky-900"
                                 >
@@ -112,17 +113,13 @@ export default function Index({ desks, mine, limits }: Props) {
                                 className={input}
                             />
                         </label>
-                        {error !== null && (
-                            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                                {error}
-                            </p>
-                        )}
+                        {error !== null && <Alert>{error}</Alert>}
                         <ActionButton
                             uiId="tickets.send"
                             label={t('tickets.send')}
                             type="submit"
                             disabledReason={busy ? t('ui.busy') : null}
-                            className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} self-start px-4 py-2`}
                         />
                     </form>
                 </section>

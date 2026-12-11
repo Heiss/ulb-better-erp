@@ -18,6 +18,75 @@ export const de = {
         spaces: 'Räume',
         changelog: 'Änderungen',
         changelogNew: 'Neue Einträge',
+        accessibility: 'Barrierefreiheit',
+    },
+    accessibility: {
+        title: 'Erklärung zur Barrierefreiheit',
+        intro: 'Diese Plattform soll für alle Menschen nutzbar sein. Grundlage sind die Barrierefreie-Informationstechnik-Verordnung Nordrhein-Westfalen (BITV NRW), die europäische Norm EN 301 549 V4.1.1 und die Web Content Accessibility Guidelines (WCAG) 2.2, Stufe AA.',
+        statusHeading: 'Stand der Vereinbarkeit',
+        status: 'Die Plattform ist teilweise mit diesen Anforderungen vereinbar. Jede Seite wird bei jeder Änderung automatisch geprüft: Kontraste im hellen und dunklen Design, Bedienung mit der Tastatur, sichtbarer und nicht verdeckter Fokus, Größe der Schaltflächen, Darstellung bei 320 Pixel Breite, vergrößerte Textabstände, erzwungene Farben und reduzierte Bewegung. Eine Prüfung durch Menschen, die mit Hilfsmitteln arbeiten, steht noch aus.',
+        gapsHeading: 'Noch nicht automatisch geprüft',
+        gapsIntro:
+            'Diese Anforderungen der WCAG 2.2 werden bisher nur bei der Durchsicht geprüft oder sind noch offen:',
+        created:
+            'Diese Erklärung wurde am 10.12.2026 erstellt. Sie wird mit jeder Änderung der Prüfungen aktualisiert.',
+        feedbackHeading: 'Barrieren melden',
+        feedback:
+            'Ein Formular, mit dem Sie Barrieren direkt auf der Plattform melden, folgt mit der Ticketfunktion. Bis dahin wenden Sie sich bitte an die Stelle, die Ihnen den Zugang gegeben hat.',
+        enforcementHeading: 'Schlichtung',
+        enforcement:
+            'Wenn Sie auf eine Meldung keine zufriedenstellende Antwort erhalten, können Sie sich an die Ombudsstelle für barrierefreie Informationstechnik des Landes Nordrhein-Westfalen wenden.',
+        ombudsman: 'Ombudsstelle für barrierefreie Informationstechnik NRW',
+        home: 'Zur Startseite',
+        // One entry per WCAG 2.2 criterion that okf/design/wcag.md marks [U] or with an open issue;
+        // standards.test.ts (DS-A11Y-09) fails when the two differ.
+        gaps: {
+            c1_3_3: {
+                title: '1.3.3 Sensorische Eigenschaften',
+                note: 'Texte nennen einen Ort („links“) nur zusammen mit dem Namen des Elements; das wird bei der Durchsicht geprüft.',
+            },
+            c1_4_5: {
+                title: '1.4.5 Bilder von Text',
+                note: 'Die Plattform zeigt derzeit keine Bilder; Texte als Bild werden bei der Durchsicht ausgeschlossen.',
+            },
+            c1_4_13: {
+                title: '1.4.13 Eingeblendete Inhalte bei Hover oder Fokus',
+                note: 'Kurzinfos öffnen sich erst auf Druck, nicht beim Überfahren; eine automatische Prüfung folgt mit den ersten Hinweisfenstern.',
+            },
+            c2_2_1: {
+                title: '2.2.1 Zeitbegrenzungen anpassbar',
+                note: 'Eine Anmeldung läuft nach einer Zeit ab; vor dem Ablauf gibt es noch keine Warnung. Eingaben bleiben bei einem Fehler erhalten.',
+            },
+            c2_2_2: {
+                title: '2.2.2 Pausieren, beenden, ausblenden',
+                note: 'Es gibt keine sich selbst bewegenden Inhalte; neue Chatnachrichten sind der Inhalt des Chats. Geprüft bei der Durchsicht.',
+            },
+            c3_1_2: {
+                title: '3.1.2 Sprache von Teilen',
+                note: 'Fremdsprachige Abschnitte in Inhalten der Nutzenden lassen sich noch nicht auszeichnen; das kommt mit dem Wiki.',
+            },
+            c3_2_1: {
+                title: '3.2.1 Bei Fokus',
+                note: 'Kein Element wechselt die Seite, wenn es den Fokus erhält; geprüft bei der Durchsicht.',
+            },
+            c3_2_2: {
+                title: '3.2.2 Bei Eingabe',
+                note: 'Formulare werden nur mit einer Schaltfläche abgeschickt; geprüft bei der Durchsicht.',
+            },
+            c3_3_4: {
+                title: '3.3.4 Fehlervermeidung (rechtlich, finanziell, Daten)',
+                note: 'Es gibt keine rechtlichen oder finanziellen Vorgänge; Buchungen von Kapazität erhalten ein Rückgängig mit ihrer Funktion.',
+            },
+            c3_3_7: {
+                title: '3.3.7 Redundante Einträge',
+                note: 'Dass bereits eingegebene Angaben nicht erneut verlangt werden, wird noch nicht automatisch geprüft.',
+            },
+        },
+    },
+    demo: {
+        switchTitle: 'Demo: Ansicht als',
+        switchTo: 'Wechseln zu {name}',
+        quickTitle: 'Demo-Konten',
     },
     changelog: {
         title: 'Änderungen',
@@ -38,11 +107,26 @@ export const de = {
         collapse: 'Chat einklappen',
         expand: 'Chat ausklappen',
         empty: 'Noch keine Nachrichten.',
+        noSpace: 'Sie sehen noch keinen Raum. Der Chat gehört immer zu einem Raum.',
+        loading: 'Lädt …',
+        loadFailed: 'Der Chat konnte nicht geladen werden.',
+        message: 'Nachricht',
+        reply: 'Antwort im Thread {artifact}',
+        send: 'Senden',
+        thread: 'Thread {artifact}',
+        threadCount: '{count} Nachrichten',
+        threadOne: '1 Nachricht',
+        older: 'Ältere Nachrichten laden',
+        off: 'Der Chat ist in diesem Raum ausgeschaltet.',
+        someone: 'Jemand aus dem Team',
+        pageTitle: 'Chat – {space}',
+        pageIntro:
+            'Der Chat dieses Raums steht rechts in der Chat-Spalte. Threads zu Artefakten erscheinen dort als Blöcke, die Sie aufklappen.',
     },
     home: {
         title: 'Start',
         welcome: 'Willkommen',
-        intro: 'In der Navigation finden Sie die Suche und alles, was Ihnen zugewiesen ist. Rechts ist der Chat.',
+        intro: 'Oben ist die Suche, links finden Sie alles, was Ihnen zugewiesen ist. Rechts ist der Chat.',
     },
     assigned: {
         title: 'Mir zugewiesen',
@@ -90,6 +174,36 @@ export const de = {
         files: 'Dateien',
         chat: 'Chat',
     },
+    files: {
+        title: 'Dateien – {space}',
+        list: 'Dateien',
+        empty: 'Noch keine Dateien.',
+        sortBy: 'Sortieren nach',
+        sort: {
+            name: 'Name',
+            newest: 'Neueste zuerst',
+            largest: 'Größte zuerst',
+        },
+        origin: {
+            upload: 'Hochgeladen',
+            workItem: 'Arbeitspaket',
+            wiki: 'Wiki',
+            chat: 'Chat',
+            ticket: 'Ticket',
+        },
+        download: '{name} herunterladen',
+        details: 'Details zu {name}',
+        size: 'Größe',
+        type: 'Typ',
+        uploadedBy: 'Hochgeladen von',
+        uploadedAt: 'Hochgeladen am',
+        unknownUser: 'gelöschtes Konto',
+        somePerson: 'eine Person',
+        upload: 'Datei hochladen',
+        choose: 'Datei wählen (höchstens {max})',
+        submit: 'Hochladen',
+        noRight: 'Zum Hochladen fehlt Ihnen das Recht „files.upload“ für dieses Team.',
+    },
     ui: {
         busy: 'Wird gesendet …',
     },
@@ -120,6 +234,24 @@ export const de = {
         hiddenForReviewer: 'Inhalt für Sie nicht sichtbar',
         delete: '{ref} löschen',
         lower: '{ref} auf {class} senken',
+    },
+    ticketRouting: {
+        title: 'Verteilung',
+        holder: 'Bearbeitung',
+        free: 'Noch niemand bearbeitet dieses Ticket.',
+        mine: 'Sie bearbeiten dieses Ticket.',
+        hidden: 'Jemand aus dem Team bearbeitet dieses Ticket.',
+        heldBy: '{name} bearbeitet dieses Ticket.',
+        take: 'Ticket übernehmen',
+        release: 'Ticket zurückgeben',
+        routeTo: 'An {space} weiterleiten',
+        routed: 'Das Ticket liegt jetzt bei {space}.',
+        targets: 'Weiterleiten an ein Team',
+        suggestions: 'Vorschläge',
+        suggestionSpace: 'Team: {space}',
+        suggestionPerson: 'Person: {name}',
+        pull: 'Nächstes Ticket ziehen',
+        failed: 'Das hat nicht geklappt: {message}',
     },
     tickets: {
         portalTitle: 'Anfragen',

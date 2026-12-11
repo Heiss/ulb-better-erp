@@ -92,6 +92,59 @@ check, #118).
 | I12 | Client IP behind a reverse proxy is the proxy's | `TRUSTED_PROXIES` names exactly the proxy (single addresses, #160); Compose sets it to the proxy's fixed address | `tests/proxies.rs` |
 | I13 | Two parallel first sign-ins of one subject | Unique `(provider, provider_id)` and `email`; the second fails with an error, no duplicate | - |
 
+# Production checks and security headers (#267)
+
+* **[V]** `APP_DEBUG=true` stops the start unless `APP_ENV` is `local`
+  or `testing` (#267): the framework's debug page shows backtraces and
+  source paths. Rule: `src/config/production.rs`; boot test
+  `debug_in_production_stops_the_start` in `tests/security_headers.rs`.
+  Same pattern as the Secure cookie check of #204 ([Docker](/ops/docker.md)).
+* **[V]** Every response carries security headers (#267): the framework's
+  `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff`,
+  plus ours from `src/http/middleware/headers.rs` (global middleware,
+  first of all): `Referrer-Policy: same-origin`, a `Permissions-Policy`
+  denying camera, microphone, geolocation, payment and USB, and a
+  `Content-Security-Policy` with `frame-ancestors 'self'; base-uri 'self';
+  object-src 'none'`; `Strict-Transport-Security: max-age=31536000` only
+  with an https `APP_URL` (no `includeSubDomains`: other hosts of the
+  domain are not ours). A header the response already set wins.
+* **[V]** Strict Content-Security-Policy (#272, `src/http/csp.rs`): built
+  assets (production, CI, E2E) get `default-src`, `script-src`,
+  `style-src`, `font-src`, `connect-src` and `form-action` `'self'`,
+  `img-src 'self' data:`, the three directives above and
+  `report-uri /csp-reports`; no `unsafe-inline` or `unsafe-eval`.
+  `connect-src 'self'` covers the live server: the browser opens its
+  socket on the page's own origin and the proxy hands `/app/…` to it
+  (#277); CSP level 3 lets `'self'` match `ws:`/`wss:` of that origin.
+  `form-action
+  'self'` keeps OIDC working: its sign-in is a link, not a form. While the
+  Vite dev server runs (`public/hot` exists and `APP_ENV=local`) only the three script-free
+  directives stay, for its scripts and React Refresh's inline preamble.
+  `POST /csp-reports` (global middleware after the zone network check,
+  ahead of session, request token and second factor, so no route file
+  changes) logs a report (target `csp`, one line, at most 2,000
+  characters), without a session token, 16 KiB at most, 120 per address and
+  minute (one NAT address serves a building); in zone V3 it is reached
+  before the second factor, like the sign-in assets. No `report-to`: Chromium then ignores `report-uri` and batches
+  through the Reporting API, which headless Chromium did not deliver. Inertia's
+  progress bar would inject an inline `<style>`: `includeCSS: false`,
+  its rules are in `resources/css/app.css`. Inertia's error dialog also
+  injects a `<style>` that cannot be turned off: its rules are in `app.css`
+  as well, and the blocked copy is reported.
+* **[V]** Every Playwright test fails on a CSP violation in the browser
+  console (auto fixture `cspGuard` in `e2e/tests/fixtures.ts`), so the page
+  walk, the keyboard walk and every later spec run under the production
+  policy; `e2e/tests/csp.spec.ts` shows that the guard sees a blocked
+  inline script.
+
+## Checks
+
+| Rule | Check |
+|---|---|
+| Headers on every response | `every_response_carries_the_security_headers` walks fixed pages, errors, the static files, `/mcp`, every registered command over REST and every registered view prefix; `an_https_application_also_sends_hsts` |
+| `/up` is the one exception | The framework answers it before any middleware; the same test pins it as a page without form or script |
+| No debug page in production | `debug_in_production_stops_the_start`, unit test `debug_runs_only_in_development` |
+
 # Zone V3
 
 The V3 zone uses the same sign-in. Its IP range check and its second factor

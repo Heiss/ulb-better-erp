@@ -2,12 +2,15 @@ import { router } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { t } from '../../i18n';
+import { command } from '../../http/command';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { entryPath, send } from '../../tickets/api';
 import { insertText, notePath, renderPath } from '../../tickets/handling';
+import RoutingPanel from '../../tickets/RoutingPanel';
 import TeamTools, { statusLabel, type Deadline } from '../../tickets/TeamTools';
-import { ActionButton, TextArea } from '../../ui/controls';
+import { ActionButton, Alert, TextArea } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 interface Entry {
     id: number;
@@ -26,8 +29,8 @@ interface Props {
         subject: string;
         status: string;
         desk: string | null;
-        requester: { name: string | null; email: string | null };
         role: 'team' | 'requester';
+        requester: { name: string | null; email: string | null };
         deadline?: Deadline | null;
         overdue?: boolean;
         entries: Entry[];
@@ -69,14 +72,8 @@ export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
     async function insert(blockId: number) {
         setError(null);
         try {
-            const response = await fetch(renderPath(ticket.id, blockId), {
-                headers: { accept: 'application/json' },
-                credentials: 'same-origin',
-            });
-            const answer = (await response.json()) as { text?: string; message?: string };
-            if (!response.ok || typeof answer.text !== 'string')
-                throw new Error(answer.message ?? `HTTP ${response.status}`);
-            setText((current) => insertText(current, answer.text as string));
+            const answer = (await command('GET', renderPath(ticket.id, blockId))) as { text: string };
+            setText((current) => insertText(current, answer.text));
         } catch (failure) {
             setError(t('tickets.failed', { message: (failure as Error).message }));
         }
@@ -94,6 +91,7 @@ export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
                     {t('tickets.status')}: {statusLabel(ticket.status)}
                 </span>
             </p>
+            {team && <RoutingPanel ticketId={ticket.id} />}
             {team && (
                 <TeamTools
                     ticketId={ticket.id}
@@ -170,17 +168,13 @@ export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
                         className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-900"
                     />
                 </label>
-                {error !== null && (
-                    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                        {error}
-                    </p>
-                )}
+                {error !== null && <Alert>{error}</Alert>}
                 <ActionButton
                     uiId="tickets.send-reply"
                     label={asNote ? t('ticketHandling.sendNote') : t('tickets.sendReply')}
                     type="submit"
                     disabledReason={busy ? t('ui.busy') : null}
-                    className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                    className={`${primaryAction} self-start px-4 py-2`}
                 />
             </form>
         </Page>

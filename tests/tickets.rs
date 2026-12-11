@@ -115,8 +115,23 @@ async fn open_desk(app: &Application, f: &Fixture) {
         .assert_ok();
 }
 
+/// The id of the space's desk; an id no desk has when there is none.
+async fn desk_id(space: &Space) -> u64 {
+    use app::bundles::tickets::TicketDesk;
+    TicketDesk::query()
+        .filter(TicketDesk::space_id.eq(space.id))
+        .first()
+        .await
+        .unwrap()
+        .map_or(999_999, |desk| desk.id)
+}
+
+async fn store_path(space: &Space) -> String {
+    format!("/api/ticket-desks/{}/tickets", desk_id(space).await)
+}
+
 async fn request(app: &Application, user: &User, space: &Space, subject: &str) -> TestResponse {
-    app.post(tickets_path(space))
+    app.post(store_path(space).await)
         .acting_as(user)
         .json(json!({ "subject": subject, "body": "Bitte helfen Sie mir." }))
         .await
@@ -155,21 +170,22 @@ async fn who_manages_the_space_opens_its_desk(app: Application) -> laravel::Resu
         .json(json!({ "name": "  IT-\nService ", "open": true }))
         .await
         .assert_ok()
-        .assert_json(json!({ "space_id": f.space.id, "name": "IT- Service", "open": true }));
+        .assert_json_fragment(json!({ "space_id": f.space.id, "name": "IT- Service", "open": true }));
     let desks = app
         .get("/api/ticket-desks")
         .acting_as(&f.requester)
         .await
         .assert_ok()
         .json();
-    assert_eq!(desks, json!([{ "space_id": f.space.id, "name": "IT- Service" }]));
+    // The desk's id and name, never its space (T2).
+    assert_eq!(desks, json!([{ "id": desk_id(&f.space).await, "name": "IT- Service" }]));
     // Closing keeps the row and hides the desk; a second save updates it.
     app.put(desk_path(&f.space))
         .acting_as(&f.manager)
         .json(json!({ "name": "IT-Service", "open": false }))
         .await
         .assert_ok()
-        .assert_json(json!({ "space_id": f.space.id, "name": "IT-Service", "open": false }));
+        .assert_json_fragment(json!({ "space_id": f.space.id, "name": "IT-Service", "open": false }));
     let desks = app
         .get("/api/ticket-desks")
         .acting_as(&f.requester)
@@ -232,7 +248,7 @@ async fn a_requester_writes_to_an_open_desk_and_the_team_answers(app: Applicatio
     assert_eq!(queue["tickets"][0]["requester"]["name"], "Rita");
     assert_eq!(
         queue["desk"],
-        json!({ "space_id": f.space.id, "name": "IT-Service", "open": true })
+        json!({ "id": desk_id(&f.space).await, "space_id": f.space.id, "name": "IT-Service", "open": true })
     );
     assert_eq!(queue["more"], false);
 
@@ -283,6 +299,28 @@ async fn a_requester_writes_to_an_open_desk_and_the_team_answers(app: Applicatio
     assert_eq!(mine["tickets"][0]["id"], id);
     assert_eq!(mine["tickets"][0]["desk"], "IT-Service");
     app.assert_database_count("ticket_entries", 3).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_team_member_asking_their_own_desk_stays_the_requester(app: Application) -> laravel::Result<()> {
+    let f = fixture().await?;
+    open_desk(&app, &f).await;
+    let id = ticket_id(&app, &f.member, &f.space, "Eigenes Anliegen").await;
+    app.post(format!("/api/tickets/{id}/entries"))
+        .acting_as(&f.member)
+        .json(json!({ "body": "Noch ein Detail" }))
+        .await
+        .assert_created()
+        .assert_json_fragment(json!({ "side": "requester" }));
+    let view = app
+        .get(format!("/api/tickets/{id}"))
+        .acting_as(&f.manager)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(view["role"], "team");
+    assert_eq!(view["entries"][1]["side"], "requester");
     Ok(())
 }
 
@@ -344,13 +382,13 @@ async fn a_closed_desk_takes_no_requests(app: Application) -> laravel::Result<()
 async fn empty_and_too_long_texts_are_refused(app: Application) -> laravel::Result<()> {
     let f = fixture().await?;
     open_desk(&app, &f).await;
-    app.post(tickets_path(&f.space))
+    app.post(store_path(&f.space).await)
         .acting_as(&f.requester)
         .json(json!({ "subject": " ", "body": "Text" }))
         .await
         .assert_unprocessable()
         .assert_see("Der Betreff ist leer.");
-    app.post(tickets_path(&f.space))
+    app.post(store_path(&f.space).await)
         .acting_as(&f.requester)
         .json(json!({ "subject": "Betreff", "body": "x".repeat(20_001) }))
         .await
@@ -374,12 +412,26 @@ async fn the_switch_of_the_space_blocks_the_tickets(app: Application) -> laravel
     open_desk(&app, &f).await;
     let id = ticket_id(&app, &f.requester, &f.space, "Vorher").await;
     set_switch(app::bundles::tickets::KEY, f.space.id, false).await?;
+    // Its desk answers like a closed one, so the refusal tells nothing about the space (T2).
     request(&app, &f.requester, &f.space, "Nachher")
         .await
-        .assert_forbidden()
-        .assert_see("bundle `tickets` is switched off");
+        .assert_not_found();
+    let mine = app.get("/api/tickets").acting_as(&f.requester).await.assert_ok().json();
+    assert_eq!(mine["tickets"], json!([]));
+    let badge = app
+        .get(format!("/api/references?ids=TK-{id}"))
+        .acting_as(&f.requester)
+        .await
+        .assert_ok()
+        .json();
+    assert!(!badge.to_string().contains("Vorher"), "{badge}");
+    // A requester outside the team does not see the space: the refusal is the 404 of an unknown space (#276).
     app.get(format!("/api/tickets/{id}"))
         .acting_as(&f.requester)
+        .await
+        .assert_not_found();
+    app.get(format!("/api/tickets/{id}"))
+        .acting_as(&f.member)
         .await
         .assert_forbidden();
     app.get(format!("/tickets/{id}"))
@@ -421,7 +473,7 @@ async fn rest_and_mcp_answer_alike(app: Application) -> laravel::Result<()> {
         &app,
         &f.requester,
         store,
-        &json!({ "space_id": f.space.id, "subject": "über REST", "body": "Text" }),
+        &json!({ "desk_id": desk_id(&f.space).await, "subject": "über REST", "body": "Text" }),
     )
     .await;
     assert_eq!(status, 201, "{by_rest}");
@@ -429,7 +481,7 @@ async fn rest_and_mcp_answer_alike(app: Application) -> laravel::Result<()> {
         &app,
         &f.requester,
         store,
-        &json!({ "space_id": f.space.id, "subject": "über MCP", "body": "Text" }),
+        &json!({ "desk_id": desk_id(&f.space).await, "subject": "über MCP", "body": "Text" }),
     )
     .await;
     assert_eq!(status, 201, "{by_mcp}");
@@ -538,7 +590,10 @@ async fn the_pages_show_portal_queue_and_ticket(app: Application) -> laravel::Re
         .assert_ok()
         .assert_inertia()
         .component("tickets/Index")
-        .equals("desks", json!([{ "space_id": f.space.id, "name": "IT-Service" }]))
+        .equals(
+            "desks",
+            json!([{ "id": desk_id(&f.space).await, "name": "IT-Service" }]),
+        )
         .equals("mine.tickets.0.subject", "Drucker streikt");
     app.get(format!("/tickets/spaces/{}", f.space.id))
         .acting_as(&f.manager)
@@ -547,7 +602,8 @@ async fn the_pages_show_portal_queue_and_ticket(app: Application) -> laravel::Re
         .assert_inertia()
         .component("tickets/Queue")
         .equals("space.name", "Service")
-        .equals("desk", json!({ "name": "IT-Service", "open": true }))
+        .equals("desk.name", "IT-Service")
+        .equals("desk.open", true)
         .equals("manages", true)
         .equals("page.tickets.0.id", id);
     app.get(format!("/tickets/spaces/{}", f.space.id))

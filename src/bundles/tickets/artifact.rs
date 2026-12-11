@@ -31,6 +31,8 @@ fn resolve(lookup: Lookup) -> ResolveFuture {
                         summary: format!("Ticket, Status {}", ticket.status),
                         url: format!("/tickets/{}", ticket.id),
                         class: InformationClass::V2,
+                        // A switched-off space shows none of its tickets, also as a badge (T5, #265).
+                        space: Some(ticket.space_id),
                     },
                 ));
             }

@@ -1,15 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Page } from '@playwright/test';
 
+import { fill } from '../driver/bridge';
 import { account } from './account';
 import { cli } from './cli';
+import { deskName, OWN_SPACE } from './desks';
 import { expect, test } from './fixtures';
 
 // Acceptance criteria of issue #49 a user can see: the team opens the desk of its space, a requester
 // writes a request in the portal and reads the answer, the team sees the ticket in its queue and answers
 // only in the platform. Rights, switch and REST/MCP parity are tested in tests/tickets.rs.
 
-const own = 'Raum Team 1.1.1';
+const own = OWN_SPACE;
 
 test.beforeAll(() => {
     cli(['org:join', account().email, 'Team 1.1.1', '--manages']);
@@ -33,11 +35,11 @@ async function openDesk(page: Page): Promise<number> {
     const spaceId = await ownSpace(page);
     await page.goto(`/tickets/spaces/${spaceId}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Tickets – ${own}`);
-    await page.getByRole('textbox', { name: 'Name für Anfragende' }).fill('IT-Service');
+    await page.getByRole('textbox', { name: 'Name für Anfragende' }).fill(deskName(own));
     const open = page.getByRole('switch', { name: 'Nimmt Anfragen an' });
     if ((await open.getAttribute('aria-checked')) !== 'true') await open.click();
     await page.getByRole('button', { name: 'Anlaufstelle speichern' }).click();
-    await expect(page.getByText('Die Anlaufstelle „IT-Service“ nimmt Anfragen an.')).toBeVisible();
+    await expect(page.getByText(`Die Anlaufstelle „${deskName(own)}“ nimmt Anfragen an.`)).toBeVisible();
     return spaceId;
 }
 
@@ -71,7 +73,7 @@ test('a request written in the portal reaches the team, who answers in the ticke
     await expect(page.getByRole('list', { name: 'Meine Anfragen' }).getByText(subject)).toBeVisible();
 });
 
-test('an empty answer is refused with a message', async ({ page }) => {
+test('an empty request is refused with a message', async ({ page }) => {
     await openDesk(page);
     await page.goto('/tickets');
     await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
@@ -82,9 +84,24 @@ test('an empty answer is refused with a message', async ({ page }) => {
     await expect(page.getByRole('alert')).toContainText('Der Text ist leer.');
 });
 
+test('the AI bridge fills the text areas of a request', async ({ page }) => {
+    await openDesk(page);
+    await page.goto('/tickets');
+    await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
+    expect((await fill(page, 'tickets.body', 'Über die Brücke')).ok).toBe(true);
+    await expect(page.getByRole('textbox', { name: 'Ihr Anliegen' })).toHaveValue('Über die Brücke');
+});
+
 test('portal, queue and ticket pass axe', async ({ page }) => {
     const spaceId = await openDesk(page);
-    for (const path of ['/tickets', `/tickets/spaces/${spaceId}`]) {
+    await page.goto('/tickets');
+    await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
+    await page.getByRole('textbox', { name: 'Betreff' }).fill(unique('Axe'));
+    await page.getByRole('textbox', { name: 'Ihr Anliegen' }).fill('Prüfung der Seite.');
+    await page.getByRole('button', { name: 'Anfrage senden' }).click();
+    await expect(page.getByText('Prüfung der Seite.')).toBeVisible();
+    const ticket = new URL(page.url()).pathname;
+    for (const path of ['/tickets', `/tickets/spaces/${spaceId}`, ticket]) {
         await page.goto(path);
         const results = await new AxeBuilder({ page }).analyze();
         expect(results.violations, path).toEqual([]);

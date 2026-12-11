@@ -86,7 +86,7 @@ async fn tools(user: &User) -> laravel::Result<Vec<Tool>> {
             name: command.name.to_owned(),
             description: command.description.to_owned(),
             input_schema: (command.input_schema)(),
-            listed: rules::is_on(command.bundle, None, &switches) && may_run(user, command),
+            listed: rules::is_on(command.bundle, None, &switches, &super::depends_on) && may_run(user, command),
         })
         .collect())
 }

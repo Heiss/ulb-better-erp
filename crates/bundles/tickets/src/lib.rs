@@ -3,5 +3,6 @@
 //! mail (`okf/architecture/tickets.md`).
 
 pub mod handling;
+pub mod routing;
 pub mod rules;
 pub mod text_blocks;

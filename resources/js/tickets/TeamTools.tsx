@@ -2,7 +2,8 @@ import { router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { t } from '../i18n';
-import { ActionButton, Field } from '../ui/controls';
+import { ActionButton, Alert, Field } from '../ui/controls';
+import { primaryAction } from '../ui/surfaces';
 import { send } from './api';
 import { deadlinePath, fromLocalInput, isStatus, statusPath, toLocalInput, type Status } from './handling';
 
@@ -105,7 +106,7 @@ export default function TeamTools({ ticketId, status, statuses, deadline, overdu
                     label={t('ticketHandling.deadlineSave')}
                     type="submit"
                     disabledReason={reason}
-                    className="rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                    className={`${primaryAction} px-4 py-2`}
                 />
                 {deadline?.source === 'manual' && (
                     <ActionButton
@@ -117,11 +118,7 @@ export default function TeamTools({ ticketId, status, statuses, deadline, overdu
                     />
                 )}
             </form>
-            {error !== null && (
-                <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                    {error}
-                </p>
-            )}
+            {error !== null && <Alert>{error}</Alert>}
         </section>
     );
 }

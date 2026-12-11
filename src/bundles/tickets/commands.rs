@@ -54,11 +54,11 @@ fn store_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "space_id": id_property(),
+            "desk_id": id_property(),
             "subject": { "type": "string", "minLength": 1, "maxLength": MAX_SUBJECT_CHARS },
             "body": { "type": "string", "minLength": 1, "maxLength": MAX_BODY_CHARS },
         },
-        "required": ["space_id", "subject", "body"],
+        "required": ["desk_id", "subject", "body"],
         "additionalProperties": false,
     })
 }
@@ -87,7 +87,7 @@ fn entry_schema() -> Value {
 inventory::submit! {
     Command {
         bundle: KEY, name: "tickets.desks.list", method: Method::Get, path: "/api/ticket-desks", status: 200,
-        description: "The open desks every signed-in account can write a request to: space id and name, sorted \
+        description: "The open desks every signed-in account can write a request to: desk id and name, sorted \
             by name.",
         input_schema: desks_schema, run: list_desks,
     }
@@ -126,13 +126,14 @@ inventory::submit! { CommandSpace { command: "tickets.desk.update", space: Space
 
 inventory::submit! {
     Command {
-        bundle: KEY, name: "tickets.store", method: Method::Post, path: "/api/spaces/{space_id}/tickets", status: 201,
-        description: "Writes a request to the space's open desk: a new ticket with the caller as requester. \
-            Every signed-in account may write; 404 for a closed desk.",
+        bundle: KEY, name: "tickets.store", method: Method::Post, path: "/api/ticket-desks/{desk_id}/tickets",
+        status: 201,
+        description: "Writes a request to an open desk (`tickets.desks.list`): a new ticket with the caller as \
+            requester. Every signed-in account may write; 404 for a closed or unknown desk.",
         input_schema: store_schema, run: store,
     }
 }
-inventory::submit! { CommandSpace { command: "tickets.store", space: SpaceOf::Path } }
+inventory::submit! { CommandSpace { command: "tickets.store", space: SpaceOf::Object(desk_space) } }
 
 inventory::submit! {
     Command {
@@ -154,6 +155,16 @@ inventory::submit! {
     }
 }
 inventory::submit! { CommandSpace { command: "tickets.entries.store", space: SpaceOf::Object(ticket_space) } }
+
+/// The space of the addressed desk if it is open and the bundle is on in
+/// its space; `404` alike for an unknown, closed or switched-off desk, so
+/// nobody learns which spaces exist (T2).
+fn desk_space(call: &Call) -> SpaceFuture<'_> {
+    Box::pin(async move {
+        let desk = super::open_desk_by_id(call.id("desk_id")?).await?;
+        Ok(Some(desk.space_id))
+    })
+}
 
 /// The space of the addressed ticket; `404` for an unknown ticket and one
 /// the caller may not see, before the switch check.
@@ -187,7 +198,7 @@ struct DeskInput {
 
 #[derive(Deserialize)]
 struct StoreInput {
-    space_id: u64,
+    desk_id: u64,
     subject: Option<String>,
     body: Option<String>,
 }
@@ -204,7 +215,7 @@ struct EntryInput {
 }
 
 fn desk_view(desk: &TicketDesk) -> Value {
-    json!({ "space_id": desk.space_id, "name": desk.name, "open": desk.open })
+    json!({ "id": desk.id, "space_id": desk.space_id, "name": desk.name, "open": desk.open })
 }
 
 fn list_desks(_call: Call) -> CommandFuture {
@@ -213,7 +224,7 @@ fn list_desks(_call: Call) -> CommandFuture {
         Ok(json!(
             desks
                 .iter()
-                .map(|desk| json!({ "space_id": desk.space_id, "name": desk.name }))
+                .map(|desk| json!({ "id": desk.id, "name": desk.name }))
                 .collect::<Vec<_>>()
         ))
     })
@@ -276,8 +287,9 @@ fn update_desk(call: Call) -> CommandFuture {
 fn store(call: Call) -> CommandFuture {
     Box::pin(async move {
         let input: StoreInput = call.input()?;
+        let desk = super::open_desk_by_id(input.desk_id).await?;
         let ticket = super::open_ticket(
-            input.space_id,
+            desk.space_id,
             Requester::Account(call.user.id),
             input.subject.as_deref().unwrap_or_default(),
             input.body.as_deref().unwrap_or_default(),

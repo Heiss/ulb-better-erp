@@ -9,6 +9,7 @@ import { type Browser, type Page } from '@playwright/test';
 
 import { account } from './account';
 import { cli } from './cli';
+import { deskName, OWN_SPACE } from './desks';
 import { expect, test } from './fixtures';
 
 // Acceptance criteria of issue #50 a user can see: the team keeps text blocks with placeholders and
@@ -16,7 +17,7 @@ import { expect, test } from './fixtures';
 // sets the status and a deadline by hand. Rights, the SLA's deadline and REST/MCP parity are tested in
 // tests/tickets_handling.rs.
 
-const own = 'Raum Team 1.1.1';
+const own = OWN_SPACE;
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
 const auth = resolve(here, '../.auth');
@@ -56,24 +57,24 @@ async function requester(browser: Browser, baseURL: string | undefined): Promise
     return page;
 }
 
-/** The id of the own space, its desk open as `IT-Service`. */
+/** The id of the own space, its desk open under deskName(). */
 async function openDesk(page: Page): Promise<number> {
     const spaces = (await (await page.request.get('/api/spaces')).json()) as { id: number; name: string }[];
     const space = spaces.find((entry) => entry.name === own);
     expect(space, JSON.stringify(spaces)).toBeDefined();
     const token = (await page.context().cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN');
     const response = await page.request.put(`/api/spaces/${space!.id}/tickets/desk`, {
-        data: { name: 'IT-Service', open: true },
+        data: { name: deskName(own), open: true },
         headers: token ? { 'x-xsrf-token': decodeURIComponent(token.value) } : {},
     });
     expect(response.ok(), await response.text()).toBe(true);
     return space!.id;
 }
 
-/** Writes a request to IT-Service in the portal of `page`; returns the ticket's path. */
+/** Writes a request to the own desk in the portal of `page`; returns the ticket's path. */
 async function writeRequest(page: Page, subject: string): Promise<string> {
     await page.goto('/tickets');
-    await page.getByRole('switch', { name: 'Anfrage an IT-Service schreiben' }).click();
+    await page.getByRole('switch', { name: `Anfrage an ${deskName(own)} schreiben` }).click();
     await page.getByRole('textbox', { name: 'Betreff' }).fill(subject);
     await page.getByRole('textbox', { name: 'Ihr Anliegen' }).fill('Der Scanner im Lesesaal scannt nicht.');
     await page.getByRole('button', { name: 'Anfrage senden' }).click();
@@ -107,9 +108,9 @@ test('the team answers with a text block, writes a note and sets status and dead
     await page.goto(ticketPath);
     await page.getByRole('button', { name: `Textbaustein „${title}“ einfügen` }).click();
     const answer = page.getByRole('textbox', { name: 'Antwort' });
-    await expect(answer).toHaveValue(`Hallo Rita Anfrage, IT-Service hat ${ref} erhalten.`);
+    await expect(answer).toHaveValue(`Hallo Rita Anfrage, ${deskName(own)} hat ${ref} erhalten.`);
     await page.getByRole('button', { name: 'Antwort senden' }).click();
-    await expect(page.getByText(`IT-Service hat ${ref} erhalten.`)).toBeVisible();
+    await expect(page.getByText(`${deskName(own)} hat ${ref} erhalten.`)).toBeVisible();
     const note = unique('Nur intern: Gerät ist alt');
     await page.getByRole('switch', { name: 'Als interne Notiz schreiben' }).click();
     await page.getByRole('textbox', { name: 'Interne Notiz' }).fill(note);
@@ -133,7 +134,7 @@ test('the team answers with a text block, writes a note and sets status and dead
 
     // The requester reads the answer and the status, never the note or the deadline.
     await rita.goto(ticketPath);
-    await expect(rita.getByText(`IT-Service hat ${ref} erhalten.`)).toBeVisible();
+    await expect(rita.getByText(`${deskName(own)} hat ${ref} erhalten.`)).toBeVisible();
     await expect(rita.getByText('Status: wartet')).toBeVisible();
     await expect(rita.getByText(note)).toHaveCount(0);
     await expect(rita.getByText(/Frist/)).toHaveCount(0);
