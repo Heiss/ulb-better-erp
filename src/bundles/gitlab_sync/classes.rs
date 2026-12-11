@@ -2,7 +2,9 @@
 
 use ulb_core::{Classified, InformationClass};
 
-use super::models::{GitLabGroupLink, GitLabPullCursor, WorkItem};
+use super::models::{
+    GitLabEnvironment, GitLabGroupLink, GitLabMergeRequest, GitLabPullCursor, GitLabRefresh, WorkItem,
+};
 
 /// Which unit works in which GitLab group: the organisation chart and
 /// GitLab's group names, intranet [D].
@@ -21,6 +23,22 @@ impl Classified for GitLabPullCursor {
     const CLASS: InformationClass = InformationClass::V2;
 }
 
+/// Merge requests and pipelines of the teams' work, as GitLab shows them:
+/// intranet like the work items [D].
+impl Classified for GitLabMergeRequest {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// Names, states and addresses of the teams' environments: intranet [D].
+impl Classified for GitLabEnvironment {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// Refresh times: intranet like what they refer to.
+impl Classified for GitLabRefresh {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -34,5 +52,12 @@ mod tests {
     fn work_items_and_the_cursor_are_intranet() {
         assert_eq!(WorkItem::CLASS, InformationClass::V2);
         assert_eq!(GitLabPullCursor::CLASS, InformationClass::V2);
+    }
+
+    #[test]
+    fn merge_requests_environments_and_refreshes_are_intranet() {
+        assert_eq!(GitLabMergeRequest::CLASS, InformationClass::V2);
+        assert_eq!(GitLabEnvironment::CLASS, InformationClass::V2);
+        assert_eq!(GitLabRefresh::CLASS, InformationClass::V2);
     }
 }

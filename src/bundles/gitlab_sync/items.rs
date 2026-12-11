@@ -210,7 +210,7 @@ fn unit_space(call: &Call) -> SpaceFuture<'_> {
 }
 
 /// The work item in the path, `404` unless the caller sees it.
-fn item_space(call: &Call) -> SpaceFuture<'_> {
+pub(super) fn item_space(call: &Call) -> SpaceFuture<'_> {
     Box::pin(async move {
         visible_item(&call.user, call.id("item_id")?).await?;
         Ok(None)
@@ -218,7 +218,7 @@ fn item_space(call: &Call) -> SpaceFuture<'_> {
 }
 
 /// Work item `number`, `404` unless `user` sees it.
-async fn visible_item(user: &User, number: u64) -> laravel::Result<WorkItem> {
+pub(super) async fn visible_item(user: &User, number: u64) -> laravel::Result<WorkItem> {
     let item = WorkItem::find(number).await?.or_abort(404)?;
     laravel::abort_if(visible_units(user.id, &[item.org_unit_id]).await?.is_empty(), 404)?;
     Ok(item)

@@ -33,6 +33,9 @@ pub struct FakeGitLab {
     pub url: String,
     pub token_file: String,
     pub token: String,
+    /// The secret token GitLab's webhooks send to the platform (#20).
+    pub webhook_token: String,
+    pub webhook_token_file: String,
     seen: Arc<Mutex<Vec<Seen>>>,
     answers: Arc<Mutex<Answers>>,
 }
@@ -151,10 +154,15 @@ impl FakeGitLab {
             .to_string_lossy()
             .into_owned();
         std::fs::write(&token_file, format!("{token}\n")).expect("token file");
+        let webhook_token = format!("{}-webhook", test_token());
+        let webhook_token_file = format!("{token_file}-webhook");
+        std::fs::write(&webhook_token_file, format!("{webhook_token}\n")).expect("webhook token file");
         Self {
             url,
             token_file,
             token,
+            webhook_token,
+            webhook_token_file,
             seen,
             answers,
         }
@@ -179,6 +187,7 @@ impl FakeGitLab {
             .with_env("GITLAB_URL", &self.url)
             .with_env("GITLAB_TOKEN_FILE", &self.token_file)
             .with_env("GITLAB_ROOT_GROUP", "ulb/it")
+            .with_env("GITLAB_WEBHOOK_TOKEN_FILE", &self.webhook_token_file)
             .create()
     }
 }

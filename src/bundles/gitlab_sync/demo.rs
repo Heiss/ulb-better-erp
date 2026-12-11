@@ -1,13 +1,17 @@
 //! Demo set `gitlab-sync`: the department and two teams linked to GitLab
 //! groups of an invented instance, a few work items of the teams as if
-//! pulled from there (#19), and the pull's cursor. No GitLab is called;
+//! pulled from there (#19), the pull's cursor, and the merge requests and
+//! environments of the catalogue project as if read (#20). No GitLab is called;
 //! the health check shows "not configured" until `GITLAB_URL` and its
 //! token are set.
 
 use laravel::model::create;
 
 use crate::bundles::gitlab_sync::KEY;
-use crate::bundles::gitlab_sync::models::{GitLabGroupLink, GitLabPullCursor, WorkItem};
+use crate::bundles::gitlab_sync::delivery::touch;
+use crate::bundles::gitlab_sync::models::{
+    GitLabEnvironment, GitLabGroupLink, GitLabMergeRequest, GitLabPullCursor, WorkItem,
+};
 use crate::org::unit_by_ref;
 use crate::registry::demo::{DemoContext, DemoFuture, DemoSet};
 
@@ -55,6 +59,31 @@ const ITEMS: [(&str, u64, &str, u64, u64, &str, &str); 4] = [
         2,
         "Suchindex neu aufbauen",
         "opened",
+    ),
+];
+
+/// Environments of the catalogue project 9101: id, name, state, tier, URL.
+const ENVIRONMENTS: [(u64, &str, &str, &str, &str); 3] = [
+    (
+        9601,
+        "staging",
+        "available",
+        "staging",
+        "https://katalog-staging.example.test",
+    ),
+    (
+        9602,
+        "production",
+        "available",
+        "production",
+        "https://katalog.example.test",
+    ),
+    (
+        9603,
+        "review/feature-katalogexport",
+        "available",
+        "development",
+        "https://feature-katalogexport.katalog-review.example.test",
     ),
 ];
 
@@ -130,5 +159,58 @@ async fn seed_items() -> laravel::Result<()> {
         })
         .await?;
     }
-    Ok(())
+    seed_delivery().await
+}
+
+/// The first catalogue item's merge request with a running pipeline, the
+/// project's environments (one review app for that merge request) and
+/// when both were read.
+async fn seed_delivery() -> laravel::Result<()> {
+    let (_, project, path, issue, ..) = ITEMS[0];
+    let Some(item) = WorkItem::query()
+        .filter(WorkItem::gitlab_issue_id.eq(issue))
+        .first()
+        .await?
+    else {
+        return Ok(());
+    };
+    let linked = GitLabMergeRequest::query()
+        .filter(GitLabMergeRequest::work_item_id.eq(item.id))
+        .count()
+        .await?;
+    if linked == 0 {
+        create!(GitLabMergeRequest {
+            work_item_id: item.id,
+            project_id: project,
+            merge_request_id: 97_001_u64,
+            iid: 5_u64,
+            title: "Katalogexport: Stapelverarbeitung",
+            state: "opened",
+            source_branch: "feature/Katalogexport",
+            web_url: format!("https://gitlab.example.test/{path}/-/merge_requests/5"),
+            pipeline_id: Some(98_001_u64),
+            pipeline_status: Some("running".to_owned()),
+            pipeline_web_url: Some(format!("https://gitlab.example.test/{path}/-/pipelines/98001"))
+        })
+        .await?;
+        touch(&format!("item:{}", item.id)).await?;
+    }
+    for (environment_id, name, state, tier, url) in ENVIRONMENTS {
+        let known = GitLabEnvironment::query()
+            .filter(GitLabEnvironment::environment_id.eq(environment_id))
+            .count()
+            .await?;
+        if known == 0 {
+            create!(GitLabEnvironment {
+                project_id: project,
+                environment_id: environment_id,
+                name: name,
+                state: state,
+                tier: Some(tier.to_owned()),
+                external_url: Some(url.to_owned())
+            })
+            .await?;
+        }
+    }
+    touch(&format!("project:{project}")).await
 }

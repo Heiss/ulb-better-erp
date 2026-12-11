@@ -5,11 +5,13 @@
 //! (GRD-01, GRD-03, GRD-10). Slice #19: work items stored as GitLab
 //! issues, synced both ways (GRD-07, GRD-08, GRD-09, ANF-09). Every action
 //! is a registry command, so REST and MCP reach it alike, under the
-//! bundle's switch.
+//! bundle's switch. Slice #20: merge requests, pipelines and environments
+//! of a work item (ANF-02, WI-10), kept fresh by GitLab's webhooks.
 
 mod classes;
 mod commands;
 mod console;
+pub mod delivery;
 pub mod items;
 pub mod models;
 pub mod settings;

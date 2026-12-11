@@ -77,6 +77,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(zones::zone_networks);
             // Policy violation reports, after the network check, before any session (#272).
             middleware.append(crate::http::handlers::csp_reports::csp_reports);
+            // Webhooks of other systems, before any session (#20).
+            middleware.append(crate::http::webhooks::webhooks_middleware);
             // First of all, so every response carries the headers, refusals included (#267).
             middleware.prepend(security_headers);
             // Every request counted for the metrics (#269), refusals included.

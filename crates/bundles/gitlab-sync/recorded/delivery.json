@@ -1,0 +1,140 @@
+{
+    "description": "Shapes as documented for GitLab's REST API v4 (issue related merge requests, merge request pipelines, project environments); ids, names and hosts made up. Request targets are matched exactly. Issue 7 of ulb/it/web/portal (101) is related to merge request !3 of its project (a running pipeline, a review app) and !2 of ulb/it/web/tools/cli (102, merged, no pipeline); issue 8 to none; issue 404 is gone.",
+    "interactions": [
+        {
+            "target": "/api/v4/projects/101/issues/7/related_merge_requests?per_page=100&page=1",
+            "status": 200,
+            "body": [
+                {
+                    "id": 7002,
+                    "iid": 2,
+                    "project_id": 102,
+                    "title": "CLI: Export-Befehl",
+                    "description": "Teil von ulb/it/web/portal#7",
+                    "state": "merged",
+                    "created_at": "2026-11-21T09:00:00.000Z",
+                    "updated_at": "2026-11-22T10:00:00.000Z",
+                    "target_branch": "main",
+                    "source_branch": "fix/export-command",
+                    "draft": false,
+                    "merge_status": "can_be_merged",
+                    "author": {
+                        "id": 41,
+                        "username": "ghopper",
+                        "name": "Grace Hopper"
+                    },
+                    "references": {
+                        "short": "!2",
+                        "full": "ulb/it/web/tools/cli!2"
+                    },
+                    "web_url": "https://git.example.test/ulb/it/web/tools/cli/-/merge_requests/2"
+                },
+                {
+                    "id": 7001,
+                    "iid": 3,
+                    "project_id": 101,
+                    "title": "Katalogexport: Stapelverarbeitung",
+                    "description": "Closes #7",
+                    "state": "opened",
+                    "created_at": "2026-11-21T09:00:00.000Z",
+                    "updated_at": "2026-11-22T10:00:00.000Z",
+                    "target_branch": "main",
+                    "source_branch": "feature/Export-Batch",
+                    "draft": false,
+                    "merge_status": "can_be_merged",
+                    "author": {
+                        "id": 41,
+                        "username": "ghopper",
+                        "name": "Grace Hopper"
+                    },
+                    "references": {
+                        "short": "!3",
+                        "full": "ulb/it/web/portal!3"
+                    },
+                    "web_url": "https://git.example.test/ulb/it/web/portal/-/merge_requests/3"
+                }
+            ]
+        },
+        {
+            "target": "/api/v4/projects/101/merge_requests/3/pipelines?per_page=1",
+            "status": 200,
+            "body": [
+                {
+                    "id": 8801,
+                    "iid": 801,
+                    "project_id": 101,
+                    "sha": "5e1c0a7d9b2f",
+                    "ref": "refs/merge-requests/3/head",
+                    "status": "running",
+                    "source": "merge_request_event",
+                    "created_at": "2026-11-22T10:01:00.000Z",
+                    "updated_at": "2026-11-22T10:05:00.000Z",
+                    "web_url": "https://git.example.test/ulb/it/web/portal/-/pipelines/8801"
+                }
+            ]
+        },
+        {
+            "target": "/api/v4/projects/102/merge_requests/2/pipelines?per_page=1",
+            "status": 200,
+            "body": []
+        },
+        {
+            "target": "/api/v4/projects/101/environments?per_page=100&page=1",
+            "status": 200,
+            "body": [
+                {
+                    "id": 601,
+                    "name": "staging",
+                    "slug": "staging",
+                    "external_url": "https://staging.portal.example.test",
+                    "state": "available",
+                    "tier": "staging",
+                    "created_at": "2026-11-01T08:00:00.000Z",
+                    "updated_at": "2026-11-22T10:06:00.000Z"
+                },
+                {
+                    "id": 602,
+                    "name": "production",
+                    "slug": "production",
+                    "external_url": "https://portal.example.test",
+                    "state": "available",
+                    "tier": "production",
+                    "created_at": "2026-11-01T08:00:00.000Z",
+                    "updated_at": "2026-11-22T10:06:00.000Z"
+                },
+                {
+                    "id": 603,
+                    "name": "review/feature-export-batch",
+                    "slug": "review-feature-export-ba",
+                    "external_url": "https://feature-export-batch.review.example.test",
+                    "state": "available",
+                    "tier": "development",
+                    "created_at": "2026-11-01T08:00:00.000Z",
+                    "updated_at": "2026-11-22T10:06:00.000Z"
+                },
+                {
+                    "id": 604,
+                    "name": "review/old-branch",
+                    "slug": "review-old-branch",
+                    "external_url": null,
+                    "state": "stopped",
+                    "tier": "development",
+                    "created_at": "2026-11-01T08:00:00.000Z",
+                    "updated_at": "2026-11-22T10:06:00.000Z"
+                }
+            ]
+        },
+        {
+            "target": "/api/v4/projects/101/issues/8/related_merge_requests?per_page=100&page=1",
+            "status": 200,
+            "body": []
+        },
+        {
+            "target": "/api/v4/projects/101/issues/404/related_merge_requests?per_page=100&page=1",
+            "status": 404,
+            "body": {
+                "message": "404 Not found"
+            }
+        }
+    ]
+}
