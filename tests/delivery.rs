@@ -3,7 +3,7 @@
 //! GitLab's webhooks and a polling fallback. GitLab is a fake of the test's
 //! own (`tests/fake_gitlab`) serving `recorded/delivery.json`.
 
-use app::bundles::gitlab_sync::delivery::{ITEMS_PER_RUN, RefreshOldest};
+use app::bundles::gitlab_sync::delivery::{ITEMS_PER_RUN, RefreshFromGitLab, RefreshOldest};
 use app::bundles::gitlab_sync::models::{
     GitLabEnvironment, GitLabGroupLink, GitLabMergeRequest, GitLabRefresh, WorkItem,
 };
@@ -542,4 +542,33 @@ fn no_badge_number_is_looked_up_as_a_per_project_number() {
         }
     }
     assert!(types >= 2, "artifact types found: {types}");
+}
+
+/// Switched off, neither the fallback nor a refresh a webhook queued asks
+/// GitLab anything; switched on again, both read (#17, G7).
+#[laravel::test(app = with_gitlab)]
+async fn the_refreshes_run_while_the_bundle_is_on(app: Application) {
+    let gitlab = fake_gitlab::current();
+    let item = web_item(7).await;
+    let queued = || RefreshFromGitLab {
+        project: 101,
+        merge_request: None,
+        mentions: vec![7],
+        environments: true,
+    };
+    app::registry::set_switch("gitlab-sync", 0, false)
+        .await
+        .expect("switch");
+    let before = gitlab.seen().len();
+    app.job(RefreshOldest).await.assert_succeeded();
+    app.job(queued()).await.assert_succeeded();
+    assert_eq!(gitlab.seen().len(), before, "switched off");
+    assert_eq!(merge_requests_of(item.id).await, 0);
+
+    app::registry::set_switch("gitlab-sync", 0, true).await.expect("switch");
+    app.job(queued()).await.assert_succeeded();
+    assert_eq!(merge_requests_of(item.id).await, 2);
+    let before = gitlab.seen().len();
+    app.job(RefreshOldest).await.assert_succeeded();
+    assert!(gitlab.seen().len() > before, "the fallback reads when on");
 }

@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Bundle gitlab-sync
-description: GitLab as the store of work items - the configured instance, its health check, groups as department, teams and projects linked to organisation units (#18); work items as GitLab issues synced both ways through outbox and pull (#19); contract tests on recorded answers.
+description: GitLab as the store of work items - the configured instance, its health check, groups as department, teams and projects linked to organisation units (#18); work items as GitLab issues synced both ways through outbox and pull (#19); merge requests, pipelines and environments by webhook and fallback (#20); contract tests on recorded answers; closing package (#17).
 tags: [architecture, bundle, gitlab, organisation, operator]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-10T07:00:00Z }
@@ -12,6 +12,12 @@ sources:
   - id: issue-19
     resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/19
     title: "gitlab-sync: Work items stored in GitLab, two-way sync"
+  - id: issue-20
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/20
+    title: "gitlab-sync: Merge requests, pipelines and environments"
+  - id: issue-17
+    resource: https://github.com/ulb-better-erp/ulb-better-erp/issues/17
+    title: "Bundle gitlab-sync (closing package)"
   - id: gitlab-api
     resource: https://docs.gitlab.com/api/rest/
     title: GitLab REST API v4 (metadata, groups, descendant groups, group projects)
@@ -28,7 +34,9 @@ GitLab is the store of work items (Q1, [open points](/open-points.md));
 the platform reads it and, from #19 on, writes through the
 [outbox](/architecture/outbox.md). Slice #18 brings the connection, the
 operator's health check and the group structure; slice #19 the work items
-as GitLab issues, synced both ways. Code: the crate
+as GitLab issues, synced both ways; slice #20 their merge requests,
+pipelines and environments. All slices are done; #17 closes the bundle
+(see "Closing package"). Code: the crate
 `crates/bundles/gitlab-sync` (rules, requests, recorded answers) and the
 glue `src/bundles/gitlab_sync/` ([repository layout](/ops/bundles.md)).
 
@@ -206,6 +214,20 @@ the API documentation, not recorded from a running GitLab Ultimate;
 re-recording them against the test environment's GitLab (C5 in
 [conflicts](/requirements/conflicts.md)) is open.
 
+# Closing package (#17)
+
+How the bundle meets the acceptance criteria every bundle shares
+([bundles](/architecture/bundles.md)):
+
+| Criterion | Where it holds |
+|---|---|
+| All slices closed | #18, #19, #20 (and #287 on IDs) merged |
+| The switch blocks an action and a view | Generic over every bundle: `every_switch_blocks_every_command_and_view_of_its_bundle` (all 10 commands, writes and reads, on both doors, tools hidden); beyond commands, the scheduled pull, the refresh jobs and the webhook check the switch (G7) |
+| Every command on REST and MCP | Generic: `every_api_route_is_a_command_and_every_command_a_route`, `mcp_lists_every_command_while_all_bundles_are_on`, `every_get_command_answers_alike_on_both_doors`; writes per command in `tests/gitlab_sync.rs`, `tests/work_items.rs` (`doors` helpers compare both answers) |
+| Abuse potential completed | The section below, G1 to G15; `cargo xtask abuse-tests` checks every named test exists and, since #17, that every bundle crate has its page with this section |
+| Information classes | Every table V2 (`check-classes`; `links_are_intranet`, `work_items_and_the_cursor_are_intranet`, `merge_requests_environments_and_refreshes_are_intranet`) |
+| Playwright | No page yet: the work items' pages and their browser tests come with the bundle `work-items` (#22) |
+
 # Abuse potential [D]
 
 | # | Risk | Answer | Test |
@@ -216,8 +238,8 @@ re-recording them against the test environment's GitLab (C5 in
 | G4 | A unit of another division is linked into the department's GitLab | Team units must lie strictly below the department's unit; one link per unit and per group | `the_department_is_linked_first_then_its_teams_below_it`, `links_are_one_to_one_and_only_to_department_or_team`, `links_follow_the_organisation` |
 | G5 | A hostile or broken GitLab makes the platform read without end | At most 100 pages per list, timeout 10 s | `an_endless_list_is_cut_off`, `a_page_that_points_back_ends_the_list` |
 | G6 | Mass link changes | Every write command counts against the account's write limit (#237) | `every_write_command_is_limited_per_account_on_both_doors` |
-| G7 | The bundle switched off still touches objects | The instance switch refuses before any hook; the scheduled pull checks the switch | `an_instance_switch_refuses_before_the_hook`, `every_switch_blocks_every_command_and_view_of_its_bundle`, `the_scheduled_pull_runs_while_the_bundle_is_on` |
-| G8 | Someone reads or changes another team's or institute's work items | Visibility of the unit first (`404`, also for badges), then `gitlab_sync.items.write` on it (`403`), both doors | `only_writers_of_the_unit_create_and_change_and_only_who_sees_it_reads` |
+| G7 | The bundle switched off still touches objects | The instance switch refuses before any hook; the scheduled pull checks the switch | `an_instance_switch_refuses_before_the_hook`, `every_switch_blocks_every_command_and_view_of_its_bundle`, `the_scheduled_pull_runs_while_the_bundle_is_on`, `the_refreshes_run_while_the_bundle_is_on`, `the_webhook_exists_only_for_gitlab_with_its_token` |
+| G8 | Someone reads or changes another team's or institute's work items | Visibility of the unit first (`404`, also for badges), then `gitlab_sync.items.write` on it (`403`), both doors | `only_writers_of_the_unit_create_and_change_and_only_who_sees_it_reads`, `a_work_item_shows_its_merge_requests_pipelines_and_environments` |
 | G9 | A work item is placed in a project of another team, or a unit without GitLab group | Create checks the project against the unit's team in GitLab now | `a_work_item_lives_in_a_project_of_its_team` |
 | G10 | A repeated or concurrent delivery creates duplicate issues | Marker in the description, searched before creating; the pull matches the marker too | `a_repeated_delivery_finds_the_issue_instead_of_creating_a_second`, `the_pull_finds_the_platforms_own_issue_by_its_marker` |
 | G11 | A hostile GitLab forges history: names with hidden characters, times in the future, endless repeats | Names the log refuses become `system`; times capped at now; one event per change ID | `work_in_gitlab_shows_up_in_the_platform` |
