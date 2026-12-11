@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod demo;
+pub mod demo_switch;
 mod endpoints;
 pub mod environments;
 mod load_accounts;

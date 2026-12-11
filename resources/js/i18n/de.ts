@@ -83,6 +83,11 @@ export const de = {
             },
         },
     },
+    demo: {
+        switchTitle: 'Demo: Ansicht als',
+        switchTo: 'Wechseln zu {name}',
+        quickTitle: 'Demo-Konten',
+    },
     changelog: {
         title: 'Änderungen',
         current: 'Sie nutzen Version {version}. Hier steht, was sich geändert hat und warum.',
