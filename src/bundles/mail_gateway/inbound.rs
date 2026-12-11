@@ -380,9 +380,9 @@ async fn poll_mailbox(ews: &Ews, mailbox: &Address, own: &[Address], report: &mu
             last_error = Some(error.to_string());
             Vec::new()
         });
-        let mut fetched = fetched.into_iter().map(|(_, result)| result);
-        for item in chunk {
-            results.push((item, take(mailbox, item, fetched.next(), own, report).await?));
+        let ids: Vec<String> = chunk.iter().map(|found| found.id.clone()).collect();
+        for (item, fetched) in chunk.iter().zip(codec::pair_fetched(&ids, fetched)) {
+            results.push((item, take(mailbox, item, fetched, own, report).await?));
         }
     }
     save_state(

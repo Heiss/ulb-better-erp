@@ -290,3 +290,67 @@ fn the_watermark_stops_before_the_first_temporary_failure() {
         "2026-12-10T07:00:00Z"
     );
 }
+
+/// Every permutation of every subset of `items`.
+fn arrangements<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+    let mut all = vec![Vec::new()];
+    for (index, item) in items.iter().enumerate() {
+        let rest: Vec<T> = items
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, item)| item.clone())
+            .collect();
+        for mut tail in arrangements(&rest) {
+            tail.insert(0, item.clone());
+            all.push(tail);
+        }
+    }
+    all
+}
+
+/// Generic: whatever Exchange leaves out, adds or reorders, a mail never
+/// gets the result of another mail.
+#[test]
+fn fetched_entries_never_go_to_the_wrong_mail() {
+    let ids: Vec<String> = ["A", "B", "C"].iter().map(|id| (*id).to_owned()).collect();
+    let entry = |id: &str| -> Fetched { (id.to_owned(), Ok(id.as_bytes().to_vec())) };
+    let entries = vec![entry("A"), entry("B"), entry("C"), entry("X")];
+    let mut checked = 0;
+    for fetched in arrangements(&entries) {
+        let paired = pair_fetched(&ids, fetched.clone());
+        assert_eq!(paired.len(), ids.len());
+        for (wanted, result) in ids.iter().zip(&paired) {
+            if let Some(result) = result {
+                assert_eq!(result.as_deref(), Ok(wanted.as_bytes()), "{fetched:?}");
+            } else {
+                assert!(
+                    !fetched.iter().any(|(id, _)| id == wanted),
+                    "{wanted} was sent but not paired: {fetched:?}"
+                );
+            }
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 65);
+}
+
+#[test]
+fn entries_without_an_id_count_only_in_request_order() {
+    let ids: Vec<String> = vec!["A".to_owned(), "B".to_owned()];
+    let gone = || EwsError {
+        code: "ErrorItemNotFound".to_owned(),
+        message: "gone".to_owned(),
+    };
+    // One message per ID in order: an error without ID belongs to its place.
+    let paired = pair_fetched(
+        &ids,
+        vec![(String::new(), Err(gone())), ("B".to_owned(), Ok(b"B".to_vec()))],
+    );
+    assert_eq!(paired, vec![Some(Err(gone())), Some(Ok(b"B".to_vec()))]);
+    // One message short: the error cannot be placed, so neither mail takes it.
+    let paired = pair_fetched(&ids, vec![(String::new(), Err(gone()))]);
+    assert_eq!(paired, vec![None, None]);
+    // A failed request: every mail waits for the next poll.
+    assert_eq!(pair_fetched(&ids, Vec::new()), vec![None, None]);
+}
