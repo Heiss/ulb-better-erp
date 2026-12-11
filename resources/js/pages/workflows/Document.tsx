@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { ActionButton, ActionLink, Alert, TextArea } from '../../ui/controls';
+import { clearSent } from '../../ui/fields';
 import { primaryAction } from '../../ui/surfaces';
 import { call, categoryLabel, transitionPath, type State } from '../../workflows/api';
 
@@ -52,13 +53,14 @@ export default function Document({ document, max_comment }: Props) {
     async function run(key: string) {
         setBusy(true);
         setError(null);
+        const sent = comment;
         try {
             await call(
                 'POST',
                 transitionPath(document.artifact.id),
-                comment.trim() === '' ? { transition: key } : { transition: key, comment },
+                sent.trim() === '' ? { transition: key } : { transition: key, comment: sent },
             );
-            setComment('');
+            setComment(clearSent(sent));
             router.reload();
         } catch (failure) {
             setError(t('workflows.failed', { message: (failure as Error).message }));

@@ -252,6 +252,21 @@ export function segmentedFieldHits(source: string): Hit[] {
         );
 }
 
+/**
+ * DS-FRM-05: a field is never emptied with `setText('')`. After a send that would also wipe what the user
+ * typed while the request ran (#332: the note field, required, was emptied and blocked its own save). Use
+ * `setText(clearSent(sent))` from ui/fields.ts, which empties only a field that still holds the sent text.
+ */
+export function emptiedFieldHits(source: string): Hit[] {
+    return code(source)
+        .split('\n')
+        .flatMap((text, index) =>
+            /\bset[A-Z]\w*\(\s*(''|""|``)\s*\)/.test(text)
+                ? [{ line: index + 1, rule: 'DS-FRM-05', what: "field emptied with set…(''); use clearSent(sent)" }]
+                : [],
+        );
+}
+
 function report(check: (source: string) => Hit[], files: string[]): string[] {
     return files.flatMap((path) =>
         check(readFileSync(path, 'utf8')).map(
@@ -308,6 +323,14 @@ describe('design rules: more checks', () => {
         expect(dialogHits('<dialog\n    ref={d}\n    className="m-auto"\n>')).toHaveLength(1);
         expect(dialogHits('<dialog\n    ref={d}\n    aria-labelledby="x"\n>')).toEqual([]);
         expect(dialogHits('<dialog\n    onClose={() => x()}\n    aria-labelledby="x"\n>')).toEqual([]);
+    });
+
+    it('DS-FRM-05 finds fields emptied without clearSent', () => {
+        expect(emptiedFieldHits("setText('');").map((hit) => hit.rule)).toEqual(['DS-FRM-05']);
+        expect(emptiedFieldHits('setBody( "" )')).toHaveLength(1);
+        expect(emptiedFieldHits('setText(clearSent(sent));')).toEqual([]);
+        expect(emptiedFieldHits("setError(null); reset('');")).toEqual([]);
+        expect(emptiedFieldHits("// setText('') in a comment")).toEqual([]);
     });
 
     it('DS-A11Y-02 finds segmented date and time fields', () => {
@@ -382,6 +405,10 @@ describe('design rules: the web client', () => {
 
     it('DS-CMP-04 dialogs are native and named', () => {
         expect(report(dialogHits, files)).toEqual([]);
+    });
+
+    it('DS-FRM-05 no field emptied without clearSent', () => {
+        expect(report(emptiedFieldHits, files)).toEqual([]);
     });
 
     it('DS-A11Y-02 no segmented date or time field', () => {

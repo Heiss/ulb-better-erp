@@ -105,6 +105,75 @@ fn the_mutation_gate_knows_the_timeout_of_every_mutating_job() {
     assert_eq!(offenders, Vec::<String>::new());
 }
 
+/// The variable that makes cargo start every test program through a runner.
+/// The mutating jobs run on x86-64 Linux (`ubuntu-latest`).
+const RUNNER: &str = "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER:";
+
+/// The address-space limit in bytes of a `prlimit --as=N --` runner, if the
+/// text sets one.
+fn memory_limit(text: &str) -> Option<u64> {
+    let (_, rest) = text.split_once(RUNNER)?;
+    let line = rest.lines().next()?.trim();
+    let bytes = line.strip_prefix("prlimit --as=")?.strip_suffix(" --")?;
+    bytes.parse().ok()
+}
+
+/// A mutant that loops while it allocates (`i += 1` -> `i *= 1` in a loop
+/// that pushes, `percent_decode` in crates/loadtest) grew until the hosted
+/// runner starved: four of 24 shards were lost after more than two hours,
+/// without a log. Every job that mutates runs each test program with an
+/// address-space limit, between 1 and 8 GiB (the runner has 16 GB), set for
+/// the job or the whole workflow; such a mutant then aborts within seconds
+/// and counts as caught.
+#[test]
+fn every_mutating_job_limits_the_memory_of_its_test_programs() {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let mut offenders = Vec::new();
+    let mut mutating = 0;
+    for entry in fs::read_dir(&folder).expect("workflow folder") {
+        let path = entry.expect("entry").path();
+        let text = fs::read_to_string(&path).expect("workflow");
+        let head = text.split_once("\njobs:\n").map_or(text.as_str(), |(head, _)| head);
+        for (key, job) in jobs(&text) {
+            let mutates = job.matches("cargo mutants ").count() > job.matches("cargo mutants --list-files").count();
+            if !mutates {
+                continue;
+            }
+            mutating += 1;
+            let limit = memory_limit(&job).or_else(|| memory_limit(head));
+            let runs_on_x86 = job.contains("runs-on: ubuntu-") && !job.contains("-arm");
+            if !limit.is_some_and(|bytes| (GIB..=8 * GIB).contains(&bytes)) || !runs_on_x86 {
+                offenders.push(format!(
+                    "{}: job {key} needs `{RUNNER} prlimit --as=<1 to 8 GiB in bytes> --` on x86-64 ubuntu, has {limit:?}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    assert!(mutating > 0, "no workflow job runs cargo mutants");
+    assert_eq!(offenders, Vec::<String>::new());
+}
+
+#[test]
+fn memory_limit_reads_only_a_prlimit_runner() {
+    let text = "env:\n    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296 --\n";
+    assert_eq!(memory_limit(text), Some(4_294_967_296));
+    assert_eq!(
+        memory_limit("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind\n"),
+        None
+    );
+    assert_eq!(
+        memory_limit("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4G --\n"),
+        None
+    );
+    assert_eq!(
+        memory_limit("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=1\n"),
+        None
+    );
+    assert_eq!(memory_limit("env: {}\n"), None);
+}
+
 #[test]
 fn jobs_splits_the_blocks_under_jobs() {
     let text =

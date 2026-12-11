@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../i18n';
 import RefText from '../references/RefText';
 import { ActionButton, Alert, Field, FieldError } from '../ui/controls';
+import { clearSent } from '../ui/fields';
 import {
     addOlderToThread,
     addToThread,
@@ -587,17 +588,18 @@ function Composer({
         event.preventDefault();
         const command = onCommand ? parseSlash(body) : null;
         if (command !== null && onCommand) {
-            setBody('');
+            setBody(clearSent(body));
             setError(null);
             onCommand(command);
             return;
         }
         setSending(true);
-        postMessage(spaceId, body, thread, mentionedIds(body, chosen))
+        const sent = body;
+        postMessage(spaceId, sent, thread, mentionedIds(sent, chosen))
             .then((answer) => {
                 if ('message' in answer) {
                     onSent(answer.message);
-                    setBody('');
+                    setBody(clearSent(sent));
                     setCaret(0);
                     setChosen([]);
                     setError(null);
