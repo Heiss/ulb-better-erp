@@ -152,7 +152,7 @@ sources:
 | C10 | Learning who is in a team through `@` (RCH-02) | `chat.members` is empty without sight of the team's persons; refusals do not tell hidden from unknown | `only_who_sees_the_team_mentions_and_is_offered_persons` |
 | C11 | Reading or marking someone else's mentions | only the caller's own; `404` otherwise; gone when the space is hidden or the chat off | `a_mention_notifies_the_person_until_read`, `mentions_vanish_with_the_space_or_the_switch` |
 | C12 | A mention mail leaks the conversation or the team when forwarded | the mail names only the space and links the chat; reading still needs a sign-in; no mail while the gateway is off or without SMTP | `a_mention_mails_the_person_without_the_message`, `no_mention_mail_while_the_mail_gateway_is_off`, crate `a_mention_mail_names_the_space_and_links_the_chat_only` |
-| C13 | Markup in a message runs in other readers' browsers | messages are text; no component renders HTML (`dangerouslySetInnerHTML` is refused everywhere in the client) | `changelog.test.ts` "is never rendered as HTML anywhere in the client" |
+| C13 | Markup in a message runs in other readers' browsers | messages are text; no component renders HTML (`dangerouslySetInnerHTML` is refused everywhere in the client) | `resources/js/shell/changelog.test.ts` |
 
 * A thread's artifact ID is visible as text to every reader of the space,
   also to one who may not see the artifact; the badge resolves only for
