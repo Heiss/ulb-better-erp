@@ -47,6 +47,7 @@ fn everyone(lookup: Lookup) -> ResolveFuture {
                     summary: String::new(),
                     url: format!("/fixtures/rpf/{number}"),
                     class: InformationClass::V2,
+                    space: None,
                 };
                 (number, badge)
             })

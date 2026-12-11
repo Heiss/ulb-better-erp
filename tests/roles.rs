@@ -45,6 +45,7 @@ inventory::submit! {
                         summary: String::new(),
                         url: "/fixtures/rxt".to_owned(),
                         class: ulb_core::InformationClass::V2,
+                        space: None,
                     };
                     (number, badge)
                 })

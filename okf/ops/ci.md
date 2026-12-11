@@ -104,6 +104,13 @@ generated: { by: claude-code/opus-5.5, at: 2026-12-08T17:30:00Z }
     and `the_mutation_gate_knows_the_timeout_of_every_mutating_job` in
     `crates/xtask/tests/mutation_workflow.rs`. Not verified yet: whether 25 jobs
     stay within the organisation's concurrency limit (extra jobs wait).
+    First balanced run (2026-12-11, by hand): shards took 50 to 102
+    minutes, 20 ran at once, the rest waited; one shard lost its hosted
+    runner after 101 minutes. Since then `mutation-rerun.yml` re-runs the
+    failed jobs of a red run on `main` once, only when every failed job
+    has GitHub's annotation for a lost runner (`cargo xtask runner-lost`,
+    tests in `crates/xtask/src/runner_lost.rs`); any other failure stays
+    red.
 * **[V]** In place of mutation on pull requests, a cheap deterministic gate
   (one instrumented test build, no extra compile): `cargo xtask
   coverage-gate` fails a pull request when a Rust file it adds or changes
