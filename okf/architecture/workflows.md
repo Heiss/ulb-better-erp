@@ -103,10 +103,17 @@ Decided by Claude under the owner's delegation; overridable.
 * **See workflows and bindings:** everyone signed in; a definition names
   permission keys, never an account.
 * **Create, add a version, bind:** the root-only key `workflows.manage`.
-* **See a document, run a transition:** whoever sees the artifact (its
-  type's resolver, `references::located`), else `404` alike for a missing
-  and a hidden artifact; then the transition's conditions (`403`) and
-  validators (`422`).
+* **See a document:** whoever sees the artifact (its type's resolver,
+  `references::located`), else `404` alike for a missing and a hidden
+  artifact.
+* **Run a transition [V] (#37):** whoever sees the artifact and, for an
+  artifact in a space, also sees that space (its team and the units above
+  it); then the transition's conditions (`403`) and validators (`422`). A
+  reader who sees the artifact but not its space, such as a ticket's
+  requester, reads the state and is offered no transition
+  (`Facts::reader_only`, `403` on every door). Found in #39: otherwise a
+  requester could close their own ticket or send its feedback to
+  themselves.
 * **Persons (RCH-02):** assignee and actors are named only to who sees
   them as persons; the level above sees `assigned: true` and the history
   without names.
@@ -122,10 +129,12 @@ Decided by Claude under the owner's delegation; overridable.
 | W5 | Persons of a team shown to the level above through assignee or history | Named only to who sees the person | `assignees_and_actors_are_named_only_to_who_sees_them` |
 | W6 | A post-function of a switched-off bundle or a failing one leaves a half-done transition | Hooks run in the transaction, only while their bundle is on | `hooks_run_in_the_transaction_and_only_while_their_bundle_is_on` |
 | W7 | Mass transitions | One write limit per account on both doors (#237) | `every_write_command_is_limited_per_account_on_both_doors` |
+| W8 | Only administrators change workflows | `workflows.manage` is root-only | `only_managers_change_workflows_and_bindings`, `the_manage_key_is_root_only` |
 | W9 | Two managers writing at once corrupt or fail (`500`) | One statement per write with `ON CONFLICT` | `a_binding_made_at_the_same_moment_is_replaced_not_refused`, `a_workflow_created_at_the_same_moment_is_a_conflict`, `a_version_stored_at_the_same_moment_is_a_conflict` |
 | W10 | Feedback leaks internal text or reaches the wrong person | Only the text the workflow manager wrote, filled with the ID and labels; delivered by the type's bundle to its requester only; never an internal note | `a_transition_with_feedback_answers_and_mails_the_requester`, `a_feedback_text_is_short_closed_and_uses_known_placeholders_once` |
 | W11 | Mail flood to requesters through transitions | One mail per transition run; the write limit on transitions (W7); no mail without the gateway | `a_transition_with_feedback_answers_and_mails_the_requester`, `a_bundle_moving_the_document_itself_gives_the_same_feedback` |
-| W8 | Only administrators change workflows | `workflows.manage` is root-only | `only_managers_change_workflows_and_bindings`, `the_manage_key_is_root_only` |
+| W12 | A reader of a document (a ticket's requester) runs the team's transitions | Readers see the state but run no transition, checked in the engine so page and server agree | `a_reader_runs_no_transition_whatever_the_conditions`, `available_and_check_agree_for_every_state_transition_and_actor`, `the_requester_reads_the_state_but_runs_no_transition` |
+| W13 | One door offers a command the other refuses | Every command runs through REST and MCP in one test; a new command must join its list | `every_command_answers_alike_through_rest_and_mcp`, `the_list_names_every_command_of_the_bundle` |
 
 # Demo data
 

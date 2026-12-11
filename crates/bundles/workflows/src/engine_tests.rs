@@ -15,6 +15,7 @@ fn manager() -> Facts {
     Facts {
         permissions: BTreeSet::from(["workflows.manage".to_owned()]),
         is_assignee: true,
+        reader_only: false,
     }
 }
 
@@ -55,6 +56,10 @@ fn available_and_check_agree_for_every_state_transition_and_actor() {
         },
         Facts {
             is_assignee: false,
+            ..manager()
+        },
+        Facts {
+            reader_only: true,
             ..manager()
         },
     ];
@@ -123,6 +128,7 @@ fn every_refusal_has_a_text_and_a_status() {
         Refusal::NotFromState("a".into(), "b".into()),
         Refusal::Condition("a".into(), "x"),
         Refusal::Validator("a".into(), "x"),
+        Refusal::ReaderOnly("a".into()),
         Refusal::CommentTooLong,
     ] {
         assert_ne!(refusal.to_string(), "");
@@ -197,4 +203,26 @@ fn feedback_is_filled_in_with_the_reached_state_and_absent_without_one() {
     );
     let submit = definition.transition("submit").unwrap();
     assert_eq!(feedback(&definition, submit, "TK-9"), None);
+}
+
+#[test]
+fn a_reader_runs_no_transition_whatever_the_conditions() {
+    let definition = definition();
+    let reader = Facts {
+        reader_only: true,
+        ..manager()
+    };
+    for state in &definition.states {
+        assert!(keys(&definition, &state.key, &reader).is_empty(), "{}", state.key);
+    }
+    assert_eq!(
+        check(&definition, "draft", "submit", &reader, &with_comment("ok")),
+        Err(Refusal::ReaderOnly("submit".into()))
+    );
+    assert_eq!(Refusal::ReaderOnly("submit".into()).status(), 403);
+    // Unknown and wrong-state transitions keep their own answer.
+    assert_eq!(
+        check(&definition, "draft", "publish", &reader, &with_comment("ok")),
+        Err(Refusal::NotFromState("publish".into(), "draft".into()))
+    );
 }

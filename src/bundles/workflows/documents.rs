@@ -163,8 +163,9 @@ async fn load(id: &RefId) -> laravel::Result<Loaded> {
 
 /// What the engine knows about `user_id` for a document in `space`: the
 /// permissions the definition's conditions name, held on the space's team
-/// (on the root for an artifact of no space), and whether they are its
-/// assignee.
+/// (on the root for an artifact of no space), whether they are its
+/// assignee, and whether they only read it: they see the artifact but not
+/// its space, as a ticket's requester (#37).
 async fn facts(user_id: u64, definition: &Definition, space: Option<u64>, fields: &Fields) -> laravel::Result<Facts> {
     let named: BTreeSet<&str> = definition
         .transitions
@@ -191,9 +192,14 @@ async fn facts(user_id: u64, definition: &Definition, space: Option<u64>, fields
                 .collect();
         }
     }
+    let reader_only = match space {
+        Some(space_id) => crate::spaces::require_visible(user_id, space_id).await.is_err(),
+        None => false,
+    };
     Ok(Facts {
         permissions,
         is_assignee: fields.assignee == Some(user_id),
+        reader_only,
     })
 }
 
