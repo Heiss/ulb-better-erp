@@ -13,6 +13,7 @@ mod classes;
 mod commands;
 mod demo;
 mod live;
+mod mentions;
 mod models;
 mod page;
 
@@ -20,7 +21,7 @@ use laravel::db;
 use ulb_bundle_chat::rules::{self, Entry, Message, Timeline};
 
 pub use live::{MessagePosted, authorize_channel, channel};
-pub use models::ChatMessage;
+pub use models::{ChatMention, ChatMessage};
 
 use crate::models::User;
 use crate::registry::BundleEntry;

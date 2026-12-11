@@ -1,14 +1,16 @@
 //! Demo set `chat`: a short conversation in the space chat of each of two
-//! demo spaces. No thread: a thread needs an artifact of another bundle.
+//! demo spaces, with one `@` mention (CHT-05). No thread: a thread needs an
+//! artifact of another bundle.
 
 use laravel::model::create;
 
-use super::{ChatMessage, KEY};
+use super::{ChatMention, ChatMessage, KEY};
 use crate::identity::demo::account;
 use crate::registry::demo::{DemoContext, DemoFuture, DemoSet};
 use crate::spaces::Space;
 
-/// Space, then author and text of each message in order.
+/// Space, then author and text of each message in order. `{email}` in a
+/// text mentions that demo account as `@Name`.
 const CONVERSATIONS: [(&str, &[(&str, &str)]); 2] = [
     (
         "Katalogdienste",
@@ -18,7 +20,10 @@ const CONVERSATIONS: [(&str, &[(&str, &str)]); 2] = [
                 "Guten Morgen! Der Import der Neuerwerbungen ist durch.",
             ),
             ("clara.hoffmann@example.org", "Danke, ich prüfe nachher die Dubletten."),
-            ("ben.schulz@example.org", "Prima, sag Bescheid, wenn etwas auffällt."),
+            (
+                "ben.schulz@example.org",
+                "Prima, {clara.hoffmann@example.org} sag Bescheid, wenn etwas auffällt.",
+            ),
         ],
     ),
     (
@@ -55,13 +60,28 @@ fn seed_chat(_: &DemoContext) -> DemoFuture<'_> {
             }
             for (email, body) in messages {
                 let author = account(email).await?;
-                create!(ChatMessage {
+                let (body, mentioned) = match body.split_once('{').zip(body.split_once('}')) {
+                    Some(((before, _), (inner, after))) => {
+                        let person = account(&inner[before.len() + 1..]).await?;
+                        (format!("{before}@{}{after}", person.name), Some(person.id))
+                    }
+                    None => ((*body).to_owned(), None),
+                };
+                let message = create!(ChatMessage {
                     space_id: space.id,
                     author_id: author.id,
                     thread: None::<String>,
-                    body: *body
+                    body: body
                 })
                 .await?;
+                if let Some(user_id) = mentioned {
+                    create!(ChatMention {
+                        message_id: message.id,
+                        user_id: user_id,
+                        read_at: None
+                    })
+                    .await?;
+                }
             }
         }
         Ok(())

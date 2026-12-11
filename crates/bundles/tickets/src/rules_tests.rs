@@ -7,6 +7,7 @@ fn entry(id: u64, side: Side, author_id: u64) -> Entry {
         author_id: Some(author_id),
         author: Some(format!("Person {author_id}")),
         body: format!("Eintrag {id}"),
+        internal: false,
         at: "2026-12-10T06:00:00Z".into(),
     }
 }

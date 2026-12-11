@@ -597,10 +597,11 @@ async fn assert_space_switch_blocks(
     registry::set_switch(bundle, 7, false).await.unwrap();
     for command in commands.iter().filter(|c| c.path.contains("{space_id}")) {
         let input = generic_input(command);
-        assert_eq!(
-            tool(app, user, command, &input).await.0,
-            403,
-            "{} in space 7",
+        let (status, body) = tool(app, user, command, &input).await;
+        assert_eq!(status, 403, "{} in space 7", command.name);
+        assert!(
+            body.to_string().contains("is switched off"),
+            "{} in space 7: {body}",
             command.name
         );
         assert_eq!(
@@ -611,10 +612,12 @@ async fn assert_space_switch_blocks(
         );
         let mut other = input.clone();
         other["space_id"] = json!(8);
-        assert_ne!(
-            tool(app, user, command, &other).await.0,
-            403,
-            "{} in space 8",
+        // Not refused by the switch; a 403 for a missing right (a command
+        // that needs `spaces.manage`, found with #50) is another refusal.
+        let (status, body) = tool(app, user, command, &other).await;
+        assert!(
+            !(status == 403 && body.to_string().contains("is switched off")),
+            "{} in space 8: {body}",
             command.name
         );
     }

@@ -38,7 +38,7 @@ export function messageOf(status: number, body: unknown): string {
 }
 
 /** Sends `body` as JSON; resolves with the answer, rejects with a `WriteError`. */
-export async function send(method: 'POST' | 'PUT', path: string, body: object): Promise<unknown> {
+export async function send(method: 'POST' | 'PUT' | 'DELETE', path: string, body: object): Promise<unknown> {
     const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json' };
     const token = xsrfToken(document.cookie);
     if (token !== null) headers['x-xsrf-token'] = token;

@@ -32,6 +32,56 @@ pub enum ChatError {
     /// Not an artifact ID such as `WI-405`.
     #[error("„{0}“ ist keine Artefakt-ID.")]
     NotAnArtifact(String),
+    /// More than [`MAX_MENTIONS`] persons in one message.
+    #[error("Höchstens {MAX_MENTIONS} Personen lassen sich in einer Nachricht erwähnen.")]
+    TooManyMentions,
+    /// A person who cannot be mentioned here: not in the space's team, or
+    /// not visible to the writer (both answer alike).
+    #[error("Diese Person lässt sich in diesem Raum nicht erwähnen.")]
+    NotMentionable,
+    /// The text does not name a mentioned person as `@Name`.
+    #[error("„@{0}“ fehlt im Text.")]
+    MentionNotInText(String),
+}
+
+/// Persons one message may mention (CHT-05): enough for a team, too few
+/// to notify a whole institute at once.
+pub const MAX_MENTIONS: usize = 10;
+
+/// The persons a message mentions, checked (CHT-05): each one of
+/// `mentionable` (id and name: the members of the space's team the writer
+/// sees) and named in the text as `@Name`, so every reader sees whom it
+/// notifies. Duplicates and the writer themself are dropped; the rest in
+/// the given order.
+///
+/// # Errors
+///
+/// [`ChatError::NotMentionable`], [`ChatError::MentionNotInText`] or
+/// [`ChatError::TooManyMentions`].
+pub fn check_mentions(
+    ids: &[u64],
+    writer: u64,
+    mentionable: &[(u64, String)],
+    body: &str,
+) -> Result<Vec<u64>, ChatError> {
+    let mut checked: Vec<u64> = Vec::new();
+    for id in ids {
+        if *id == writer || checked.contains(id) {
+            continue;
+        }
+        let (_, name) = mentionable
+            .iter()
+            .find(|(candidate, _)| candidate == id)
+            .ok_or(ChatError::NotMentionable)?;
+        if !body.contains(&format!("@{name}")) {
+            return Err(ChatError::MentionNotInText(name.clone()));
+        }
+        checked.push(*id);
+    }
+    if checked.len() > MAX_MENTIONS {
+        return Err(ChatError::TooManyMentions);
+    }
+    Ok(checked)
 }
 
 /// The text of a message as it is stored: trimmed, not empty, at most
@@ -196,6 +246,21 @@ impl Timeline {
             Entry::Message(message) | Entry::Thread { last: message, .. } => message,
         })
     }
+}
+
+/// Subject and text of the mail that tells a person they were mentioned
+/// (G5 "in-app plus mail"). It names only the space and links its chat:
+/// never the message, its author or other persons, so a mail stays
+/// harmless when forwarded or read on a shared device.
+#[must_use]
+pub fn mention_mail(space: &str, link: &str) -> (String, String) {
+    let space: String = space.chars().filter(|c| !c.is_control()).collect();
+    (
+        format!("Erwähnung im Chat: {space}"),
+        format!(
+            "Guten Tag,\n\nSie wurden im Chat des Raums „{space}“ erwähnt.\nZum Chat: {link}\n\nDiese Nachricht wurde automatisch erstellt."
+        ),
+    )
 }
 
 #[cfg(test)]

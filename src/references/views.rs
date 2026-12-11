@@ -45,9 +45,13 @@ async fn show(
 ) -> laravel::Result<Page> {
     let reference = params.get("reference").cloned().unwrap_or_default();
     let (badge, links) = links_of(user.id, &reference).await?.map_err(|_| super::not_found())?;
+    // An artifact in a space: the chat column shows its thread there (CHT-04).
+    let chat = badge
+        .space
+        .map(|space_id| serde_json::json!({ "space_id": space_id, "thread": badge.id }));
     Ok(inertia::render(
         "references/Show",
-        props! { badge => badge, links => links },
+        props! { badge => badge, links => links, chat => chat },
     ))
 }
 
