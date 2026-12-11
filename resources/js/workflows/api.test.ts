@@ -27,6 +27,7 @@ const transition: Transition = {
         { type: 'set_resolution', value: 'Erledigt' },
         { type: 'clear_resolution' },
         { type: 'hook', key: 'tickets.close' },
+        { type: 'feedback', message: 'Ihre Anfrage {{artifact}} ist {{state}}.' },
     ],
 };
 
@@ -68,6 +69,7 @@ describe('workflow helpers', () => {
             'Setzt die Lösung „Erledigt“',
             'Entfernt die Lösung',
             'Führt „tickets.close“ aus',
+            'Rückmeldung an Anfragende: „Ihre Anfrage {{artifact}} ist {{state}}.“',
         ]);
     });
 

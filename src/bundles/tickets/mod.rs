@@ -14,6 +14,7 @@ mod artifact;
 mod classes;
 mod commands;
 mod demo;
+mod feedback;
 mod handling;
 mod models;
 mod page;

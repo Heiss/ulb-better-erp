@@ -16,10 +16,11 @@ mod definition;
 mod engine;
 
 pub use definition::{
-    Category, Condition, Definition, DefinitionError, Known, MAX_COMMENT_CHARS, MAX_LABEL_CHARS, MAX_STATES,
-    MAX_TRANSITIONS, PostFunction, State, Transition, Validator, valid_key,
+    Category, Condition, Definition, DefinitionError, FEEDBACK_PLACEHOLDERS, Known, MAX_COMMENT_CHARS,
+    MAX_FEEDBACK_CHARS, MAX_LABEL_CHARS, MAX_STATES, MAX_TRANSITIONS, PostFunction, State, Transition, Validator,
+    feedback_text, valid_feedback, valid_key,
 };
-pub use engine::{Facts, Fields, Refusal, TransitionInput, apply, available, check};
+pub use engine::{Facts, Fields, Refusal, TransitionInput, apply, available, check, feedback};
 
 /// The bundle's key.
 pub const KEY: &str = "workflows";

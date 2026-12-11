@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::definition::{Definition, MAX_COMMENT_CHARS};
 use crate::definition_tests::{parsed, review};
-use crate::engine::{Facts, Fields, Refusal, TransitionInput, apply, available, check};
+use crate::engine::{Facts, Fields, Refusal, TransitionInput, apply, available, check, feedback};
 
 fn definition() -> Definition {
     parsed(&review())
@@ -185,4 +185,16 @@ fn a_comment_is_trimmed_and_blank_is_none() {
     assert_eq!(with_comment("  gut  ").comment(), Some("gut"));
     assert_eq!(with_comment(" \n ").comment(), None);
     assert_eq!(TransitionInput::default().comment(), None);
+}
+
+#[test]
+fn feedback_is_filled_in_with_the_reached_state_and_absent_without_one() {
+    let definition = definition();
+    let publish = definition.transition("publish").unwrap();
+    assert_eq!(
+        feedback(&definition, publish, "TK-9").as_deref(),
+        Some("Ihre Anfrage TK-9 ist Veröffentlicht.")
+    );
+    let submit = definition.transition("submit").unwrap();
+    assert_eq!(feedback(&definition, submit, "TK-9"), None);
 }

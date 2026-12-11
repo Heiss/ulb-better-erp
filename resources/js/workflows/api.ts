@@ -20,7 +20,8 @@ export type PostFunction =
     | { type: 'unassign' }
     | { type: 'set_resolution'; value: string }
     | { type: 'clear_resolution' }
-    | { type: 'hook'; key: string };
+    | { type: 'hook'; key: string }
+    | { type: 'feedback'; message: string };
 
 export interface Transition {
     key: string;
@@ -155,6 +156,9 @@ export function rulesOf(transition: Transition): string[] {
                 break;
             case 'hook':
                 lines.push(t('workflows.rule.hook', { key: post.key }));
+                break;
+            case 'feedback':
+                lines.push(t('workflows.rule.feedback', { message: post.message }));
                 break;
         }
     }

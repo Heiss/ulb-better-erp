@@ -3,7 +3,10 @@
 
 use serde_json::{Value, json};
 
-use crate::definition::{Category, Definition, DefinitionError, Known, MAX_STATES, MAX_TRANSITIONS, valid_key};
+use crate::definition::{
+    Category, Definition, DefinitionError, Known, MAX_FEEDBACK_CHARS, MAX_STATES, MAX_TRANSITIONS, feedback_text,
+    valid_feedback, valid_key,
+};
 
 const KNOWN: Known<'static> = Known {
     permissions: &["files.upload", "workflows.manage"],
@@ -24,7 +27,8 @@ pub fn review() -> Value {
               "post_functions": [{ "type": "assign_to_actor" }] },
             { "key": "publish", "label": "Veröffentlichen", "from": ["review"], "to": "published",
               "conditions": [{ "type": "permission", "key": "workflows.manage" }],
-              "post_functions": [{ "type": "set_resolution", "value": " Erledigt " }, { "type": "hook", "key": "tickets.close" }] },
+              "post_functions": [{ "type": "set_resolution", "value": " Erledigt " }, { "type": "hook", "key": "tickets.close" },
+                { "type": "feedback", "message": "Ihre Anfrage {{artifact}} ist {{ state }}." }] },
             { "key": "reject", "label": "Zurückweisen", "from": ["review"], "to": "draft",
               "conditions": [{ "type": "assignee" }], "validators": [{ "type": "comment" }],
               "post_functions": [{ "type": "unassign" }] },
@@ -155,12 +159,16 @@ fn reference_cases() -> Vec<(Value, DefinitionError)> {
             edited(|v| v["transitions"][1]["post_functions"][1]["key"] = json!("no.hook")),
             DefinitionError::UnknownHook("publish".into(), "no.hook".into()),
         ),
+        (
+            edited(|v| v["transitions"][1]["post_functions"][2]["message"] = json!("Stand: {{assignee}}")),
+            DefinitionError::BadFeedback("publish".into()),
+        ),
     ]
 }
 
 #[test]
 fn every_error_has_a_case() {
-    let mut covered = [false; 13];
+    let mut covered = [false; 14];
     for (value, expected) in cases().into_iter().chain(reference_cases()) {
         let found = problems(&value);
         match &expected {
@@ -186,6 +194,7 @@ fn every_error_has_a_case() {
             DefinitionError::Unreachable(_) => 10,
             DefinitionError::UnknownPermission(..) => 11,
             DefinitionError::UnknownHook(..) => 12,
+            DefinitionError::BadFeedback(_) => 13,
         };
         covered[index] = true;
         assert_ne!(expected.to_string(), "");
@@ -243,7 +252,7 @@ fn no_tagged_variant_accepts_an_extra_field() {
         }
     }
     // Every variant of the three enums occurs in the fixture.
-    assert_eq!(checked, 8);
+    assert_eq!(checked, 9);
 }
 
 #[test]
@@ -285,4 +294,55 @@ fn exactly_the_limits_are_allowed() {
         .collect();
     let value = json!({ "states": states, "initial": "s0", "transitions": transitions });
     assert_eq!(problems(&value), []);
+}
+
+#[test]
+fn a_feedback_text_is_short_closed_and_uses_known_placeholders_once() {
+    let feedback = |message: Value| edited(|v| v["transitions"][1]["post_functions"][2]["message"] = message);
+    let bad = [
+        json!("  "),
+        json!("x".repeat(MAX_FEEDBACK_CHARS + 1)),
+        json!("Stand {{state"),
+        json!("{{}} ist da"),
+        json!("{{Artifact}}"),
+    ];
+    for message in bad {
+        assert_eq!(
+            problems(&feedback(message.clone())),
+            [DefinitionError::BadFeedback("publish".into())],
+            "{message}"
+        );
+    }
+    assert_eq!(problems(&feedback(json!("ü".repeat(MAX_FEEDBACK_CHARS)))), []);
+    assert_eq!(
+        problems(&feedback(json!("{{transition}}: {{artifact}} {{state}} } {"))),
+        []
+    );
+    let twice = edited(|v| {
+        v["transitions"][1]["post_functions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "type": "feedback", "message": "Noch einmal" }));
+    });
+    assert_eq!(problems(&twice), [DefinitionError::BadFeedback("publish".into())]);
+    assert!(valid_feedback("a") && !valid_feedback("") && !valid_feedback("{{x}}"));
+}
+
+#[test]
+fn a_feedback_text_fills_in_every_placeholder() {
+    assert_eq!(
+        feedback_text(
+            " {{artifact}}: {{ transition }} -> {{state}}. ",
+            "TK-4",
+            "Gelöst",
+            "Lösen"
+        ),
+        "TK-4: Lösen -> Gelöst."
+    );
+    assert_eq!(feedback_text("Ohne Platzhalter", "TK-4", "s", "t"), "Ohne Platzhalter");
+    // Unknown or unclosed placeholders (never stored) stay as written.
+    assert_eq!(
+        feedback_text("{{x}} und {{state", "TK-4", "s", "t"),
+        "{{x}} und {{state"
+    );
 }

@@ -75,6 +75,10 @@ and the chat (#30); the owner can override any line.
   The team fills a block in for a ticket (`tickets.text_blocks.render`) and
   edits the text before sending it as answer or note. Page
   `/ticket-text-blocks/{space_id}`; the ticket page offers the blocks.
+* **Feedback from workflows (#39) [V].** On a ticket that runs on a
+  workflow, a transition's feedback text becomes the team's answer and a
+  mail to the requester (`src/bundles/tickets/feedback.rs`, details on
+  [workflows](/architecture/workflows.md)).
 * **Mail threading [V].** Outgoing mail carries `[TK-<id>]` in the subject
   (`rules::tagged_subject`); an incoming mail with a valid tag is an answer
   to that ticket, one without opens a new ticket (`rules::tagged_ticket`).
