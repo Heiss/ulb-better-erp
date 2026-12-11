@@ -11,6 +11,12 @@
 //! * in a table with a column `Test`, every row names a test: backticked
 //!   test function names (a `fn` in a tracked Rust file), backticked tracked
 //!   paths (`tests/roles.rs`), or `Open, #N` for a risk not answered yet.
+//!
+//! Found 2026-12-11 with the closing package of bundle `gitlab-sync` (#17):
+//! the rules above check only pages that have the section, so a bundle
+//! whose page lacks it, or that has no page, passed. Now every bundle crate
+//! `crates/bundles/<key>/` needs `okf/architecture/<key>.md` with a
+//! `# Abuse potential` section ([`bundle_pages`]).
 
 use std::collections::BTreeSet;
 
@@ -110,6 +116,32 @@ pub fn check(pages: &[(String, String)], paths: &BTreeSet<String>, functions: &B
     problems
 }
 
+/// One line per bundle crate (a tracked `crates/bundles/<key>/Cargo.toml`
+/// in `paths`) whose page `okf/architecture/<key>.md` is missing from
+/// `pages` or has no `# Abuse potential` section.
+#[must_use]
+pub fn bundle_pages(paths: &BTreeSet<String>, pages: &[(String, String)]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for path in paths {
+        let Some(key) = path
+            .strip_prefix("crates/bundles/")
+            .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
+            .filter(|key| !key.contains('/'))
+        else {
+            continue;
+        };
+        let page = format!("okf/architecture/{key}.md");
+        match pages.iter().find(|(name, _)| *name == page) {
+            None => problems.push(format!("bundle `{key}` has no page {page}")),
+            Some((_, text)) if !text.lines().any(|line| line.starts_with("# Abuse potential")) => {
+                problems.push(format!("{page}: bundle `{key}` has no `# Abuse potential` section"));
+            }
+            Some(_) => {}
+        }
+    }
+    problems
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,6 +212,35 @@ mod tests {
         assert_eq!(
             functions("async fn a_test(app: App) {}\npub fn b<T>() {}\nfn \n// fn c_d\n"),
             set(&["a_test", "b", "c_d"])
+        );
+    }
+
+    #[test]
+    fn every_bundle_crate_has_a_page_with_an_abuse_section() {
+        let paths = set(&[
+            "crates/bundles/chat/Cargo.toml",
+            "crates/bundles/files/Cargo.toml",
+            "crates/bundles/mail/Cargo.toml",
+            "crates/bundles/chat/src/lib.rs",
+            "crates/bundles/chat/sub/Cargo.toml",
+            "crates/core/Cargo.toml",
+        ]);
+        let pages = [
+            (
+                "okf/architecture/chat.md".to_owned(),
+                "# Chat\n\n# Abuse potential [D]\n".to_owned(),
+            ),
+            (
+                "okf/architecture/files.md".to_owned(),
+                "# Files\n\nAbuse potential later.\n".to_owned(),
+            ),
+        ];
+        assert_eq!(
+            bundle_pages(&paths, &pages),
+            [
+                "okf/architecture/files.md: bundle `files` has no `# Abuse potential` section",
+                "bundle `mail` has no page okf/architecture/mail.md",
+            ]
         );
     }
 }

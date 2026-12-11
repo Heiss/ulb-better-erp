@@ -1,5 +1,6 @@
 //! `cargo xtask abuse-tests`: every "Abuse potential" section of the tracked
-//! OKF pages is completed and names tests that exist (`crate::abuse_tests`).
+//! OKF pages is completed and names tests that exist, and every bundle
+//! crate has its page with that section (`crate::abuse_tests`).
 
 use std::collections::BTreeSet;
 
@@ -21,6 +22,8 @@ pub fn run(args: &[String]) -> Result<(), Vec<String>> {
         .iter()
         .flat_map(|(_, text)| abuse_tests::functions(text))
         .collect();
-    let problems = abuse_tests::check(&read(".md", "okf/"), &paths, &functions);
+    let pages = read(".md", "okf/");
+    let mut problems = abuse_tests::check(&pages, &paths, &functions);
+    problems.extend(abuse_tests::bundle_pages(&paths, &pages));
     problems.is_empty().then_some(()).ok_or(problems)
 }
