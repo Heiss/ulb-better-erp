@@ -241,7 +241,11 @@ fn a_mention_outside_the_team_or_the_text_is_refused() {
 #[test]
 fn at_most_ten_persons_per_message() {
     let many: Vec<(u64, String)> = (2..=13).map(|id| (id, format!("P{id}x"))).collect();
-    let text: String = many.iter().map(|(_, name)| format!("@{name} ")).collect();
+    let text = many
+        .iter()
+        .map(|(_, name)| format!("@{name}"))
+        .collect::<Vec<_>>()
+        .join(" ");
     let ids: Vec<u64> = many.iter().map(|(id, _)| *id).collect();
     assert_eq!(check_mentions(&ids[..10], 1, &many, &text).map(|ids| ids.len()), Ok(10));
     assert_eq!(
