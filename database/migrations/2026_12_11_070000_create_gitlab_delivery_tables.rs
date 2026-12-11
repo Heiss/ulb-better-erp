@@ -9,7 +9,9 @@
 //! * `gitlab_environments`: every environment of a project, review apps
 //!   included.
 //! * `gitlab_refreshes`: when a subject (`item:<n>`, `project:<id>`) was
-//!   last read from GitLab, so the fallback takes the oldest first.
+//!   last tried (`attempted_at`, the fallback takes the oldest first, so a
+//!   subject GitLab keeps refusing cannot hold its place) and last read
+//!   (`refreshed_at`, empty until a read succeeds).
 
 use laravel::db::AnyTransaction;
 
@@ -52,7 +54,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("gitlab_refreshes", |table| {
             table.id();
             table.string("subject").length(64).unique();
-            table.timestamp("refreshed_at");
+            table.timestamp("attempted_at");
+            table.timestamp("refreshed_at").nullable();
             table.timestamps();
         })
         .await?;

@@ -46,8 +46,10 @@ fn project_subject(project: u64) -> String {
     format!("project:{project}")
 }
 
-/// Notes that `subject` was read from GitLab just now.
-pub(crate) async fn touch(subject: &str) -> laravel::Result<()> {
+/// Notes that `subject` was tried just now, and read when `read`. Every
+/// try moves the subject to the end of the fallback's line, so subjects
+/// GitLab keeps refusing cannot take every run's places.
+pub(crate) async fn touch(subject: &str, read: bool) -> laravel::Result<()> {
     let now = laravel::now().timestamp();
     let stored = GitLabRefresh::query()
         .filter(GitLabRefresh::subject.eq(subject))
@@ -55,12 +57,18 @@ pub(crate) async fn touch(subject: &str) -> laravel::Result<()> {
         .await?;
     match stored {
         Some(mut row) => {
-            laravel::model::update!(row { refreshed_at: now }).await?;
+            let refreshed_at = if read { Some(now) } else { row.refreshed_at };
+            laravel::model::update!(row {
+                attempted_at: now,
+                refreshed_at: refreshed_at
+            })
+            .await?;
         }
         None => {
             create!(GitLabRefresh {
                 subject: subject,
-                refreshed_at: now
+                attempted_at: now,
+                refreshed_at: read.then_some(now)
             })
             .await?;
         }
@@ -69,7 +77,8 @@ pub(crate) async fn touch(subject: &str) -> laravel::Result<()> {
 }
 
 /// Reads the merge requests of `item` from GitLab and replaces its copy.
-/// An item without issue has none. A failed call keeps the old copy.
+/// An item without issue has none. A failed call keeps the old copy and
+/// counts as tried, not read.
 ///
 /// # Errors
 ///
@@ -82,7 +91,7 @@ pub async fn refresh_item(http: &Http, item: &WorkItem) -> laravel::Result<()> {
         Ok(linked) => linked,
         Err(failure) => {
             tracing::warn!(item = item.id, %failure, "merge requests not read");
-            return Ok(());
+            return touch(&item_subject(item.id), false).await;
         }
     };
     let number = item.id;
@@ -109,13 +118,13 @@ pub async fn refresh_item(http: &Http, item: &WorkItem) -> laravel::Result<()> {
             })
             .await?;
         }
-        touch(&item_subject(number)).await
+        touch(&item_subject(number), true).await
     })
     .await
 }
 
 /// Reads the environments of `project` from GitLab and replaces its copy.
-/// A failed call keeps the old copy.
+/// A failed call keeps the old copy and counts as tried, not read.
 ///
 /// # Errors
 ///
@@ -125,7 +134,7 @@ pub async fn refresh_environments(http: &Http, project: u64) -> laravel::Result<
         Ok(found) => found,
         Err(failure) => {
             tracing::warn!(project, %failure, "environments not read");
-            return Ok(());
+            return touch(&project_subject(project), false).await;
         }
     };
     db::transaction(async |_| {
@@ -147,7 +156,7 @@ pub async fn refresh_environments(http: &Http, project: u64) -> laravel::Result<
             })
             .await?;
         }
-        touch(&project_subject(project)).await
+        touch(&project_subject(project), true).await
     })
     .await
 }
@@ -247,7 +256,7 @@ impl RefreshFromGitLab {
 #[derive(Debug, Queueable)]
 pub struct RefreshOldest;
 
-/// The `count` subjects of `candidates` read longest ago (never read
+/// The `count` subjects of `candidates` tried longest ago (never tried
 /// first), oldest first.
 async fn oldest(candidates: Vec<(u64, String)>, count: usize) -> laravel::Result<Vec<u64>> {
     let subjects: Vec<String> = candidates.iter().map(|(_, subject)| subject.clone()).collect();
@@ -256,7 +265,7 @@ async fn oldest(candidates: Vec<(u64, String)>, count: usize) -> laravel::Result
         .get()
         .await?
         .into_iter()
-        .map(|row| (row.subject, row.refreshed_at.as_millisecond()))
+        .map(|row| (row.subject, row.attempted_at.as_millisecond()))
         .collect();
     let mut ordered: Vec<(Option<i64>, u64)> = candidates
         .into_iter()
@@ -267,7 +276,7 @@ async fn oldest(candidates: Vec<(u64, String)>, count: usize) -> laravel::Result
 }
 
 /// One fallback run: [`ITEMS_PER_RUN`] work items and
-/// [`PROJECTS_PER_RUN`] projects, those read longest ago first.
+/// [`PROJECTS_PER_RUN`] projects, those tried longest ago first.
 ///
 /// # Errors
 ///
@@ -449,7 +458,8 @@ pub async fn delivery_of(item: &WorkItem) -> laravel::Result<DeliveryView> {
         .filter(GitLabRefresh::subject.eq(item_subject(item.id)))
         .first()
         .await?
-        .map(|row| row.refreshed_at.to_string());
+        .and_then(|row| row.refreshed_at)
+        .map(|at| at.to_string());
     Ok(DeliveryView {
         id: format!("{}-{}", super::items::PREFIX, item.id),
         merge_requests,

@@ -309,42 +309,51 @@ async fn without_a_webhook_token_there_is_no_webhook(app: Application) {
     app.job(RefreshOldest).await.assert_succeeded();
 }
 
+/// The fallback takes the items tried longest ago. Every try counts, read
+/// or refused, so items GitLab keeps refusing cannot take every run's
+/// places and starve the others (finding of the review of #20).
 #[laravel::test(app = with_gitlab)]
 async fn the_fallback_reads_the_work_items_read_longest_ago(app: Application) {
-    let mut items = Vec::new();
+    let mut gone = Vec::new();
     for _ in 0..=ITEMS_PER_RUN {
+        gone.push(web_item(404).await);
+    }
+    let mut items = Vec::new();
+    for _ in 0..ITEMS_PER_RUN {
         items.push(web_item(8).await);
     }
-    let gone = web_item(404).await;
-    app.job(RefreshOldest).await.assert_succeeded();
-    let subjects = || async {
+    let rows = || async {
         GitLabRefresh::query()
             .get()
             .await
             .expect("refreshes")
             .into_iter()
-            .map(|row| row.subject)
+            .map(|row| (row.subject, row.refreshed_at.is_some()))
             .collect::<Vec<_>>()
     };
-    let first = subjects().await;
+    app.job(RefreshOldest).await.assert_succeeded();
+    let first = rows().await;
     assert_eq!(
-        first.iter().filter(|subject| subject.starts_with("item:")).count(),
+        first.iter().filter(|(subject, _)| subject.starts_with("item:")).count(),
         ITEMS_PER_RUN,
         "{first:?}"
     );
-    assert!(first.contains(&"project:101".to_owned()));
+    assert!(first.contains(&("project:101".to_owned(), true)));
     app.job(RefreshOldest).await.assert_succeeded();
-    let second = subjects().await;
+    app.job(RefreshOldest).await.assert_succeeded();
+    let third = rows().await;
     for item in &items {
         assert!(
-            second.contains(&format!("item:{}", item.id)),
-            "every item in two runs: {second:?}"
+            third.contains(&(format!("item:{}", item.id), true)),
+            "every readable item within three runs: {third:?}"
         );
     }
-    assert!(
-        !second.contains(&format!("item:{}", gone.id)),
-        "a failed read keeps the old copy and stays first in line"
-    );
+    for item in &gone {
+        assert!(
+            third.contains(&(format!("item:{}", item.id), false)),
+            "a refused read is tried, never counted as read: {third:?}"
+        );
+    }
 }
 
 /// Every webhook path is a lower-case name under `/webhooks/`, used once;

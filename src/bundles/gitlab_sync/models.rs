@@ -93,7 +93,8 @@ pub struct GitLabEnvironment {
 pub struct GitLabRefresh {
     pub id: u64,
     pub subject: String,
-    pub refreshed_at: Timestamp,
+    pub attempted_at: Timestamp,
+    pub refreshed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

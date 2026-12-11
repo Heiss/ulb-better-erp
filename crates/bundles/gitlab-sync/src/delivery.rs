@@ -105,20 +105,22 @@ pub fn environments(project: u64) -> Request {
 }
 
 /// The merge requests of issue `iid` of `project` with their latest
-/// pipelines, ordered by project and number.
+/// pipelines, ordered by project and number. A pipeline GitLab does not
+/// show (no right on the merge request's project, a failed call) is left
+/// out; it does not cost the list.
 ///
 /// # Errors
 ///
-/// When GitLab cannot be asked or refuses.
+/// When the list itself cannot be read.
 pub async fn merge_requests_of(transport: &impl Transport, project: u64, iid: u64) -> Result<Vec<Linked>, Failure> {
     let mut requests: Vec<MergeRequest> = fetch_all(transport, &related_merge_requests(project, iid)).await?;
     requests.sort_by_key(|request| (request.project_id, request.iid));
     let mut linked = Vec::with_capacity(requests.len());
     for merge_request in requests {
-        let pipelines: Vec<Pipeline> =
-            fetch(transport, &latest_pipeline(merge_request.project_id, merge_request.iid)).await?;
+        let pipelines: Result<Vec<Pipeline>, Failure> =
+            fetch(transport, &latest_pipeline(merge_request.project_id, merge_request.iid)).await;
         linked.push(Linked {
-            pipeline: pipelines.into_iter().next(),
+            pipeline: pipelines.ok().and_then(|found| found.into_iter().next()),
             merge_request,
         });
     }

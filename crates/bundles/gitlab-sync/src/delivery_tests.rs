@@ -49,6 +49,11 @@ fn a_work_items_merge_requests_come_with_their_latest_pipeline() {
     );
     assert_eq!(linked[0].merge_request.source_branch, "feature/Export-Batch");
     assert_eq!(block_on(merge_requests_of(&gitlab, 101, 8)), Ok(Vec::new()));
+    // A pipeline the token may not read costs only the pipeline.
+    let partly = block_on(merge_requests_of(&gitlab, 101, 9)).expect("linked");
+    assert_eq!(partly.len(), 1);
+    assert_eq!(partly[0].merge_request.iid, 4);
+    assert_eq!(partly[0].pipeline, None);
     assert_eq!(
         block_on(merge_requests_of(&gitlab, 101, 404)),
         Err(Failure::NotFound(

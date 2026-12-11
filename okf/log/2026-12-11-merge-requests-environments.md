@@ -13,7 +13,8 @@ app, and every environment of the project. Copies in
 `gitlab_merge_requests`, `gitlab_environments`, `gitlab_refreshes`;
 refreshed by GitLab's webhook `POST /webhooks/gitlab` (secret from
 `GITLAB_WEBHOOK_TOKEN_FILE`, queued job) and a polling fallback every
-minute (10 items, 2 projects, oldest first). New generic webhook entry
+minute (10 items, 2 projects, tried longest ago first; a refused read
+counts as tried so it cannot starve the others, a finding of the review). New generic webhook entry
 `src/http/webhooks.rs`: bundles register a path, one global middleware
 caps size and rate. Design and abuse rows G13-G15 in
 [gitlab-sync](/architecture/gitlab-sync.md).

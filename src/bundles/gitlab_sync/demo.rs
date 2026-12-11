@@ -193,7 +193,7 @@ async fn seed_delivery() -> laravel::Result<()> {
             pipeline_web_url: Some(format!("https://gitlab.example.test/{path}/-/pipelines/98001"))
         })
         .await?;
-        touch(&format!("item:{}", item.id)).await?;
+        touch(&format!("item:{}", item.id), true).await?;
     }
     for (environment_id, name, state, tier, url) in ENVIRONMENTS {
         let known = GitLabEnvironment::query()
@@ -212,5 +212,5 @@ async fn seed_delivery() -> laravel::Result<()> {
             .await?;
         }
     }
-    touch(&format!("project:{project}")).await
+    touch(&format!("project:{project}"), true).await
 }
