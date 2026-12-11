@@ -763,7 +763,10 @@ mod tests {
             let text = std::fs::read_to_string(folder.join(workflow)).unwrap();
             assert!(text.contains("schedule:"), "{workflow} has no schedule");
             // A fix is checked by a run by hand, which the queue reads too (NIGHT_EVENTS).
-            assert!(text.contains("workflow_dispatch:"), "{workflow} cannot be started by hand");
+            assert!(
+                text.contains("workflow_dispatch:"),
+                "{workflow} cannot be started by hand"
+            );
         }
     }
 }
