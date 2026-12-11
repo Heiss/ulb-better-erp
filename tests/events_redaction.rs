@@ -42,6 +42,7 @@ fn fixture(lookup: Lookup) -> ResolveFuture {
                         summary: String::new(),
                         url: format!("/fixtures/{number}"),
                         class: InformationClass::V2,
+                        space: None,
                     },
                 )
             })
