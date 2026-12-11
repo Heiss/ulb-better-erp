@@ -29,7 +29,7 @@ brings such content turns its row into a rule with a check in the same PR.
 criterion list and levels are fixed in the test from [wcag22], every
 DS-ID must exist on a design page, a `CI` row must name a rule whose check
 cell says CI, a `#N` row a rule whose check cell names #N. The statement
-on accessibility (#240) will be generated from the `[U]` and `#N` rows.
+on accessibility (`/barrierefreiheit`, DS-A11Y-09) lists exactly the WCAG `[U]` and `#N` rows.
 
 `CI` does not mean conformant: most checks cover the pages they visit.
 `design-walk.spec.ts` (#226) runs axe on every page the server lists.
@@ -84,7 +84,7 @@ on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 | 3.2.2 | A | On Input | [U] | DS-FRM-03 | Forms submit only by button; review |
 | 3.2.3 | AA | Consistent Navigation | CI | DS-LAY-01, DS-NAV-01 | One shell on every page |
 | 3.2.4 | AA | Consistent Identification | CI | DS-TXT-01, DS-CMP-03 | One text key per function |
-| 3.2.6 | A | Consistent Help | CI | DS-CHT-01 | Chat column at the same place; statement link: #240 |
+| 3.2.6 | A | Consistent Help | CI | DS-CHT-01, DS-LAY-05 | Chat column and the link "Barrierefreiheit" at the same place on every page |
 | 3.3.1 | A | Error Identification | CI | DS-FRM-02, DS-FBK-01 | |
 | 3.3.2 | A | Labels or Instructions | CI | DS-FRM-01 | |
 | 3.3.3 | AA | Error Suggestion | CI | DS-FRM-02, DS-FBK-03 | |
@@ -105,5 +105,5 @@ on accessibility (#240) will be generated from the `[U]` and `#N` rows.
 | 11.8.3 | - | Preservation of accessibility information in transformations | n/a | | Wiki storage in GitLab: #241 |
 | 11.8.4 | - | Repair assistance | n/a | | Wiki editor: #241 |
 | 11.8.5 | - | Templates | n/a | | Wiki templates: #241 |
-| 12.1.1 | - | Accessibility and compatibility features (documentation) | [U] | DS-A11Y-01 | Statement on accessibility: #240 |
-| 12.2.2 | - | Information on accessibility and compatibility features (support) | [U] | DS-A11Y-01 | Feedback mechanism: #240 |
+| 12.1.1 | - | Accessibility and compatibility features (documentation) | CI | DS-A11Y-09 | Statement on accessibility at `/barrierefreiheit` |
+| 12.2.2 | - | Information on accessibility and compatibility features (support) | [U] | DS-A11Y-09 | Feedback form follows with tickets (#48); the statement names the way meanwhile |

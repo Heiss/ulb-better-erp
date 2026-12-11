@@ -78,6 +78,24 @@ The driver refuses a base URL that is not loopback and an app without the
 bridge (the bridge is the attestation of a test-env build until the
 server-side `test-env` feature of AC-Q1 exists, **[U]**).
 
+## Readiness
+
+`actor_open` knows the page is ready from signals, never from a clock
+(`awaitBridge` in `e2e/driver/bridge.ts`). It needs a 2xx answer for
+`/login`, then the `load` event. The entry module installs the bridge
+before the app starts, and module scripts run before `load`, so after
+`load` the bridge is either there or never will be. A missing bridge is
+reported with what the page showed (HTTP status, console errors, failed
+requests); only a page that loaded cleanly is called "not a test-env build".
+Before this, a fixed 5 s wait under two CI workers reported "not a test-env
+build" for a page that had not loaded, and lost the cause.
+
+Enforced by `e2e/tests/driver-readiness.spec.ts`: no fixed timeout,
+sleep, timer or cause-dropping `catch` in `e2e/driver/` or `e2e/tests/`
+(test budgets allowed); the real app has its bridge at `load`; and stub
+apps for a slow script, a 500, a missing script and a build without the
+bridge each give the right outcome.
+
 # Decisions [D]
 
 1. **Registry in the components, not a DOM scan.** Rejected: derive

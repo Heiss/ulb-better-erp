@@ -122,7 +122,12 @@ async fn mcp_tool(app: &Application, user: &User, name: &str, arguments: Value) 
 async fn the_registered_types_pass_the_start_check(_app: Application) {
     assert_eq!(registry::check(), Ok(()));
     let prefixes: Vec<&str> = references::types().iter().map(|kind| kind.prefix).collect();
-    assert_eq!(prefixes, ["FX", "ORG", "SW", "WI"]);
+    // Bundles add their own types (`TK` of tickets); the list is sorted and
+    // holds the core's and the fixtures' types, so no slice edits this line.
+    assert!(prefixes.is_sorted(), "{prefixes:?}");
+    for prefix in ["FX", "ORG", "SW"] {
+        assert!(prefixes.contains(&prefix), "{prefixes:?}");
+    }
 }
 
 #[laravel::test]

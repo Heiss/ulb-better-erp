@@ -2,13 +2,15 @@ import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { t } from '../i18n';
+import AccessibilityLink, { ACCESSIBILITY_PATH } from './AccessibilityLink';
 import { CHANGELOG_PATH, newestOf, unseen } from './changelog';
 import { NARROW_WIDTH, chatOpen, chatTargetOf, storeChatOpen, storeChatSpace, storedChatSpace } from './chat';
 import ChatPanel from './ChatPanel';
 import { ActionAnchor, ActionButton, ActionLink, Field } from '../ui/controls';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
-import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
+import DemoSwitch from './DemoSwitch';
+import { demoAccountsOf, spacesOf, userId, userName, zoneLinkOf, zoneOf } from './props';
 import ZoneBand from './ZoneBand';
 
 const storage = () => window.localStorage;
@@ -215,6 +217,7 @@ function Navigation() {
                 )}
                 <ChangelogLink current={path === CHANGELOG_PATH} newest={newestOf(props)} />
                 <ThemeSwitch />
+                <DemoSwitch accounts={demoAccountsOf(props)} current={userId(props)} />
                 {user && (
                     <>
                         <span className="px-3 text-sm">{t('shell.signedInAs', { name: user })}</span>
@@ -227,6 +230,7 @@ function Navigation() {
                         />
                     </>
                 )}
+                <AccessibilityLink current={path === ACCESSIBILITY_PATH} />
             </div>
         </nav>
     );

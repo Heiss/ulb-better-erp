@@ -1,0 +1,13 @@
+{
+    "area": "tickets",
+    "setup": [
+        { "name": "setup.tickets.spaces", "path": "/api/spaces", "capture": { "space_id": "/[name=Lasttest]/id" } }
+    ],
+    "steps": [
+        { "name": "page.tickets", "weight": 5, "path": "/tickets" },
+        { "name": "page.tickets.queue", "weight": 5, "path": "/tickets/spaces/{space_id}" },
+        { "name": "api.tickets.desks", "weight": 10, "path": "/api/ticket-desks" },
+        { "name": "api.tickets.mine", "weight": 15, "path": "/api/tickets" },
+        { "name": "api.tickets.list", "weight": 20, "path": "/api/spaces/{space_id}/tickets" }
+    ]
+}

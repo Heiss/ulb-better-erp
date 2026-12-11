@@ -30,7 +30,8 @@ sources:
 * Actor: an account, an external person known only to the source (such as
   a GitLab user without an account here, by name) or the system.
   Who sees an actor's name (RCH-02, also for external persons and their
-  links to accounts, #207): [roles](/architecture/roles.md).
+  links to accounts, #207; person fields in `before`/`after`, #208):
+  [roles](/architecture/roles.md).
 * External names and IDs: printable, trimmed, no control characters and no
   invisible format characters (bidi controls, zero-width, BOM), so a name
   from another system cannot spoof another in the history.

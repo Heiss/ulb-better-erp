@@ -72,5 +72,7 @@ serious/critical axe violations, P95 server latency.
   okf/ops/merge-conflicts.md); geometry assertions (overlap, size, scroll)
   check what matters instead.
 * **[D]** A new component file under `resources/js/{ui,shell,references}/`
-  fails `npm test` until [Components](/design/components.md) names it
-  (DS-DOC-01).
+  fails `npm test` until [Components](/design/components.md) or its own
+  page under `okf/design/components/` names it (DS-DOC-01). A new
+  component gets its own page: `components.md` is a shared file
+  (shared-files check).

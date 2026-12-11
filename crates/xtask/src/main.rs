@@ -28,6 +28,7 @@ mod okf_index;
 mod queue;
 mod ratchet;
 mod release;
+mod renovate;
 mod rulesets;
 mod shared_files;
 mod zone_deps;
