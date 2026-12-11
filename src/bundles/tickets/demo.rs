@@ -1,9 +1,11 @@
 //! Demo set `tickets`: an open desk in two demo spaces, a portal request
-//! with an answer of the team and a request that came in by mail.
+//! with an answer of the team and a request that came in by mail; the
+//! answered request is held by the team member who answered (#52).
 
 use laravel::model::create;
 use ulb_bundle_tickets::rules::Side;
 
+use super::routing::TicketAssignment;
 use super::{Channel, KEY, Requester, Ticket, TicketDesk, add_entry, open_ticket};
 use crate::identity::demo::account;
 use crate::registry::demo::{DemoContext, DemoFuture, DemoSet};
@@ -53,7 +55,7 @@ inventory::submit! {
     DemoSet {
         key: KEY,
         depends_on: &["core-identity", "core-spaces"],
-        description: "Open desks in two spaces, a portal request with an answer and a mail request",
+        description: "Open desks in two spaces, a portal request with an answer and its holder, and a mail request",
         seed: seed_tickets,
     }
 }
@@ -99,7 +101,13 @@ fn seed_tickets(_: &DemoContext) -> DemoFuture<'_> {
             };
             let ticket = open_ticket(space.id, requester, demo.subject, demo.body, channel).await?;
             if let Some((email, body)) = demo.answer {
-                add_entry(&ticket, Side::Team, account(email).await?.id, body).await?;
+                let member = account(email).await?.id;
+                add_entry(&ticket, Side::Team, member, body).await?;
+                create!(TicketAssignment {
+                    ticket_id: ticket.id,
+                    assignee_id: member
+                })
+                .await?;
             }
         }
         Ok(())

@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { t } from '../i18n';
+import AccessibilityLink, { ACCESSIBILITY_PATH } from './AccessibilityLink';
 import { CHANGELOG_PATH, newestOf, unseen } from './changelog';
 import { NARROW_WIDTH, chatOpen, chatTargetOf, storeChatOpen, storeChatSpace, storedChatSpace } from './chat';
 import ChatPanel from './ChatPanel';
@@ -10,7 +11,8 @@ import Icon from '../ui/Icon';
 import { canvas, panel } from '../ui/surfaces';
 import { navigation } from './navigation';
 import { appliedTheme, applyTheme, storeTheme, type Theme } from './theme';
-import { spacesOf, userName, zoneLinkOf, zoneOf } from './props';
+import DemoSwitch from './DemoSwitch';
+import { demoAccountsOf, spacesOf, userId, userName, zoneLinkOf, zoneOf } from './props';
 import ZoneBand from './ZoneBand';
 
 const storage = () => window.localStorage;
@@ -137,7 +139,7 @@ function TopBar({ children }: { children?: ReactNode }) {
                 action="/search"
                 method="get"
                 role="search"
-                className="flex min-w-0 flex-1 gap-1 max-md:order-last max-md:basis-full md:max-w-md"
+                className="flex min-w-0 flex-1 gap-1 max-md:order-last max-w-md max-md:basis-full"
                 onSubmit={(event) => {
                     event.preventDefault();
                     const q = new FormData(event.currentTarget).get('q');
@@ -243,6 +245,7 @@ function Navigation() {
                     </ActionAnchor>
                 )}
                 <ChangelogLink current={path === CHANGELOG_PATH} newest={newestOf(props)} />
+                <DemoSwitch accounts={demoAccountsOf(props)} current={userId(props)} />
                 {user && (
                     <>
                         <span className="px-3 text-sm">{t('shell.signedInAs', { name: user })}</span>
@@ -258,6 +261,7 @@ function Navigation() {
                         </ActionLink>
                     </>
                 )}
+                <AccessibilityLink current={path === ACCESSIBILITY_PATH} />
             </div>
         </nav>
     );

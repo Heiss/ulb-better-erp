@@ -7,7 +7,8 @@ import { MISSING, pagePaths, serverPagePaths } from './pages';
 // Page walk of the design system (#226; okf/design/checks.md): every page
 // route the server lists, signed out and signed in, light and dark, on the
 // desktop and phone projects. Rules: DS-A11Y-01 (axe), DS-A11Y-04 and
-// DS-LAY-04 (reflow at 320 CSS px), DS-THM-02 (dark surfaces), DS-COL-04.
+// DS-LAY-04 (reflow at 320 CSS px), DS-THM-02 (dark surfaces), DS-COL-04,
+// DS-LAY-05 (a link to the statement on accessibility).
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const THEMES = ['light', 'dark'] as const;
@@ -51,6 +52,16 @@ async function darkSurfaces(page: Page) {
     });
 }
 
+/** The surfaces whose lightness does not fit `theme`: light above 0.5, dark below. */
+export function surfaceProblems(surfaces: Record<string, string>, theme: Theme): string[] {
+    return Object.entries(surfaces)
+        .filter(([, colour]) => {
+            const light = lightness(colour);
+            return light === null || (theme === 'dark' ? light >= 0.5 : light <= 0.5);
+        })
+        .map(([part, colour]) => `${part} is ${colour}`);
+}
+
 test('the walk takes every GET page route the server lists', () => {
     const routes = [
         { methods: ['GET', 'HEAD'], uri: '/', middleware: [] },
@@ -64,6 +75,11 @@ test('the walk takes every GET page route the server lists', () => {
     expect(pagePaths(routes)).toEqual(['/', '/brand-new-page/1', MISSING]);
     expect(lightness('rgb(255, 255, 255)')).toBeCloseTo(1);
     expect(lightness('oklch(21% 0.006 285.885)')).toBeCloseTo(0.21);
+    expect(surfaceProblems({ body: 'rgb(255, 255, 255)', main: 'rgba(0, 0, 0, 0)' }, 'light')).toEqual([
+        'main is rgba(0, 0, 0, 0)',
+    ]);
+    expect(surfaceProblems({ body: 'rgb(255, 255, 255)' }, 'dark')).toEqual(['body is rgb(255, 255, 255)']);
+    expect(surfaceProblems({ body: 'oklch(21% 0.006 285.885)' }, 'dark')).toEqual([]);
     expect(lightness('oklch(0.21 0.006 285.885)')).toBeCloseTo(0.21);
     expect(lightness('rgba(0, 0, 0, 0)')).toBeNull();
 });
@@ -99,13 +115,27 @@ for (const visitor of ['signed out', 'signed in'] as const) {
                         `DS-A11Y-01 ${where}`,
                     ).toEqual([]);
 
-                    const surfaces = await darkSurfaces(page!);
-                    for (const [part, colour] of Object.entries(surfaces)) {
-                        const light = lightness(colour)!;
-                        if (theme === 'dark')
-                            expect(light, `DS-THM-02 ${part} of ${where} is ${colour}`).toBeLessThan(0.5);
-                        else expect(light, `DS-THM-01 ${part} of ${where} is ${colour}`).toBeGreaterThan(0.5);
+                    // DS-LAY-05: the statement on accessibility is one press away on every page.
+                    if (path !== '/barrierefreiheit') {
+                        // On a phone the navigation is mounted only while the menu is open.
+                        const menu = page!.locator('[data-ui-id="shell.menu"]');
+                        if ((await menu.count()) > 0 && (await menu.isVisible())) await menu.click();
+                        await expect(
+                            page!.locator('[data-ui-id="shell.accessibility"]'),
+                            `DS-LAY-05 ${where}`,
+                        ).toHaveCount(1);
                     }
+
+                    await page!.reload();
+                    // Polled: right after a reload the stylesheet and the theme class may not be
+                    // applied yet (a transparent body was seen once); a real wrong surface stays
+                    // wrong and fails after the expect timeout of the config (a fixed timeout
+                    // option is refused by driver-readiness.spec.ts).
+                    await expect
+                        .poll(async () => surfaceProblems(await darkSurfaces(page!), theme), {
+                            message: `DS-THM-01/02 ${where}`,
+                        })
+                        .toEqual([]);
                     await page!.context().close();
 
                     const narrow = await open(

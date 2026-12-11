@@ -1,0 +1,10 @@
+# okf/ops/preview.md: systemctl enable --now ulb-preview.timer
+[Unit]
+Description=ULB-BETTER-ERP preview: look for a new main every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

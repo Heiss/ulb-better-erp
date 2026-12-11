@@ -1,3 +1,4 @@
+pub mod accessibility;
 pub mod assigned;
 pub mod auth;
 pub mod csp_reports;

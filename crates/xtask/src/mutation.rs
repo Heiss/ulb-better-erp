@@ -133,6 +133,46 @@ pub fn check(files: &BTreeMap<String, Tally>, floors: &BTreeMap<String, f64>) ->
         .collect()
 }
 
+/// Share of a mutation job's `timeout-minutes` that one shard report may use.
+///
+/// Found 2026-12-10 (#304): the shards were sliced (cargo-mutants' default),
+/// so the slow app crate filled shards 0 to 2; shard 0 took 116 of its 120
+/// minutes one night and was cancelled the next, before the gate. A report
+/// above this share fails the gate while the run is still green, so a growing
+/// shard is found a night before it is cut off.
+pub const SHARD_BUDGET_SHARE: f64 = 0.75;
+
+/// Seconds one shard report spent: the sum of every phase of every scenario
+/// (baseline included).
+///
+/// # Errors
+///
+/// Fails when the report has no `outcomes` list.
+pub fn seconds(report: &Value) -> Result<f64, String> {
+    let outcomes = report["outcomes"].as_array().ok_or("report has no `outcomes` list")?;
+    Ok(outcomes
+        .iter()
+        .filter_map(|outcome| outcome["phase_results"].as_array())
+        .flatten()
+        .filter_map(|phase| phase["duration"].as_f64())
+        .sum())
+}
+
+/// A failure line when a shard used more than [`SHARD_BUDGET_SHARE`] of its
+/// job's timeout.
+#[must_use]
+pub fn check_budget(report: &str, seconds: f64, timeout_minutes: u32) -> Option<String> {
+    let budget = f64::from(timeout_minutes) * 60.0 * SHARD_BUDGET_SHARE;
+    (seconds > budget).then(|| {
+        format!(
+            "{report}: the shard ran {:.0} minutes, more than {:.0} % of its {timeout_minutes}-minute timeout; \
+             add shards in mutation.yml before it is cancelled",
+            seconds / 60.0,
+            SHARD_BUDGET_SHARE * 100.0
+        )
+    })
+}
+
 /// Whether a cargo-mutants exit code lets a shard pass: the mutants it
 /// tested are judged by the gate on the merged report, not by the exit code.
 ///
@@ -254,5 +294,30 @@ mod tests {
             Some("total: 70.0 % (7 of 10) is below the break threshold 80.0 %".to_owned())
         );
         assert_eq!(check_total(&BTreeMap::new()), None);
+    }
+
+    #[test]
+    fn seconds_add_every_phase_of_every_scenario() {
+        let report = json!({"outcomes": [
+            {"scenario": "Baseline", "phase_results": [{"duration": 100.0}, {"duration": 50.5}]},
+            {"scenario": {"Mutant": {}}, "phase_results": [{"duration": 10.0}]},
+            {"scenario": {"Mutant": {}}},
+        ]});
+        assert!((seconds(&report).unwrap() - 160.5).abs() < f64::EPSILON);
+        assert!(seconds(&json!({})).is_err());
+    }
+
+    #[test]
+    fn a_shard_above_three_quarters_of_its_timeout_fails() {
+        // 120 minutes: the budget is 90 minutes = 5400 seconds.
+        assert_eq!(check_budget("r", 5400.0, 120), None);
+        assert_eq!(
+            check_budget("r", 5401.0, 120),
+            Some(
+                "r: the shard ran 90 minutes, more than 75 % of its 120-minute timeout; \
+                 add shards in mutation.yml before it is cancelled"
+                    .to_owned()
+            )
+        );
     }
 }

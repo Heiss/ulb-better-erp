@@ -10,6 +10,9 @@ use serde_json::Value;
 #[path = "compose_zones.rs"]
 pub mod zones;
 
+#[path = "compose_storage.rs"]
+pub mod storage;
+
 /// The memory limit budget in bytes, from `budgets.json`
 /// (`compose_memory_limit_bytes`).
 ///

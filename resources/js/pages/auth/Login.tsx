@@ -1,7 +1,10 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 
 import { t } from '../../i18n';
+import { DemoAccountList } from '../../shell/DemoSwitch';
+import { demoAccountsOf } from '../../shell/props';
 import ZoneBand from '../../shell/ZoneBand';
+import AccessibilityLink from '../../shell/AccessibilityLink';
 import { ActionAnchor, ActionButton, Field, FieldError } from '../../ui/controls';
 import { primaryAction, sheet } from '../../ui/surfaces';
 
@@ -12,6 +15,7 @@ interface Props {
 }
 
 export default function Login({ localAccounts, oidc, status }: Props) {
+    const demoAccounts = demoAccountsOf(usePage().props);
     return (
         <>
             <Head title={t('login.title')} />
@@ -27,6 +31,13 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                         >
                             {status}
                         </p>
+                    )}
+
+                    {demoAccounts.length > 0 && (
+                        <section className="space-y-2 rounded-md border border-zinc-300 p-3 dark:border-zinc-600">
+                            <h2 className="text-sm font-medium">{t('demo.quickTitle')}</h2>
+                            <DemoAccountList accounts={demoAccounts} current={null} />
+                        </section>
                     )}
 
                     {oidc && (
@@ -93,6 +104,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                     )}
 
                     {!oidc && !localAccounts && <p className="text-sm">{t('login.none')}</p>}
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

@@ -2,6 +2,7 @@ import { Form, Head } from '@inertiajs/react';
 
 import { t } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
+import AccessibilityLink from '../../shell/AccessibilityLink';
 import { ActionButton, ActionLink, Field, FieldError } from '../../ui/controls';
 import { primaryAction, sheet } from '../../ui/surfaces';
 
@@ -78,6 +79,7 @@ export default function SecondFactor({ admitted, enrolled }: Props) {
                         method="post"
                         className="text-sm underline"
                     />
+                    <AccessibilityLink />
                 </main>
             </div>
         </>

@@ -3,3 +3,5 @@
 # Design system
 
 Every page here has front matter with `title` and `description`. List them with `grep -H -m1 '^description:' okf/design/*.md`, or browse the directory. This index names no page, so a new page never edits it and two pull requests with pages never conflict here (okf/ops/okf-index.md).
+
+* [Components](/design/components/index.md) - the pages in design/components/

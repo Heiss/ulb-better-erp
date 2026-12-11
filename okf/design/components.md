@@ -58,6 +58,7 @@ Taken from the owner's earlier design study (2026-12-10, [Tokens](/design/tokens
 | Component | Role |
 |---|---|
 | `Shell` | persistent layout: band, navigation, work area, chat column; phone layout below 768 px. Holds `Navigation`, `ThemeSwitch`, `ChatColumn`, `PhoneLayout` |
+| `AccessibilityLink` | "Barrierefreiheit" to the statement on accessibility (`/barrierefreiheit`, #240): last entry of the navigation, and at the end of `main` on pages without the shell (sign-in, second factor, error) |
 | `Page` | `<Head title>` + the one `h1` of a shell page |
 | `ChatPanel` | content of the chat column (CHT-01): the space chat with threads as expandable blocks (`ThreadBlock`), an artifact's thread (`ThreadView`), the composer; new messages over the space's private channel (`live.ts`, Echo to Reverb), else reload every 15 s. Space: the page's prop `chat` or `space`, else the space shown last |
 | `ZoneBand` | red band "V3 – geschützter Bereich" when the page prop `zone` is `v3` |

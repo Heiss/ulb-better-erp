@@ -12,4 +12,4 @@ export const sheet = 'rounded-lg border border-zinc-200 bg-white p-4 dark:border
  * owner's design study. Padding and width stay with the caller. No page writes a filled action itself.
  */
 export const primaryAction =
-    'rounded-md bg-zinc-900 font-semibold text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300';
+    'rounded-md bg-zinc-900 font-semibold text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-300';

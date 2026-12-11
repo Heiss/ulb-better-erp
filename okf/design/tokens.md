@@ -35,7 +35,7 @@ to `tokens.ts` and this table in the same PR).
 | sheet (content of a page) | `bg-white`, border `zinc-200`, `rounded-lg` | `bg-zinc-900`, border `zinc-700` |
 | border | `zinc-200` / `zinc-300` (fields) | `zinc-700` / `zinc-600` |
 | muted text | `zinc-600` / `zinc-700` | `zinc-400` / `zinc-300` |
-| primary action | `bg-zinc-900 text-white`, hover `zinc-700` | `bg-zinc-100 text-zinc-900`, hover `zinc-300` |
+| primary action | `bg-zinc-900 text-white`, hover `zinc-700` | `bg-white text-zinc-900`, hover `zinc-300` |
 | current navigation entry | `bg-sky-100 text-sky-900` | `bg-sky-950 text-sky-100` |
 | message | `text-red-700` | `text-red-300` / `red-400` |
 | status note | `amber-50` / border `amber-300` | `amber-950` / border `amber-700` |
@@ -67,7 +67,7 @@ page in dark mode. Fixed in the same PR; DS-COL-01..03 keep it fixed.
 | ID | Rule | Check | Metrics | Scenarios |
 |---|---|---|---|---|
 | DS-TYP-01 | System font stack (`--font-sans` in `app.css`), no web fonts (nothing to load, LCP) | [U] review; a web font would show in #229's CSS size | LCP | all |
-| DS-TYP-02 | Page title `text-xl font-semibold` (only through `Page`), section `text-lg font-semibold` as `h2`, small print `text-sm` | DS-LAY-02 for the h1; sizes [U] review | L, KLM | all |
+| DS-TYP-02 | Page title `text-2xl font-semibold` (only through `Page`), section `text-lg font-semibold` as `h2`, small print `text-sm` | DS-LAY-02 for the h1; sizes [U] review | L, KLM | all |
 | DS-TYP-03 | Body text 0.875 rem on a 1.5 rem line (the density of the prototype): set in rem, so it grows with the reader's font setting and zoom (WCAG 1.4.4); the 24 px line keeps a link on its own line a full pointer target (DS-CMP-06) | CI `surfaces.test.ts`; targets: `keyboard-walk.spec.ts` | KLM, AXE | all |
 | DS-SPC-01 | Spacing in Tailwind steps (`p-3`, `gap-2` …), no arbitrary spacing except the shell grid columns (`16rem`, `20rem`, `3rem`, `85%`) | [U] review; arbitrary colour is CI, arbitrary spacing is not checked [D] (grid needs it) | CLS | - |
 | DS-RAD-01 | `rounded-md` for controls and cards, `rounded-full` for the switch, `rounded-lg` for dialogs | [U] review | - | - |
