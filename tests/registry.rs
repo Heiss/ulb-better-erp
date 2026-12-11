@@ -288,6 +288,39 @@ async fn every_get_command_answers_alike_on_both_doors(app: Application) {
     }
 }
 
+/// Generic over every write command of every bundle (finding of the
+/// closing package of gitlab-sync, #17): an account without rights, an
+/// empty body and objects that do not exist get the same refusal on both
+/// doors, status and message. A command that checks its input or rights on one
+/// door only fails here.
+#[laravel::test(app = with_the_highest_write_limit)]
+async fn every_write_command_refuses_alike_on_both_doors(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    for command in registry::commands().into_iter().filter(|c| c.method != Method::Get) {
+        let input: serde_json::Map<String, Value> = ulb_core::registry::path_params(command.path)
+            .into_iter()
+            .map(|param| (param.to_owned(), json!(999_999)))
+            .collect();
+        let input = Value::Object(input);
+        let (rest_status, rest_body) = rest(&app, &user, command, &input).await;
+        let (mcp_status, mcp_body) = tool(&app, &user, command, &input).await;
+        assert_eq!(
+            rest_status, mcp_status,
+            "{}: REST {rest_body} MCP {mcp_body}",
+            command.name
+        );
+        if rest_status >= 400 {
+            // MCP repeats the status in its error object; REST has it in the
+            // status line.
+            let mut mcp_body = mcp_body;
+            if let Some(object) = mcp_body.as_object_mut() {
+                object.remove("status");
+            }
+            assert_eq!(rest_body, mcp_body, "{}", command.name);
+        }
+    }
+}
+
 #[laravel::test]
 async fn a_server_error_reaches_mcp_without_details(app: Application) {
     let user = User::factory().create().await.unwrap();

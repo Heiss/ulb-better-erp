@@ -52,8 +52,12 @@ Decided by Claude under the owner's delegation; overridable.
   must be `required` there (test `every_needed_field_is_declared_required`).
 * **Errors:** the command fails with the HTTP status REST answers (`403`,
   `404`, `422`). MCP returns it as a tool error (`isError: true`,
-  `structuredContent: {status, message}`); `5xx` becomes JSON-RPC
-  `-32603` without the message, so server details do not leak.
+  `structuredContent: {status, message}`, plus `errors` with the field
+  errors of a `422` exactly as REST answers them, #17); `5xx` becomes
+  JSON-RPC `-32603` without the message, so server details do not leak.
+  Every write command refuses alike on both doors, status and message
+  (test `every_write_command_refuses_alike_on_both_doors`, generic over
+  the registry; found with #17: MCP dropped the field errors).
 * **Names:** `<area>.<action>`, a-z, 0-9, `_`, `.`, 3 to 64 characters,
   unique; also the MCP tool name (MCP allows `.`).
 * **Switches:** table `bundle_switches` (bundle, space_id, enabled), space
