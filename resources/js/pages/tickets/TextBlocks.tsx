@@ -124,7 +124,7 @@ export default function TextBlocks({ space, manages, text_blocks, placeholders, 
                     uiId="tickets.back-to-queue"
                     label={t('ticketHandling.back')}
                     href={`/tickets/spaces/${space.id}`}
-                    className="inline-flex min-h-6 items-center underline"
+                    className="inline-block py-1 underline"
                 />
             </p>
             <p className="mb-4 text-zinc-700 dark:text-zinc-300">
@@ -152,7 +152,7 @@ export default function TextBlocks({ space, manages, text_blocks, placeholders, 
                                         uiId={`tickets.text-block-remove:${block.id}`}
                                         label={t('ticketHandling.remove', { title: block.title })}
                                         onPress={() => void remove(block)}
-                                        className="rounded-md border border-red-400 px-3 py-1 text-red-800 dark:text-red-200"
+                                        className="rounded-md border border-zinc-400 px-3 py-1"
                                     />
                                 </div>
                             )}

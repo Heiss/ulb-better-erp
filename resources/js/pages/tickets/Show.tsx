@@ -107,18 +107,14 @@ export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
                         key={entry.id}
                         className={`rounded-md border p-3 ${
                             entry.internal
-                                ? 'border-dashed border-amber-500 bg-amber-50 dark:border-amber-500 dark:bg-amber-950'
+                                ? 'border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950'
                                 : entry.side === 'team'
                                   ? 'border-sky-300 dark:border-sky-700'
                                   : 'border-zinc-300 dark:border-zinc-700'
                         }`}
                     >
                         <p className="mb-1 flex flex-wrap gap-3 text-sm text-zinc-600 dark:text-zinc-400">
-                            {entry.internal && (
-                                <span className="font-medium text-amber-800 dark:text-amber-200">
-                                    {t('ticketHandling.internal')}
-                                </span>
-                            )}
+                            {entry.internal && <span className="font-medium">{t('ticketHandling.internal')}</span>}
                             <span className="font-medium">{authorOf(entry, ticket)}</span>
                             <span>{new Date(entry.at).toLocaleString('de-DE')}</span>
                         </p>
@@ -150,7 +146,7 @@ export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
                         checked={asNote}
                         onPress={() => setAsNote(!asNote)}
                         title={t('ticketHandling.internalHint')}
-                        className="self-start rounded-md border border-zinc-400 px-3 py-1 aria-checked:bg-amber-100 dark:aria-checked:bg-amber-900"
+                        className="self-start rounded-md border border-zinc-400 px-3 py-1 aria-checked:bg-sky-100 dark:aria-checked:bg-sky-900"
                     />
                 )}
                 <label className="block text-sm">

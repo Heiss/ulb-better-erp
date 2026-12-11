@@ -102,7 +102,7 @@ export default function Queue({ space, desk, manages, page, limits }: Props) {
                         uiId="tickets.text-blocks"
                         label={t('ticketHandling.manageTextBlocks')}
                         href={`/ticket-text-blocks/${space.id}`}
-                        className="inline-flex min-h-6 items-center underline"
+                        className="inline-block py-1 underline"
                     />
                 </p>
             </section>
