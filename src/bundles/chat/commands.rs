@@ -56,6 +56,13 @@ fn post_schema() -> Value {
             "space_id": id_property(),
             "body": { "type": "string", "minLength": 1, "maxLength": rules::MAX_BODY_CHARS },
             "thread": { "type": "string", "description": "Artifact ID: writes in that artifact's thread" },
+            "mentions": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 1 },
+                "maxItems": 50,
+                "description": "Account ids of persons mentioned as @Name in the text (chat.members); each gets a \
+                    notification",
+            },
         },
         "required": ["space_id", "body"],
         "additionalProperties": false,
@@ -89,7 +96,8 @@ inventory::submit! {
         bundle: KEY, name: "chat.messages.store", method: Method::Post,
         path: "/api/spaces/{space_id}/chat/messages", status: 201,
         description: "Writes a message in the space chat, or with `thread` in an artifact's thread. Everyone who \
-            sees the space writes; a thread needs an artifact the writer sees. Readers get it live.",
+            sees the space writes; a thread needs an artifact the writer sees. Readers get it live; persons in \
+            `mentions` (team members the writer sees, named as @Name in the text) get a notification.",
         input_schema: post_schema, run: store,
     }
 }
@@ -116,6 +124,8 @@ struct PostInput {
     /// `None` when the REST middleware turned a blank text into null.
     body: Option<String>,
     thread: Option<String>,
+    #[serde(default)]
+    mentions: Vec<u64>,
 }
 
 /// `422` with the rule's German text.
@@ -179,6 +189,7 @@ fn store(call: Call) -> CommandFuture {
                 Some(visible_artifact(call.user.id, artifact).await?.to_string())
             }
         };
+        let mentioned = super::mentions::checked(call.user.id, &space, &input.mentions, &body).await?;
         let row = create!(ChatMessage {
             space_id: space.id,
             author_id: call.user.id,
@@ -186,6 +197,7 @@ fn store(call: Call) -> CommandFuture {
             body: body
         })
         .await?;
+        super::mentions::notify(row.id, &mentioned).await?;
         let message = message_of(row, call.user.name.clone());
         live::publish(space.id, message.clone()).await;
         to_json(message)
