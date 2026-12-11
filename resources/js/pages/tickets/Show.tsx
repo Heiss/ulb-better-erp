@@ -10,6 +10,7 @@ import { insertText, notePath, renderPath } from '../../tickets/handling';
 import RoutingPanel from '../../tickets/RoutingPanel';
 import TeamTools, { statusLabel, type Deadline } from '../../tickets/TeamTools';
 import { ActionButton, Alert, TextArea } from '../../ui/controls';
+import { clearSent } from '../../ui/fields';
 import { primaryAction } from '../../ui/surfaces';
 
 interface Entry {
@@ -59,9 +60,10 @@ export default function Show({ ticket, limits, text_blocks, statuses }: Props) {
         event.preventDefault();
         setBusy(true);
         setError(null);
+        const sent = text;
         try {
-            await send('POST', asNote ? notePath(ticket.id) : entryPath(ticket.id), { body: text });
-            setText('');
+            await send('POST', asNote ? notePath(ticket.id) : entryPath(ticket.id), { body: sent });
+            setText(clearSent(sent));
             router.reload();
         } catch (failure) {
             setError(t('tickets.failed', { message: (failure as Error).message }));
