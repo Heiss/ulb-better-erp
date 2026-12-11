@@ -6,6 +6,7 @@ import { demoAccountsOf } from '../../shell/props';
 import ZoneBand from '../../shell/ZoneBand';
 import AccessibilityLink from '../../shell/AccessibilityLink';
 import { ActionAnchor, ActionButton, Field, FieldError } from '../../ui/controls';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 interface Props {
     localAccounts: boolean;
@@ -20,7 +21,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
             <Head title={t('login.title')} />
             <ZoneBand />
             <div className="flex min-h-screen items-center justify-center px-6">
-                <main className="w-full max-w-sm space-y-6">
+                <main className={`w-full max-w-sm space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('login.title')}</h1>
 
                     {status && (
@@ -45,7 +46,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                             uiId="login.oidc"
                             label={t('login.oidc')}
                             href="/auth/oidc/redirect"
-                            className="block text-center rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} block text-center px-4 py-2`}
                         >
                             {t('login.oidc')}
                         </ActionAnchor>
@@ -95,7 +96,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                                         label={t('login.submit')}
                                         type="submit"
                                         disabledReason={processing ? t('ui.busy') : null}
-                                        className="w-full rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                                        className={`${primaryAction} w-full px-4 py-2`}
                                     />
                                 </>
                             )}

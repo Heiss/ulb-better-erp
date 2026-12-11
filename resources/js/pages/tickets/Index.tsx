@@ -6,6 +6,7 @@ import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { send, storePath, textOf } from '../../tickets/api';
 import { ActionButton, ActionLink, Alert, Field, TextArea } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 interface Desk {
     id: number;
@@ -118,7 +119,7 @@ export default function Index({ desks, mine, limits }: Props) {
                             label={t('tickets.send')}
                             type="submit"
                             disabledReason={busy ? t('ui.busy') : null}
-                            className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} self-start px-4 py-2`}
                         />
                     </form>
                 </section>

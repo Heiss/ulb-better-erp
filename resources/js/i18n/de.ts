@@ -126,7 +126,7 @@ export const de = {
     home: {
         title: 'Start',
         welcome: 'Willkommen',
-        intro: 'In der Navigation finden Sie die Suche und alles, was Ihnen zugewiesen ist. Rechts ist der Chat.',
+        intro: 'Oben ist die Suche, links finden Sie alles, was Ihnen zugewiesen ist. Rechts ist der Chat.',
     },
     assigned: {
         title: 'Mir zugewiesen',

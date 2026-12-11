@@ -16,6 +16,7 @@ import {
 import { addMessage, addOlder, parseMessage, position, refresh, type ChatMessage, type Timeline } from './chatTimeline';
 import { LiveChannel, useLiveEnabled } from './live';
 import type { ChatTarget } from './chat';
+import { primaryAction } from '../ui/surfaces';
 
 /** Without live delivery the chat reloads on this timer (local and CI). */
 const RELOAD_MS = 15_000;
@@ -324,7 +325,7 @@ function Composer({
                     label={t('chat.send')}
                     type="submit"
                     disabledReason={sending ? t('chat.loading') : null}
-                    className="rounded bg-sky-700 px-3 py-1 text-white hover:bg-sky-800"
+                    className={`${primaryAction} px-3 py-1`}
                 />
             </div>
             <FieldError

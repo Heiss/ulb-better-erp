@@ -4,6 +4,7 @@ import { de } from '../../i18n/de';
 import { t, type TextKey } from '../../i18n';
 import ZoneBand from '../../shell/ZoneBand';
 import { ActionAnchor, ActionLink } from '../../ui/controls';
+import { primaryAction, sheet } from '../../ui/surfaces';
 
 const OMBUDSMAN = 'https://www.mags.nrw/ombudsstelle-barrierefreie-informationstechnik';
 
@@ -15,7 +16,7 @@ export default function Statement() {
             <Head title={t('accessibility.title')} />
             <ZoneBand />
             <div className="flex min-h-screen justify-center px-6 py-10">
-                <main className="w-full max-w-2xl space-y-6">
+                <main className={`w-full max-w-2xl space-y-6 ${sheet}`}>
                     <h1 className="text-2xl font-semibold">{t('accessibility.title')}</h1>
                     <p>{t('accessibility.intro')}</p>
 
@@ -62,7 +63,7 @@ export default function Statement() {
                         uiId="accessibility.home"
                         label={t('accessibility.home')}
                         href="/"
-                        className="inline-block rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800"
+                        className={`${primaryAction} inline-block px-4 py-2`}
                     />
                 </main>
             </div>

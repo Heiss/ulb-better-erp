@@ -7,6 +7,7 @@ import Shell from '../../shell/Shell';
 import { deskPath, send, textOf } from '../../tickets/api';
 import PullButton from '../../tickets/PullButton';
 import { ActionButton, ActionLink, Alert, Field } from '../../ui/controls';
+import { primaryAction } from '../../ui/surfaces';
 
 interface QueueTicket {
     id: number;
@@ -89,7 +90,7 @@ export default function Queue({ space, desk, manages, page, limits }: Props) {
                             label={t('tickets.deskSave')}
                             type="submit"
                             disabledReason={busy ? t('ui.busy') : null}
-                            className="self-start rounded-md bg-sky-700 px-4 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+                            className={`${primaryAction} self-start px-4 py-2`}
                         />
                     </form>
                 )}
