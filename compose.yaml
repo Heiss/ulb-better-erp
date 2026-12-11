@@ -55,7 +55,7 @@ x-app: &app
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    labels: { ulb.zone: n }
+    labels: { ulb.zone: n, ulb.unwritten: /app/storage/backups } # only `migrate` writes backups
     environment: &app-env
         <<: *env
         APP_URL: ${APP_URL:-http://localhost:8000}
@@ -114,7 +114,7 @@ x-app-v3: &app-v3
         context: .
         args: { FEATURES: zone-v3 }
     profiles: [v3]
-    labels: { ulb.zone: v3 }
+    labels: { ulb.zone: v3, ulb.unwritten: /app/storage/backups }
     environment: &app-v3-env
         <<: [*env, *zone-v3-env]
         APP_URL: ${ULB_V3_URL:-http://localhost:8003}
@@ -131,7 +131,7 @@ services:
         volumes:
             - secrets:/run/ulb-secrets
         # Writes only its secret files, never the storage disk (`cargo xtask compose-limits`).
-        labels: { ulb.zone: n, ulb.unwritten: /app/storage/app }
+        labels: { ulb.zone: n, ulb.unwritten: '/app/storage/app,/app/storage/backups' }
         environment: {}
         network_mode: none
         healthcheck: { disable: true }
@@ -159,9 +159,23 @@ services:
         shm_size: 128m
         deploy: { resources: { limits: { memory: 1g } } }
 
+    # Backs up into the volume `backups` first when migrations are pending
+    # (okf/ops/demo-and-maintenance.md); also the service for operator
+    # backups: `docker compose run --rm migrate backup:create`.
     migrate:
         <<: *app
-        command: [migrate:safe, --runtime-login, ulb_app, --runtime-password-file, /run/ulb-secrets/runtime_db_password]
+        command:
+            - migrate:safe
+            - --runtime-login
+            - ulb_app
+            - --runtime-password-file
+            - /run/ulb-secrets/runtime_db_password
+            - --backup-dir
+            - /app/storage/backups
+        volumes:
+            - secrets:/run/ulb-secrets:ro
+            - storage:/app/storage/app
+            - backups:/app/storage/backups
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:
@@ -289,7 +303,7 @@ services:
         volumes:
             - secrets-v3:/run/ulb-secrets
         # Writes only its secret files, never the storage disk (`cargo xtask compose-limits`).
-        labels: { ulb.zone: v3, ulb.unwritten: /app/storage/app }
+        labels: { ulb.zone: v3, ulb.unwritten: '/app/storage/app,/app/storage/backups' }
         environment: *zone-v3-env
         network_mode: none
         healthcheck: { disable: true }
@@ -322,7 +336,18 @@ services:
     migrate-v3:
         <<: *app-v3
         networks: [zone-v3]
-        command: [migrate:safe, --runtime-login, ulb_app, --runtime-password-file, /run/ulb-secrets/runtime_db_password]
+        command:
+            - migrate:safe
+            - --runtime-login
+            - ulb_app
+            - --runtime-password-file
+            - /run/ulb-secrets/runtime_db_password
+            - --backup-dir
+            - /app/storage/backups
+        volumes:
+            - secrets-v3:/run/ulb-secrets:ro
+            - storage-v3:/app/storage/app
+            - backups-v3:/app/storage/backups
         healthcheck: { disable: true }
         restart: 'no'
         depends_on:
@@ -381,9 +406,11 @@ volumes:
     secrets: { labels: { ulb.zone: n } }
     db: { labels: { ulb.zone: n } }
     storage: { labels: { ulb.zone: n } }
+    backups: { labels: { ulb.zone: n } }
     secrets-v3: { labels: { ulb.zone: v3 } }
     db-v3: { labels: { ulb.zone: v3 } }
     storage-v3: { labels: { ulb.zone: v3 } }
+    backups-v3: { labels: { ulb.zone: v3 } }
 
 networks:
     # Fixed subnets so that each proxy has a fixed address to trust; change
