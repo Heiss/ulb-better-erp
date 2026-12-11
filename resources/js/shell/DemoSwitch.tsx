@@ -35,7 +35,7 @@ export default function DemoSwitch({ accounts, current }: { accounts: DemoAccoun
     const [open, setOpen] = useState(false);
     if (accounts.length === 0) return null;
     return (
-        <div className="rounded-md border border-dashed border-amber-400 p-1 dark:border-amber-600">
+        <div className="rounded-md border border-zinc-300 p-2 dark:border-zinc-600">
             <ActionButton
                 uiId="demo.switch-toggle"
                 label={t('demo.switchTitle')}

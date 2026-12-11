@@ -33,7 +33,7 @@ export default function Login({ localAccounts, oidc, status }: Props) {
                     )}
 
                     {demoAccounts.length > 0 && (
-                        <section className="space-y-2 rounded-md border border-dashed border-amber-400 p-3 dark:border-amber-600">
+                        <section className="space-y-2 rounded-md border border-zinc-300 p-3 dark:border-zinc-600">
                             <h2 className="text-sm font-medium">{t('demo.quickTitle')}</h2>
                             <DemoAccountList accounts={demoAccounts} current={null} />
                         </section>
