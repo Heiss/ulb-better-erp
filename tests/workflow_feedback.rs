@@ -224,6 +224,31 @@ async fn a_refused_transition_gives_no_feedback(app: Application) -> laravel::Re
     Ok(())
 }
 
+#[laravel::test]
+async fn the_requester_reads_the_state_but_runs_no_transition(app: Application) -> laravel::Result<()> {
+    let org = org().await?;
+    bind(&app, &org).await;
+    let id = artifact(&org);
+    let (status, document) = call(
+        &app,
+        &org.requester,
+        "workflows.documents.show",
+        &json!({ "artifact": id }),
+    )
+    .await;
+    assert_eq!((status, &document["state"]["key"]), (200, &json!("open")), "{document}");
+    assert_eq!(document["transitions"], json!([]), "a reader is offered no transition");
+    let (status, body) = run(&app, &org.requester, &id, "start").await;
+    assert_eq!(status, 403, "{body}");
+    assert!(
+        requester_reads(&app, &org).await.is_empty(),
+        "and so sends no feedback to themselves"
+    );
+    // The team runs it.
+    assert_eq!(run(&app, &org.member, &id, "start").await.0, 200);
+    Ok(())
+}
+
 #[test]
 fn every_artifact_type_has_at_most_one_feedback_receiver() {
     assert_eq!(workflows::feedback_problems(), Vec::<String>::new());

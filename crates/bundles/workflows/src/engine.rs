@@ -17,6 +17,10 @@ pub struct Facts {
     pub permissions: BTreeSet<String>,
     /// Whether the actor is the document's assignee.
     pub is_assignee: bool,
+    /// Whether the actor only reads the document: they see the artifact
+    /// but not its space, as the requester of a ticket. A reader runs no
+    /// transition, whatever the workflow's conditions say (#37).
+    pub reader_only: bool,
 }
 
 impl Facts {
@@ -72,6 +76,9 @@ pub enum Refusal {
     /// A validator refuses the input.
     #[error("transition `{0}` needs {1}")]
     Validator(String, &'static str),
+    /// The actor only reads the document ([`Facts::reader_only`]).
+    #[error("transition `{0}` is not allowed: only the team of the space runs transitions")]
+    ReaderOnly(String),
     /// The comment is longer than [`MAX_COMMENT_CHARS`].
     #[error("the comment has more than {MAX_COMMENT_CHARS} characters")]
     CommentTooLong,
@@ -82,7 +89,7 @@ impl Refusal {
     #[must_use]
     pub const fn status(&self) -> u16 {
         match self {
-            Self::Condition(..) => 403,
+            Self::Condition(..) | Self::ReaderOnly(_) => 403,
             _ => 422,
         }
     }
@@ -106,13 +113,16 @@ pub fn available<'a>(definition: &'a Definition, state: &str, facts: &Facts) -> 
     definition
         .transitions
         .iter()
-        .filter(|transition| starts_from(transition, state) && transition.conditions.iter().all(|c| facts.meets(c)))
+        .filter(|transition| {
+            !facts.reader_only && starts_from(transition, state) && transition.conditions.iter().all(|c| facts.meets(c))
+        })
         .collect()
 }
 
 /// Whether the transition `key` may run in `state` for the actor with
-/// `input`. Checked in this order: the transition, its start state, its
-/// conditions, the comment's length, its validators.
+/// `input`. Checked in this order: the transition, its start state, the
+/// actor's side (a reader runs none), its conditions, the comment's
+/// length, its validators.
 ///
 /// # Errors
 ///
@@ -129,6 +139,9 @@ pub fn check<'a>(
         .ok_or_else(|| Refusal::UnknownTransition(key.to_owned()))?;
     if !starts_from(transition, state) {
         return Err(Refusal::NotFromState(key.to_owned(), state.to_owned()));
+    }
+    if facts.reader_only {
+        return Err(Refusal::ReaderOnly(key.to_owned()));
     }
     if let Some(condition) = transition.conditions.iter().find(|condition| !facts.meets(condition)) {
         return Err(Refusal::Condition(key.to_owned(), condition_text(condition)));
