@@ -2,7 +2,7 @@
 
 use ulb_core::{Classified, InformationClass};
 
-use super::{Ticket, TicketDesk, TicketEntry};
+use super::{Ticket, TicketDesk, TicketEntry, TicketTextBlock};
 
 /// A desk names a space's service to requesters: intranet data.
 impl Classified for TicketDesk {
@@ -21,11 +21,17 @@ impl Classified for TicketEntry {
     const CLASS: InformationClass = InformationClass::V2;
 }
 
+/// A text block is the team's prepared wording in a space of zone N:
+/// intranet data, as the space's tickets (#50).
+impl Classified for TicketTextBlock {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
 #[cfg(test)]
 mod tests {
     use ulb_core::{Definition, InformationClass, Zone};
 
-    use super::{Ticket, TicketDesk, TicketEntry};
+    use super::{Ticket, TicketDesk, TicketEntry, TicketTextBlock};
 
     #[test]
     fn ticket_rows_are_intranet_rows_of_zone_n() {
@@ -39,6 +45,10 @@ mod tests {
         );
         assert_eq!(
             Definition::of::<TicketEntry>("ticket_entries").check(Zone::N),
+            Ok(InformationClass::V2)
+        );
+        assert_eq!(
+            Definition::of::<TicketTextBlock>("ticket_text_blocks").check(Zone::N),
             Ok(InformationClass::V2)
         );
     }

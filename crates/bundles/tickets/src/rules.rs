@@ -191,6 +191,8 @@ pub struct Entry {
     pub author: Option<String>,
     /// The text.
     pub body: String,
+    /// An internal note of the team (#50), never the requester's to read.
+    pub internal: bool,
     /// When it was written (RFC 3339).
     pub at: String,
 }

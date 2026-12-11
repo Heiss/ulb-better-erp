@@ -877,6 +877,15 @@ const WITHOUT_PERSONS: &[(&str, &str)] = &[
     ),
     ("tickets.mine", "the caller's own requests"),
     (
+        "tickets.text_blocks.list",
+        "titles and templates of the space's text blocks; no persons",
+    ),
+    (
+        "tickets.text_blocks.render",
+        "fills in only the requester, whom the team sees on the ticket anyway; never a team member \
+         (tests/tickets_handling.rs `text_blocks_are_filled_in_for_a_ticket`)",
+    ),
+    (
         "tickets.show",
         "the requester and team authors only to who sees the team's persons (tests/tickets.rs \
          `a_requester_writes_to_an_open_desk_and_the_team_answers`)",

@@ -6,6 +6,7 @@ import Page from '../../shell/Page';
 import Shell from '../../shell/Shell';
 import { deskPath, send, textOf } from '../../tickets/api';
 import PullButton from '../../tickets/PullButton';
+import { deadlineLabel, statusLabel, type Deadline } from '../../tickets/TeamTools';
 import { ActionButton, ActionLink, Alert, Field } from '../../ui/controls';
 import { primaryAction } from '../../ui/surfaces';
 
@@ -17,6 +18,8 @@ interface QueueTicket {
     channel: string;
     requester: { id: number | null; name: string | null; email: string | null };
     created_at: string;
+    deadline: Deadline | null;
+    overdue: boolean;
 }
 
 interface Props {
@@ -94,6 +97,14 @@ export default function Queue({ space, desk, manages, page, limits }: Props) {
                         />
                     </form>
                 )}
+                <p className="mt-3">
+                    <ActionLink
+                        uiId="tickets.text-blocks"
+                        label={t('ticketHandling.manageTextBlocks')}
+                        href={`/ticket-text-blocks/${space.id}`}
+                        className="inline-block py-1 underline"
+                    />
+                </p>
             </section>
             <PullButton spaceId={space.id} />
             {page.tickets.length === 0 ? (
@@ -117,6 +128,15 @@ export default function Queue({ space, desk, manages, page, limits }: Props) {
                                 </span>
                                 <span>
                                     {ticket.channel === 'mail' ? t('tickets.channelMail') : t('tickets.channelPortal')}
+                                </span>
+                                <span>{statusLabel(ticket.status)}</span>
+                                <span
+                                    className={
+                                        ticket.overdue ? 'font-medium text-red-700 dark:text-red-300' : undefined
+                                    }
+                                >
+                                    {deadlineLabel(ticket.deadline)}
+                                    {ticket.overdue && ` – ${t('ticketHandling.overdue')}`}
                                 </span>
                                 <span>
                                     {t('tickets.createdAt', {
