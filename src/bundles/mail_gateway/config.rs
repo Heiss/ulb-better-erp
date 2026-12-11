@@ -45,6 +45,10 @@ pub struct MailGateway {
     /// The function mailboxes to read, comma-separated.
     #[env("MAIL_GATEWAY_MAILBOXES", separator = ",")]
     pub mailboxes: Vec<String>,
+    /// The function account whose calendar gets the platform's
+    /// appointments (#42), such as `termine@ulb.example`.
+    #[env("MAIL_GATEWAY_CALENDAR")]
+    pub calendar: Option<String>,
 }
 
 /// A setting that keeps the gateway from working.
@@ -78,6 +82,26 @@ pub struct Ews {
     pub url: String,
     pub login: Option<(String, String)>,
     pub mailboxes: Vec<Address>,
+}
+
+/// Where to write appointments: the endpoint and the function account.
+#[derive(Debug, Clone)]
+pub struct Calendar {
+    pub url: String,
+    pub login: Option<(String, String)>,
+    pub mailbox: Address,
+}
+
+impl Calendar {
+    /// The endpoint part, for [`super::ews::call`].
+    #[must_use]
+    pub fn endpoint(&self) -> Ews {
+        Ews {
+            url: self.url.clone(),
+            login: self.login.clone(),
+            mailboxes: vec![self.mailbox.clone()],
+        }
+    }
 }
 
 fn filled(value: Option<&String>) -> Option<&str> {
@@ -155,6 +179,33 @@ impl MailGateway {
         })
     }
 
+    fn ews_login(&self) -> Result<Option<(String, String)>, ConfigError> {
+        login(
+            self.ews_username.as_ref(),
+            "MAIL_GATEWAY_EWS_PASSWORD_FILE",
+            self.ews_password_file.as_ref(),
+            self.ews_password.as_ref(),
+        )
+    }
+
+    /// The checked calendar settings: the EWS endpoint and its login, and
+    /// the function account.
+    ///
+    /// # Errors
+    ///
+    /// A [`ConfigError`] when a setting is missing or wrong.
+    pub fn calendar(&self) -> Result<Calendar, ConfigError> {
+        let url = filled(self.ews_url.as_ref()).ok_or(ConfigError::Missing("MAIL_GATEWAY_EWS_URL"))?;
+        settings::check_ews_url(url)?;
+        let mailbox = filled(self.calendar.as_ref()).ok_or(ConfigError::Missing("MAIL_GATEWAY_CALENDAR"))?;
+        let mailbox = Address::parse(mailbox).map_err(|error| ConfigError::Address("MAIL_GATEWAY_CALENDAR", error))?;
+        Ok(Calendar {
+            url: url.to_owned(),
+            login: self.ews_login()?,
+            mailbox,
+        })
+    }
+
     /// The checked EWS settings; `Ok(None)` when no endpoint is set.
     ///
     /// # Errors
@@ -174,15 +225,9 @@ impl MailGateway {
         if mailboxes.is_empty() {
             return Err(ConfigError::Missing("MAIL_GATEWAY_MAILBOXES"));
         }
-        let login = login(
-            self.ews_username.as_ref(),
-            "MAIL_GATEWAY_EWS_PASSWORD_FILE",
-            self.ews_password_file.as_ref(),
-            self.ews_password.as_ref(),
-        )?;
         Ok(Some(Ews {
             url: url.to_owned(),
-            login,
+            login: self.ews_login()?,
             mailboxes,
         }))
     }

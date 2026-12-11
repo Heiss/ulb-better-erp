@@ -1,5 +1,6 @@
 //! The stored links between organisation units and GitLab groups (#18),
-//! the work items and the pull's cursor (#19). Model only: the rules are
+//! the work items and the pull's cursor (#19), merge requests,
+//! environments and refresh times (#20). Model only: the rules are
 //! in `ulb_bundle_gitlab_sync`, the information classes in `classes.rs`.
 
 use laravel::model::model;
@@ -47,6 +48,53 @@ pub struct GitLabPullCursor {
     pub id: u64,
     pub group_id: u64,
     pub updated_after: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// A merge request GitLab relates to the issue of work item
+/// `work_item_id` (#20), with its latest pipeline; a copy for the view.
+#[model(table = "gitlab_merge_requests")]
+pub struct GitLabMergeRequest {
+    pub id: u64,
+    pub work_item_id: u64,
+    pub project_id: u64,
+    pub merge_request_id: u64,
+    pub iid: u64,
+    pub title: String,
+    pub state: String,
+    pub source_branch: String,
+    pub web_url: String,
+    pub pipeline_id: Option<u64>,
+    pub pipeline_status: Option<String>,
+    pub pipeline_web_url: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// An environment of GitLab project `project_id` (#20), review apps
+/// included; a copy for the view.
+#[model(table = "gitlab_environments")]
+pub struct GitLabEnvironment {
+    pub id: u64,
+    pub project_id: u64,
+    pub environment_id: u64,
+    pub name: String,
+    pub state: String,
+    pub tier: Option<String>,
+    pub external_url: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// When `subject` (`item:<n>` or `project:<id>`) was last read from
+/// GitLab (#20).
+#[model(table = "gitlab_refreshes")]
+pub struct GitLabRefresh {
+    pub id: u64,
+    pub subject: String,
+    pub attempted_at: Timestamp,
+    pub refreshed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

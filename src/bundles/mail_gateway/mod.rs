@@ -8,9 +8,13 @@
 //!   transaction (outbox kind `mail.send`); `smtp.rs` delivers it.
 //! * `inbound.rs` polls the mailboxes every minute, stores each new mail
 //!   once and hands it to every [`InboundSubscriber`] (tickets, #49).
+//! * [`schedule_appointment`] and [`cancel_appointment`] keep the
+//!   platform's appointments and write them into the calendar of a
+//!   function account (#42, SVC-05; outbox kind `mail.calendar`).
 //! * Operator commands over REST and MCP (`commands.rs`), guarded by the
 //!   root-only key `mail_gateway.manage`; the console has `mail_gateway:poll`.
 
+mod calendar;
 mod classes;
 mod commands;
 mod config;
@@ -27,13 +31,16 @@ use ulb_bundle_mail_gateway::address::Address;
 use ulb_bundle_mail_gateway::outgoing::OutgoingMail;
 use ulb_bundle_mail_gateway::templates;
 
+pub use calendar::{
+    CALENDAR, appointment_of, cancel as cancel_appointment, find as find_appointment, schedule as schedule_appointment,
+};
 pub use commands::MANAGE;
-pub use config::{ConfigError, MailGateway, settings};
+pub use config::{Calendar, ConfigError, MailGateway, settings};
 pub use inbound::{
     AttachmentInfo, INBOUND, Inbound, InboundSubscriber, PollReport, SubscriberFuture, attachment_content, load, poll,
     subscribers,
 };
-pub use models::{MailAttachment, MailMessage, MailboxState};
+pub use models::{MailAppointment, MailAttachment, MailMessage, MailboxState};
 pub use smtp::SEND;
 
 use crate::outbox::{self, Recorded};

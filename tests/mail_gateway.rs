@@ -382,7 +382,7 @@ fn source(id: &str) -> Option<String> {
 }
 
 /// Exchange's answer to `GetItem` for the ids in `request`; `BUSY-*` items
-/// answer that the server is busy.
+/// answer that the server is busy, `DROP-*` items get no message at all.
 fn mime_answer(request: &str) -> String {
     let messages: String = request
         .split("<t:ItemId Id=\"")
@@ -395,6 +395,8 @@ fn mime_answer(request: &str) -> String {
                  </m:GetItemResponseMessage>",
                 ulb_core::secrets::base64(mail.as_bytes())
             ),
+            // Exchange leaves the message out altogether.
+            None if id.starts_with("DROP") => String::new(),
             None if id.starts_with("BUSY") => "<m:GetItemResponseMessage ResponseClass=\"Error\"><m:MessageText>busy\
                 </m:MessageText><m:ResponseCode>ErrorServerBusy</m:ResponseCode></m:GetItemResponseMessage>"
                 .to_owned(),
@@ -519,6 +521,35 @@ async fn a_busy_item_holds_the_watermark_and_comes_again(app: Application) {
     ]);
     let report = gateway::poll().await.unwrap();
     assert_eq!((report.new, report.later), (1, 1));
+    assert_eq!(
+        mailbox("service@ulb.example").await.received_until,
+        "2026-12-10T06:00:00Z"
+    );
+}
+
+#[laravel::test(app = with_mail)]
+async fn a_missing_fetch_answer_holds_the_watermark_and_misplaces_no_mail(app: Application) {
+    before_the_mails(&app);
+    let _http = exchange(vec![
+        ("ITEM-1", "2026-12-10T06:00:00Z"),
+        ("DROP-1", "2026-12-10T06:01:00Z"),
+        ("ITEM-2", "2026-12-10T06:02:00Z"),
+    ]);
+    let report = gateway::poll().await.unwrap();
+    assert_eq!((report.new, report.later), (2, 1), "{report:?}");
+    let received: Vec<(String, String)> = stored()
+        .await
+        .into_iter()
+        .map(|mail| (mail.message_id, mail.received_at))
+        .collect();
+    assert_eq!(
+        received,
+        [
+            ("m1@example.org".to_owned(), "2026-12-10T06:00:00Z".to_owned()),
+            ("m2@example.org".to_owned(), "2026-12-10T06:02:00Z".to_owned()),
+        ],
+        "each mail under its own item"
+    );
     assert_eq!(
         mailbox("service@ulb.example").await.received_until,
         "2026-12-10T06:00:00Z"

@@ -199,3 +199,61 @@ fn authors_are_hidden_from_who_does_not_see_the_team() {
     }
     assert_eq!(page.messages_mut().count(), 2);
 }
+
+fn team() -> Vec<(u64, String)> {
+    vec![
+        (1, "Ada".to_owned()),
+        (2, "Grace Hopper".to_owned()),
+        (3, "Alan".to_owned()),
+    ]
+}
+
+#[test]
+fn mentions_name_team_members_in_the_text() {
+    assert_eq!(
+        check_mentions(&[2, 3], 1, &team(), "@Grace Hopper und @Alan, bitte"),
+        Ok(vec![2, 3])
+    );
+    assert_eq!(check_mentions(&[], 1, &team(), "ohne"), Ok(vec![]));
+}
+
+#[test]
+fn duplicate_and_own_mentions_are_dropped() {
+    assert_eq!(check_mentions(&[3, 1, 3], 1, &team(), "@Alan @Ada"), Ok(vec![3]));
+}
+
+#[test]
+fn a_mention_outside_the_team_or_the_text_is_refused() {
+    assert_eq!(
+        check_mentions(&[9], 1, &team(), "@Fremd"),
+        Err(ChatError::NotMentionable)
+    );
+    assert_eq!(
+        check_mentions(&[2], 1, &team(), "Grace Hopper ohne at"),
+        Err(ChatError::MentionNotInText("Grace Hopper".to_owned()))
+    );
+    assert_eq!(
+        ChatError::MentionNotInText("Alan".to_owned()).to_string(),
+        "„@Alan“ fehlt im Text."
+    );
+}
+
+#[test]
+fn at_most_ten_persons_per_message() {
+    let many: Vec<(u64, String)> = (2..=13).map(|id| (id, format!("P{id}x"))).collect();
+    let text = many
+        .iter()
+        .map(|(_, name)| format!("@{name}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let ids: Vec<u64> = many.iter().map(|(id, _)| *id).collect();
+    assert_eq!(check_mentions(&ids[..10], 1, &many, &text).map(|ids| ids.len()), Ok(10));
+    assert_eq!(
+        check_mentions(&ids[..11], 1, &many, &text),
+        Err(ChatError::TooManyMentions)
+    );
+    assert_eq!(
+        ChatError::TooManyMentions.to_string(),
+        "Höchstens 10 Personen lassen sich in einer Nachricht erwähnen."
+    );
+}

@@ -25,6 +25,8 @@ export interface ChatTarget {
     spaceId: number;
     /** Artifact ID such as `WI-405`, or null for the space chat. */
     thread: string | null;
+    /** The artifact the page shows (CHT-04), or null: the column can switch to it and prefills it. */
+    artifact: string | null;
 }
 
 function idOf(value: unknown): number | null {
@@ -45,13 +47,13 @@ export function chatTargetOf(
     const named = idOf(chat.space_id);
     if (named !== null) {
         const thread = typeof chat.thread === 'string' && isId(chat.thread) ? chat.thread : null;
-        return { spaceId: named, thread };
+        return { spaceId: named, thread, artifact: thread };
     }
     const page = idOf(((props.space ?? {}) as { id?: unknown }).id);
-    if (page !== null) return { spaceId: page, thread: null };
+    if (page !== null) return { spaceId: page, thread: null, artifact: null };
     const chosen = stored !== null && /^[1-9][0-9]*$/.test(stored) ? Number(stored) : null;
-    if (chosen !== null && visible.includes(chosen)) return { spaceId: chosen, thread: null };
-    return visible.length > 0 ? { spaceId: visible[0], thread: null } : null;
+    if (chosen !== null && visible.includes(chosen)) return { spaceId: chosen, thread: null, artifact: null };
+    return visible.length > 0 ? { spaceId: visible[0], thread: null, artifact: null } : null;
 }
 
 export function storedChatSpace(store: Store | undefined): string | null {

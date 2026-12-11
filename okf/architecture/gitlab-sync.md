@@ -123,6 +123,42 @@ glue `src/bundles/gitlab_sync/` ([repository layout](/ops/bundles.md)).
 * Load: the list of a team's work items is a step of the load test;
   creating is not (each create asks GitLab, which the load run has not).
 
+# Merge requests, pipelines and environments (#20) [D]
+
+* GitLab stays the store; the platform keeps a copy to show:
+  `gitlab_merge_requests` (per work item: the merge requests GitLab
+  relates to its issue, with the latest pipeline's id, status and link),
+  `gitlab_environments` (per project, every environment GitLab lists) and
+  `gitlab_refreshes` (when an item's or a project's copy was last tried
+  and last read). A failed read keeps the old copy and counts as tried,
+  not read. A pipeline the token may not read is left out; it does not
+  cost the merge request list.
+* A review app belongs to a merge request when its environment is named
+  `review/<CI_COMMIT_REF_SLUG of the source branch>` (GitLab's slug: lower
+  case, other characters `-`, at most 63, no `-` at the ends), the naming
+  GitLab's review-app template uses.
+* Webhook `POST /webhooks/gitlab` (merge request, pipeline and deployment
+  events): checked against the secret of `GITLAB_WEBHOOK_TOKEN_FILE`
+  (header `X-Gitlab-Token`, compared in constant time; no file or a wrong
+  token is `404`), answered `204` at once, the refresh runs as the queued
+  job `gitlab_sync.refresh`. A merge request event refreshes the items it
+  is cached for and the items of its project whose issue number its title
+  or description names (`#N`, at most 20); pipeline and deployment events
+  refresh the project's environments too.
+* Fallback: the job `gitlab_sync.refresh_oldest` reads every minute the
+  10 work items and 2 projects tried longest ago (never tried first), so a
+  missed webhook or a merge request in another project is seen within
+  minutes, without a burst against GitLab. Every try moves a subject to
+  the end of the line, so subjects GitLab keeps refusing cannot starve
+  the others.
+* Webhooks are generic (`src/http/webhooks.rs`): a bundle registers its
+  path with `inventory::submit!(Webhook { .. })`; one global middleware,
+  before sessions and the request token, serves them: bundle off `404`,
+  600 calls a minute per address (`429`), body at most 1 MiB (`413`),
+  JSON (`400`). No bundle edits `src/app.rs` or a route file for one.
+* Reading: who sees the work item sees its delivery
+  (`gitlab_sync.items.delivery`), both doors. No page yet (with #22).
+
 # Commands
 
 `gitlab_sync.health`, `.structure`, `.links.*` and `.sync` need the
@@ -140,6 +176,7 @@ and MCP alike ([registry](/architecture/registry.md)).
 | `gitlab_sync.items.show` | `GET /api/work-items/{item_id}` | One work item with its GitLab link |
 | `gitlab_sync.items.store` | `POST /api/work-items` | Create a work item in a project of the unit's team (`gitlab_sync.items.write`) |
 | `gitlab_sync.items.update` | `PATCH /api/work-items/{item_id}` | Change title or state in GitLab, `202` (`gitlab_sync.items.write`) |
+| `gitlab_sync.items.delivery` | `GET /api/work-items/{item_id}/delivery` | Merge requests with pipeline and review app, the project's environments, when read |
 
 No page yet: the operator works through REST, MCP or the console, as for
 the outbox (#152). The work items' pages come with the bundle `work-items`
@@ -177,3 +214,6 @@ re-recording them against the test environment's GitLab (C5 in
 | G10 | A repeated or concurrent delivery creates duplicate issues | Marker in the description, searched before creating; the pull matches the marker too | `a_repeated_delivery_finds_the_issue_instead_of_creating_a_second`, `the_pull_finds_the_platforms_own_issue_by_its_marker` |
 | G11 | A hostile GitLab forges history: names with hidden characters, times in the future, endless repeats | Names the log refuses become `system`; times capped at now; one event per change ID | `work_in_gitlab_shows_up_in_the_platform` |
 | G12 | Mass creation of issues through the platform | Write commands count against the account's write limit (#237); titles at most 255 characters | `every_write_command_is_limited_per_account_on_both_doors`, `titles_are_trimmed_and_bounded` |
+| G13 | A forged webhook call makes the platform read or rewrite copies | Shared secret from a file, constant-time compare, `404` without it; the call only queues a read from GitLab, it never writes its body | `the_webhook_exists_only_for_gitlab_with_its_token`, `without_a_webhook_token_there_is_no_webhook` |
+| G14 | Flooding the webhook | 600 calls a minute per address, body at most 1 MiB, at most 20 named issues per event | `webhooks_are_capped_in_size_and_number`, `a_merge_requests_text_names_issues_of_its_project` |
+| G15 | The fallback hammers GitLab, or refused items starve the rest | At most 10 items and 2 projects a minute, tried longest ago first; a refused read counts as tried | `the_fallback_reads_the_work_items_read_longest_ago` |

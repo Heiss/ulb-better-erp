@@ -55,3 +55,33 @@ pub struct MailboxState {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
+
+/// An appointment of the platform (#42, SVC-05) and its copy in the
+/// calendar of the function account. The platform's row is the source;
+/// Exchange follows it.
+#[model(table = "mail_gateway_appointments")]
+pub struct MailAppointment {
+    pub id: u64,
+    /// The caller's key, such as `cadences:meeting:12`; unique.
+    pub key: String,
+    pub subject: String,
+    pub text_body: String,
+    /// UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub starts_at: String,
+    pub ends_at: String,
+    pub location: Option<String>,
+    /// JSON array of addresses.
+    pub attendees: String,
+    pub cancelled: bool,
+    /// Counts the changes; the outbox key carries it.
+    pub version: i64,
+    /// The version Exchange has.
+    pub synced_version: i64,
+    /// The EWS item ID once Exchange has the item.
+    pub item_id: Option<String>,
+    /// The function account whose calendar holds the item.
+    pub mailbox: Option<String>,
+    pub last_error: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}

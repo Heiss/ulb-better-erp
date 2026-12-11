@@ -22,6 +22,10 @@ pub struct GitLab {
     /// Full path of the department's group.
     #[env("GITLAB_ROOT_GROUP")]
     pub root_group: Option<String>,
+    /// Path of the file that holds the secret token of GitLab's webhooks
+    /// (#20); none set: webhooks answer `404`, the polling fallback works.
+    #[env("GITLAB_WEBHOOK_TOKEN_FILE")]
+    pub webhook_token_file: Option<String>,
 }
 
 impl GitLab {
@@ -67,4 +71,14 @@ pub fn connect() -> Result<(Settings, Http), Box<Health>> {
         settings::parse_token(&content).map_err(|problem| Box::new(Health::misconfigured(Some(&settings), problem)))?;
     let http = Http::new(&settings.url, token);
     Ok((settings, http))
+}
+
+/// The secret token GitLab's webhooks must send, read from its file now
+/// (a renewed token needs no restart). `None` when no file is set or it
+/// holds no token: then no webhook is accepted.
+#[must_use]
+pub fn webhook_token() -> Option<String> {
+    let file = laravel::config().section::<GitLab>().webhook_token_file.clone()?;
+    let content = std::fs::read_to_string(file).ok()?;
+    settings::parse_token(&content).ok().map(str::to_owned)
 }

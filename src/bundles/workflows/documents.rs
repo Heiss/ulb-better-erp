@@ -101,10 +101,11 @@ struct Loaded {
 /// The artifact `artifact` if `user_id` sees it.
 async fn locate(user_id: u64, artifact: &str) -> laravel::Result<Located> {
     let id: RefId = artifact.trim().parse().map_err(|_| not_found())?;
-    let (badge, space) = crate::references::located(user_id, std::slice::from_ref(&id))
+    let badge = crate::references::resolve(user_id, std::slice::from_ref(&id))
         .await?
         .pop()
         .ok_or_else(not_found)?;
+    let space = badge.space;
     Ok(Located { id, badge, space })
 }
 
