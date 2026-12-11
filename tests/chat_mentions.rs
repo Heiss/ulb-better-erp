@@ -8,8 +8,10 @@ mod doors;
 use app::bundles::chat::ChatMention;
 use app::models::User;
 use app::org::{OrgUnit, OrgUnitKind, OrgUnitMember};
+use app::outbox::OutboxEntry;
 use app::registry::set_switch;
 use app::spaces::Space;
+use laravel::db;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -289,5 +291,89 @@ async fn rest_and_mcp_answer_alike(app: Application) -> laravel::Result<()> {
     assert_eq!(doors::tool(&app, &f.ada, read, &first).await.0, 404);
     assert_eq!(doors::rest(&app, &f.stranger, members, &space).await.0, 404);
     assert_eq!(doors::tool(&app, &f.stranger, members, &space).await.0, 404);
+    Ok(())
+}
+
+/// An app whose mail gateway has an SMTP sender (nothing listens there:
+/// the tests look at the outbox, not at delivery).
+fn with_mail() -> Application {
+    app::testing::configure()
+        .with_env("MAIL_GATEWAY_FROM", "service@ulb.example")
+        .with_env("MAIL_GATEWAY_SMTP_HOST", "127.0.0.1")
+        .with_env("MAIL_GATEWAY_SMTP_PORT", "9")
+        .with_env("MAIL_GATEWAY_SMTP_SECURITY", "none")
+        .create()
+}
+
+async fn mention_mails() -> laravel::Result<Vec<OutboxEntry>> {
+    db::query!("SELECT * FROM outbox_entries WHERE dedupe_key LIKE 'chat-mention-%' ORDER BY id")
+        .select_as::<OutboxEntry>()
+        .await
+}
+
+#[laravel::test(app = with_mail)]
+async fn a_mention_mails_the_person_without_the_message(app: Application) -> laravel::Result<()> {
+    let f = fixture().await?;
+    post(
+        &app,
+        &f.ada,
+        &f.space,
+        json!({ "body": "@Grace Hopper vertraulich: Budget", "mentions": [f.grace.id] }),
+    )
+    .await
+    .assert_created();
+    let id = mentions(&app, &f.grace).await[0]["id"].as_u64().unwrap();
+    let mails = mention_mails().await?;
+    assert_eq!(mails.len(), 1, "one mail per mention");
+    assert_eq!(mails[0].kind, "mail.send");
+    assert_eq!(mails[0].dedupe_key, format!("chat-mention-{id}"));
+    let mail: Value = serde_json::from_str(&mails[0].payload).unwrap();
+    assert_eq!(
+        mail["to"],
+        json!([f.grace.email]),
+        "the mail goes to the mentioned person only"
+    );
+    assert_eq!(mail["subject"], "Erwähnung im Chat: Discovery");
+    let text = mail["text"].as_str().unwrap();
+    assert!(text.contains(&format!("/chat/spaces/{}", f.space.id)), "links the chat");
+    for secret in ["vertraulich", "Budget", "Ada", "Grace"] {
+        assert!(!text.contains(secret), "the mail carries neither message nor persons");
+    }
+    Ok(())
+}
+
+#[laravel::test(app = with_mail)]
+async fn no_mention_mail_while_the_mail_gateway_is_off(app: Application) -> laravel::Result<()> {
+    let f = fixture().await?;
+    set_switch("mail-gateway", 0, false).await?;
+    post(
+        &app,
+        &f.ada,
+        &f.space,
+        json!({ "body": "@Grace Hopper hallo", "mentions": [f.grace.id] }),
+    )
+    .await
+    .assert_created();
+    assert_eq!(
+        mentions(&app, &f.grace).await.as_array().map(Vec::len),
+        Some(1),
+        "in-app still works"
+    );
+    assert!(mention_mails().await?.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_mention_mail_without_an_smtp_sender(app: Application) -> laravel::Result<()> {
+    let f = fixture().await?;
+    post(
+        &app,
+        &f.ada,
+        &f.space,
+        json!({ "body": "@Grace Hopper hallo", "mentions": [f.grace.id] }),
+    )
+    .await
+    .assert_created();
+    assert!(mention_mails().await?.is_empty());
     Ok(())
 }

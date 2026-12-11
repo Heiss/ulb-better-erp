@@ -197,7 +197,7 @@ fn store(call: Call) -> CommandFuture {
             body: body
         })
         .await?;
-        super::mentions::notify(row.id, &mentioned).await?;
+        super::mentions::notify(row.id, &space, &mentioned).await?;
         let message = message_of(row, call.user.name.clone());
         live::publish(space.id, message.clone()).await;
         to_json(message)
