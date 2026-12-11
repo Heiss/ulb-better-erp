@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Mail gateway
-description: Bundle mail-gateway (issue 40, slices 41 and 42) - SMTP out through the outbox, Exchange function mailboxes in through the EWS adapter, hand-over to subscribers such as tickets, platform appointments in the calendar of a function account, loop protection, rights, switch and abuse potential.
+description: Bundle mail-gateway (issue 40, slices 41 and 42, closed by 40) - SMTP out through the outbox, Exchange function mailboxes in through the EWS adapter, hand-over to subscribers such as tickets, platform appointments in the calendar of a function account, loop protection, rights, switch and abuse potential.
 tags: [architecture, bundle, mail, smtp, exchange, ews, outbox, tickets, calendar]
 status: draft
 generated: { by: claude-code/opus-5.5, at: 2026-12-10T07:30:00Z }
@@ -166,6 +166,19 @@ every search not restricted to one platform key) with a local SMTP server in the
 Laravel's HTTP fake; no mail leaves the machine in CI. **[U]** A run against
 a real Exchange (or Stalwart's EWS) is not part of CI.
 
+# Acceptance criteria of #40
+
+| Criterion | How it is met | Test |
+|---|---|---|
+| All sub-issues closed | #41 (SMTP out, Exchange in, PR 256) and #42 (calendar, PR 280) are merged and closed | - |
+| The switch blocks at least one action and one view | the registry switch refuses every command of the bundle on both doors; off, the poll reads nothing and outbox entries of the gateway wait | `every_switch_blocks_every_command_and_view_of_its_bundle`, `the_switch_blocks_the_commands`, `without_the_key_or_with_the_switch_off_the_calendar_is_refused`, `without_an_endpoint_or_with_the_bundle_off_nothing_is_read`, `without_settings_or_with_the_bundle_off_mail_waits`, `without_the_calendar_setting_or_with_the_bundle_off_appointments_wait` |
+| Every command reachable through REST and MCP | every command of the bundle, also a later one, answers alike on both doors and is refused alike without the key | `every_gateway_command_answers_alike_on_both_doors`, `every_api_route_is_a_command_and_every_command_a_route` |
+| Abuse potential completed | the table below, one test per risk, checked by `cargo xtask abuse-tests` | `abuse-tests` in CI |
+
+The bundle has no view of its own (no page); its read commands are the
+views over REST and MCP. The user calendar comes with cadences-calendar
+(#20).
+
 # Abuse potential [V]
 
 | # | Risk | Answer | Test |
@@ -174,7 +187,7 @@ a real Exchange (or Stalwart's EWS) is not part of CI.
 | M2 | Mail loops with autoresponders, bounces or the platform itself | `Auto-Submitted` on every mail; robot mail marked `automatic`, subscribers must not answer it | `robot_mails_are_marked_so_nobody_answers_them`, `the_platforms_own_mail_coming_back_is_marked`, `a_mail_goes_out_through_the_outbox_with_its_headers` |
 | M3 | Mass mail through the platform | at most 50 addressees per mail; test mail only with the root-only key; write limit per account (#237) | `addressees_are_needed_and_limited`, `without_the_key_every_command_is_refused` |
 | M4 | Reading requesters' mail without right | root-only key on every command, both doors; list without bodies | `without_the_key_every_command_is_refused`, `the_operator_sees_mails_and_mailboxes_and_polls_on_both_doors` |
-| M5 | REST and MCP differ | one command each, both doors tested | `the_operator_sees_mails_and_mailboxes_and_polls_on_both_doors`, `the_operator_sends_a_test_mail` |
+| M5 | REST and MCP differ | one command each, both doors tested, generic over every command of the bundle | `the_operator_sees_mails_and_mailboxes_and_polls_on_both_doors`, `the_operator_sends_a_test_mail`, `every_gateway_command_answers_alike_on_both_doors` |
 | M6 | Switch bypassed | registry switch on commands; poll and handlers check it too | `the_switch_blocks_the_commands`, `without_an_endpoint_or_with_the_bundle_off_nothing_is_read`, `without_settings_or_with_the_bundle_off_mail_waits`, `every_switch_blocks_every_command_and_view_of_its_bundle` |
 | M7 | Huge or crafted incoming mail (memory, storage, path traversal in file names) | 25 MiB per mail, 20 attachments, 256 KiB of text and HTML kept, file names without paths | `the_limits_refuse_large_mails_and_many_attachments`, `bodies_are_cut_at_the_limit`, `file_names_lose_paths_and_control_characters` |
 | M8 | Passwords in clear text, or a fake Exchange over plain HTTP | SMTP login without TLS only to localhost; STARTTLS required, not opportunistic; EWS only over `https://` | `no_password_in_clear_text_to_another_host`, `ews_urls_need_tls_except_to_this_machine`, `a_server_without_starttls_is_not_used_in_clear_text`, `an_endpoint_without_tls_is_refused` |

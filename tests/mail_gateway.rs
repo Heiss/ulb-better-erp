@@ -829,3 +829,43 @@ async fn the_switch_blocks_the_commands(_app: Application) {
     let (status, _) = doors::tool(app, &operator, command("mail_gateway.poll"), &json!({})).await;
     assert_eq!(status, 403);
 }
+
+// --- Closing package #40: generic over every command of the bundle ------------------
+
+fn gateway_commands() -> Vec<&'static app::registry::Command> {
+    let commands: Vec<_> = app::registry::commands()
+        .into_iter()
+        .filter(|command| command.bundle == gateway::KEY)
+        .collect();
+    assert!(commands.len() >= 5, "the gateway's commands are registered");
+    commands
+}
+
+/// Every command of the bundle, also one added later: refused without the
+/// root-only key on both doors, and answering the operator alike on both
+/// doors (same status; same body for reads).
+#[laravel::test(app = with_mail)]
+async fn every_gateway_command_answers_alike_on_both_doors(_app: Application) {
+    let app = &_app;
+    before_the_mails(app);
+    let _http = exchange(vec![("ITEM-1", "2026-12-10T06:00:00Z")]);
+    let operator = operator().await;
+    gateway::poll().await.unwrap();
+    for user in [admission::member().await, admission::lead().await] {
+        for command in gateway_commands() {
+            let rest = doors::rest(app, &user, command, &json!({})).await.0;
+            let tool = doors::tool(app, &user, command, &json!({})).await.0;
+            assert_eq!((rest, tool), (403, 403), "{} without the key", command.name);
+        }
+    }
+    for command in gateway_commands() {
+        let (rest_status, rest_body) = doors::rest(app, &operator, command, &json!({})).await;
+        let (tool_status, tool_body) = doors::tool(app, &operator, command, &json!({})).await;
+        assert_eq!(rest_status, tool_status, "{}: {rest_body} / {tool_body}", command.name);
+        assert_ne!(rest_status, 403, "{} refuses the operator", command.name);
+        if command.method == app::registry::Method::Get {
+            assert_eq!(rest_status, 200, "{}", command.name);
+            assert_eq!(rest_body, tool_body, "{} reads alike on both doors", command.name);
+        }
+    }
+}
