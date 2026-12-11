@@ -1,0 +1,199 @@
+//! Bundle `workflows` (#37, first slice #38; WF-01): a workflow engine for
+//! documents like Jira's (`okf/architecture/workflows.md`).
+//!
+//! The rules (definition checks, transitions, post-functions) are in the
+//! crate `ulb_bundle_workflows`; this module stores the workflows and their
+//! versions, binds artifact types to them, keeps each document's state and
+//! history, and checks the rights:
+//!
+//! * **See workflows:** everyone signed in; a definition names no persons.
+//! * **Change workflows and bindings:** the root-only key [`MANAGE`].
+//! * **See a document's state and run a transition:** whoever sees the
+//!   artifact (its type's resolver, `crate::references`), and the
+//!   transition's conditions hold. The server checks them on every door.
+
+mod commands;
+mod definitions;
+mod demo;
+mod documents;
+mod models;
+mod page;
+
+use std::future::Future;
+use std::pin::Pin;
+
+use ulb_bundle_workflows::{self as rules, DefinitionError, Known};
+use ulb_core::{Classified, InformationClass};
+
+pub use definitions::{
+    BindingView, VersionView, WorkflowDetail, WorkflowSummary, add_version, bind, bindings, create, index, show,
+};
+pub use documents::{DocumentView, HistoryView, Person, TransitionView, document, transition};
+pub use models::{Workflow, WorkflowBinding, WorkflowDocument, WorkflowTransition, WorkflowVersion};
+
+use crate::org::load_tree;
+use crate::registry::BundleEntry;
+use crate::roles::PermissionEntry;
+
+/// The bundle's key.
+pub const KEY: &str = rules::KEY;
+
+/// The key that lets an account create workflows, add versions and bind
+/// artifact types; root-only, because workflows are instance-wide.
+pub const MANAGE: &str = "workflows.manage";
+
+inventory::submit! {
+    BundleEntry {
+        key: KEY,
+        depends_on: &[],
+        description: "Workflow engine for documents: versioned states, transitions, conditions and post-functions (WF-01).",
+    }
+}
+
+inventory::submit! {
+    PermissionEntry {
+        key: MANAGE,
+        root_only: true,
+        description: "Create workflows, add versions and choose which artifact type runs on which workflow.",
+    }
+}
+
+/// Process data: states and transitions, no person and no content [D].
+impl Classified for Workflow {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// Like its workflow.
+impl Classified for WorkflowVersion {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// Like its workflow.
+impl Classified for WorkflowBinding {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// The state of an artifact: shown only to who sees the artifact, whose
+/// class is at most V2 in zone N (`references::may_show`).
+impl Classified for WorkflowDocument {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// A comment on a transition is text about the artifact, like its own
+/// entries.
+impl Classified for WorkflowTransition {
+    const CLASS: InformationClass = InformationClass::V2;
+}
+
+/// What a post-function hook gets: the artifact and the transition that
+/// ran, and who ran it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HookCall {
+    /// The artifact's ID, such as `TK-3`.
+    pub artifact: String,
+    /// The transition's key.
+    pub transition: String,
+    /// The state before.
+    pub from: String,
+    /// The state after.
+    pub to: String,
+    /// The account that ran the transition.
+    pub actor_id: u64,
+}
+
+/// What a hook returns; an error rolls the transition back.
+pub type HookFuture = Pin<Box<dyn Future<Output = laravel::Result<()>> + Send>>;
+
+/// A post-function another bundle offers to workflows (`{"type": "hook",
+/// "key": ...}`), registered with `inventory::submit!` next to its code. It
+/// runs in the transition's database transaction, and only while its
+/// bundle is on for the document's space.
+#[derive(Debug)]
+pub struct PostHook {
+    /// Key, such as `tickets.close`.
+    pub key: &'static str,
+    /// The bundle that offers it.
+    pub bundle: &'static str,
+    /// What it does, for the editor.
+    pub description: &'static str,
+    /// The implementation.
+    pub run: fn(HookCall) -> HookFuture,
+}
+
+inventory::collect!(PostHook);
+
+/// Every registered hook, sorted by key.
+#[must_use]
+pub fn hooks() -> Vec<&'static PostHook> {
+    let mut all: Vec<&'static PostHook> = inventory::iter::<PostHook>.into_iter().collect();
+    all.sort_by_key(|hook| hook.key);
+    all
+}
+
+/// The hook registered under `key`.
+#[must_use]
+pub fn hook(key: &str) -> Option<&'static PostHook> {
+    inventory::iter::<PostHook>.into_iter().find(|hook| hook.key == key)
+}
+
+/// Problems of the registered hooks, one per entry; a key twice or an
+/// invalid key would make a definition ambiguous.
+#[must_use]
+pub fn hook_problems() -> Vec<String> {
+    let all = hooks();
+    let mut problems = Vec::new();
+    for (index, hook) in all.iter().enumerate() {
+        if !rules::valid_key(hook.key) {
+            problems.push(format!("post-function hook `{}` has no valid key", hook.key));
+        }
+        if all[..index].iter().any(|other| other.key == hook.key) {
+            problems.push(format!("post-function hook `{}` is registered twice", hook.key));
+        }
+    }
+    problems
+}
+
+/// Checks a definition against the registered permissions and hooks.
+///
+/// # Errors
+///
+/// `422` naming every problem.
+pub fn parse_definition(value: &serde_json::Value) -> laravel::Result<rules::Definition> {
+    let permissions: Vec<&str> = crate::roles::permissions().iter().map(|entry| entry.key).collect();
+    let hooks: Vec<&str> = hooks().iter().map(|hook| hook.key).collect();
+    rules::Definition::parse(
+        value,
+        Known {
+            permissions: &permissions,
+            hooks: &hooks,
+        },
+    )
+    .map_err(|problems| refused_definition(&problems))
+}
+
+fn refused_definition(problems: &[DefinitionError]) -> laravel::Error {
+    let text: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    laravel::abort_with(422, format!("invalid workflow: {}", text.join("; ")))
+}
+
+/// Whether `user_id` holds [`MANAGE`] on the root unit.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn may_manage(user_id: u64) -> laravel::Result<bool> {
+    let tree = load_tree().await?;
+    let Some(root) = tree.root() else { return Ok(false) };
+    Ok(crate::roles::actor(user_id).await?.holds(&tree, MANAGE, root))
+}
+
+/// `403` unless `user_id` holds [`MANAGE`] on the root unit.
+async fn require_manage(user_id: u64) -> laravel::Result<()> {
+    if may_manage(user_id).await? {
+        Ok(())
+    } else {
+        Err(crate::roles::refused(&ulb_core::org::roles::RoleError::Forbidden(
+            MANAGE.to_owned(),
+        )))
+    }
+}

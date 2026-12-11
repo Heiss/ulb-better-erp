@@ -135,6 +135,21 @@ pub fn problems(bundles: &[&str]) -> Vec<String> {
 ///
 /// A database error of a resolver.
 pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeView>> {
+    Ok(located(user_id, ids)
+        .await?
+        .into_iter()
+        .map(|(badge, _)| badge)
+        .collect())
+}
+
+/// Like [`resolve`], with each badge's space (`None` for an artifact of no
+/// space), for bundles that act on artifacts of other bundles and must
+/// check that space's switch and rights (workflows, #38).
+///
+/// # Errors
+///
+/// A database error of a resolver.
+pub async fn located(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<(BadgeView, Option<u64>)>> {
     let mut by_prefix: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     for id in ids {
         let numbers = by_prefix.entry(id.prefix()).or_default();
@@ -142,7 +157,7 @@ pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeVi
             numbers.push(id.number());
         }
     }
-    let mut found: BTreeMap<RefId, BadgeView> = BTreeMap::new();
+    let mut found: BTreeMap<RefId, (BadgeView, Option<u64>)> = BTreeMap::new();
     let switches = crate::registry::all_switches().await?;
     for (prefix, numbers) in by_prefix {
         let Some(kind) = type_of(prefix) else { continue };
@@ -170,14 +185,17 @@ pub async fn resolve(user_id: u64, ids: &[RefId]) -> laravel::Result<Vec<BadgeVi
             let Ok(id) = RefId::new(prefix, number) else { continue };
             found.insert(
                 id.clone(),
-                BadgeView {
-                    id: id.to_string(),
-                    kind: kind.label,
-                    title: badge.title,
-                    summary: badge.summary,
-                    url: badge.url,
-                    class: badge.class.label(),
-                },
+                (
+                    BadgeView {
+                        id: id.to_string(),
+                        kind: kind.label,
+                        title: badge.title,
+                        summary: badge.summary,
+                        url: badge.url,
+                        class: badge.class.label(),
+                    },
+                    badge.space,
+                ),
             );
         }
     }
