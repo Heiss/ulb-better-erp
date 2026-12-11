@@ -38,6 +38,7 @@ pub mod bundles {
     pub mod mail_gateway;
     pub mod sla_workflows;
     pub mod tickets;
+    pub mod wiki;
     pub mod workflows;
 }
 
